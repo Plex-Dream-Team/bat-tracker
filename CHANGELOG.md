@@ -1,0 +1,418 @@
+# BAT Tracker Changelog
+
+Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
+
+## Patch 1.32 (Dec 4, 2026)
+
+Josh: for the 2-page pending uploads "it is not picking up on the collector name since we don't have the results paperwork yet. however, the collector name can also be found on page 2. can we have it hunt for this similar to the DOB in these scenarios?"
+- `collectorFromWords(words)`: finds "Collector's"/"Collectors" (within 2 edits) followed by "Name", then the words whose middle sits 0.2 to 3.2 label-heights above it, from 6 heights left of "(PRINT)" to 9 right of "Name" (so the date boxes to the right are left out). Drops fragments contained in another word and repeats; 2 to 4 words.
+- `collectorFromCcf(pdf, page)`: reads `COLLECTOR_AREA` (x 0.03 to 0.62, y 0.28 to 0.72) at 3, 2.5, 4, 3.5; `voteWord` picks first and last name separately (most reads, shorter readings inside longer ones count toward the longer).
+- Why the vote: single reads gave a misspelled first name on one CCF and a dropped first letter plus a repeat on another; at 2x nothing was found. With the vote all five real CCFs matched the printed name.
+- `readPdfInto`: when the text has no collector and a CCF page was found, the Collector's Name box shows "Reading the CCF…" and fills in green when done, unless someone typed.
+- Test CCF gains a made-up Step 4 collector ("Alex Rivera"); form-pending checks it.
+
+- Follow-up commit: the first 1.32 commit had a code comment quoting collector names from Josh's CCFs; replaced with a description minutes later. HANDOFF's privacy rule now says to grep the staged diff for every real name seen in the chat before committing.
+
+Tests: 232 pass.
+
+## Patch 1.31 (Dec 4, 2026)
+
+Josh: "can we relocate the quest collection site upload? it's currently sitting too close to the Add Entry, which should be more prominent." And, with a 2-page PDF: "this one missed a lot ... probably because there are less pages due to the fact that the drug results are still pending, however, the information is still there."
+- `#questBar` moved from the sub-bar to right after `#list`. Same content and safeguards.
+- Pending PDF: page 1 Result Detail table, page 2 CCF scan, no MRO report. It missed the donor (page-1 fallback only matched ALL CAPS; this one was mixed case), the collection date (only read from page 2's MRO text; the date Josh saw was the empty box's placeholder), and the DOB (CCF search started at page 3, so it said No DOB on the CCF).
+- `parseResultPdf`: finds page 1's header row (Donor Name ... Collected) and reads the next row: a "Last, First" cell in any case for the donor, the last date cell for collected. Old all-caps fallback kept.
+- `findDobPage`: starts at page 2; skips page 2 when it has text (the MRO report).
+- Checked on the pending PDF: donor, collection date, specimen, site code and account found; CCF on page 2 read by OCR in 2.8 s with the zoom on the DOB line; city Hanford, CA. The four earlier real PDFs parse exactly as before.
+- Noticed, not fixed: download_5's site code parses as 95210 (the client's ZIP from page 2); in Open Items.
+- New test PDF form-pending.pdf.
+- Privacy scrub: a safety check stopped the first push of this patch because its notes held a real donor's name and DOB (the repo is public). Removed them, and replaced earlier real details with made-up ones: three donor names from the imported entries used as test examples (app.js comment, tests, HANDOFF, CHANGELOG), a real specimen ID used as the Drug Specimen ID placeholder (now CF12345678), and a collector's surname. HANDOFF gains a standing rule. Older git history still has the earlier ones.
+
+Tests: 231 pass.
+
+## Patch 1.30 (Dec 4, 2026)
+
+Josh, after his upload worked: "afterwards the upload box seems to have vanished, which is not what i wanted. i want the upload box to always be there but with safeguards in place to prevent duplicate uploads."
+- Confirmed in the database: 5,467 quest_sites (26 removed), one import (Dec 3 list, Josh G, 8:42 AM), 3 team sites renamed to Quest's names.
+- What vanished was the 1.28 note under the toolbar, which hid once a recent list was in (the dialog's drop zone was still there). Replaced by `#questBar`, always shown: list date, uploader and time, "Up to date" or amber when over 8 days old or never uploaded, Upload New List (file input `#qBarFile`) and drop target, Details. `uploadFromBar` opens the dialog and runs `runQuestUpload`, so the same-or-older safeguard applies.
+
+Tests: 229 pass (new: bar stays after uploads with the uploader; uploading the current list from the bar is refused).
+
+## Patch 1.29 (Dec 4, 2026)
+
+Josh's first real upload: "Couldn't upload that file: null value in column "hours" of relation "quest_sites" violates not-null constraint." 5,000 sites had saved (batches of 500), then the batch with Quest's 26 removed sites failed; no quest_imports record.
+- Cause: rows from "Removed from Prior Report" have no hours (or county, hours, temp, last updated) columns. A bulk upsert with mixed keys sends null for missing fields, and the columns are NOT NULL. The mock didn't enforce that, so tests passed.
+- `questRow` gives every row every field ("" defaults, temp_closed false); used for both sheets.
+- `first` is now "no completed import yet" (`!latest`) instead of "quest_sites is empty", so a retry after an interrupted first upload reports a first import (5,441 imported) rather than 441 added.
+- Mock `upsertMany` for quest_sites throws the same not-null error for missing fields. Week 1 test file now has a removed-sheet row; the test pre-seeds half-saved sites to cover the retry.
+
+Tests: 228 pass. Real file through the strict mock: 1.9 s, imported.
+
+## Patch 1.28 (Dec 4, 2026)
+
+Josh: Quest emails a weekly collection site list zip; "this is the best way to easily log and associate all of the collection site codes with the names. so i want this one imported, and would also like a dedicated upload button specifically for uploading these zip files ... it will also indicate if any sites have been added or removed." Answers: anyone on the team can upload, "but there should be some sort of indication that the latest file was already uploaded so we aren't duplicating efforts"; Quest's name wins over a name the team typed.
+- The file: a zip with one .xlsx: Non-Disclosure (Quest confidential; limited to staff and clients who need it), CollSite_Export (5,441 sites, 31 columns incl. hours, site type, temp closed and message), Removed from Prior Report (26, with a New Site Code column), Removed History, Site Type Change, Legend.
+- sql/09-quest-site-list.sql (connector, first try): `quest_sites` (by code; removed_on; signed-in only), `quest_imports` (unique list_date; trigger stamps who). anon has no access.
+- quest.js: reads the zip with fflate (vendored 0.8.2) and parses the xlsx XML itself (no spreadsheet library). Compares with what's stored, upserts in 500s, marks dropped sites, renames the team's remembered sites by code (fresh `sites` load first, so teammates' new sites count), records the import, shows the summary. Same or older list refused with who uploaded the current one; a simultaneous duplicate hits the unique key ("Someone else just uploaded this same list").
+- app.js: `siteName(e)` used for every displayed site name, filter, grouping, search and CSV; `cityOf` and phone fall back to Quest; site cell shows dropped and temporarily closed notes and hours on hover; `questFillForm` on site code blur and PDF fill; quest data for the entries' codes loads with everything else and after live entry changes. Name menu item and `#questStale` line.
+- api.js: `query` (columns, in-filter, order, limit, paging) and `upsertMany`.
+- Two parser fixes found with the real file: tags are "x:" prefixed (getElementsByTagNameNS) and data cells have no "r" column letters (placed by position). Test file now mimics both.
+- Not imported through the connector: the SQL would be about 1.3 MB through the chat. Josh uploads the Dec 3 list with the button; the batches built for it were deleted.
+- .gitignore: *.zip and CollSite* so Quest's file can't be committed.
+
+Tests: 228 pass (new: Quest Site List end to end with two made-up weekly lists; teammates see the menu item). Real Dec 3 file checked in the test setup: 5,441 sites plus 26 removed, 7 temporarily closed, about 3 seconds, CA186, CA188 and IL017 resolve.
+
+## Patch 1.27 (Dec 4, 2026)
+
+Josh: "somewhere where we can log email addresses for specific collection sites ... i would want that information to be remembered (just like how the collection site codes tie to the names should be remembered) even after entries are deleted."
+- sql/08-site-email.sql adds `sites.email`; applied through the connector, first try. Confirmed `sites` has no link to `entries` and one "team" policy letting everyone signed in read and write.
+- Entry form: "Site Email" (placeholder results@clinicname.com) after Site Phone. `fmtEmails` lowercases and joins several with ", "; `badEmails` blocks the save on anything that isn't an address; an email with no site name is refused ("Add the collection site's name so its email can be remembered").
+- `rememberSite(code, name, phone, city, email, clearEmail)` saves it on the site; `emailOf(e)` reads it for the list, search and CSV. Filled in from the known site in `fillFields` and when the site name, phone or code box loses focus.
+- List: under the phone, `.site-email` with a mail icon and one address per line, each `data-copy`; `<wbr>` after "@" so narrow columns wrap there (the first look broke mid-word with a stray comma line).
+
+Tests: 211 pass (new: bad email, tidying, saved on the site, shown and copyable, kept after Result In removes the entry, filled in for a later entry, needs a site name).
+
+## Patch 1.26 (Dec 4, 2026)
+
+Josh: "with the dynamic search bar, can it also indicate the exact text that is being located when you are typing? ... i started typing "mat" and this entry came up and i had to do a lot of manual searching to see what in this result was pulling up the "mat"."
+- `highlightSearch(box)`, called at the end of `render`: builds one regex from the search words (longest first), walks each row's text and wraps matches in `<mark class="hit">` (soft yellow). Skips select, option, textarea, input, .btn, .linkish, .missing (except .missing.quiet), .c-acts.
+- Words with no visible match get a line in the notes cell: "is in an older note. Open History to see it." or "matches a detail that isn't shown here." Opening History re-renders, so the older note lights up.
+
+Tests: 204 pass (new: highlight in the collector, none inside buttons or menus, the older-note line, cleared on empty search).
+
+## Patch 1.25 (Dec 4, 2026)
+
+Josh: "since the result in button also serves as a way to delete, is there any way we can indicate that on the button as well?"
+- `rowHTML`: the Result In button holds `.got-l` with "Result In" and a small muted "Removes Entry" line (turns green on hover), plus a title: "Marks the result as in and removes this entry for everyone. You'll be asked to confirm."
+- Noted: Result In has no Undo (Patch 1.3 replaced it with a confirmation that says it can't be undone).
+
+Tests: 200 pass (new: the button text and hover note).
+
+## Patch 1.24 (Dec 3, 2026)
+
+Josh: "the date of birth is always going to be below the collection date field ... If it has trouble reading it, just be like, hey, I know the area that this is supposed to be ... and then it can figure it out from there."
+- Checked on the four CCF layouts sent so far: the DOB is always at the right end of the Step 5 row with "Daytime Phone" and "Evening Phone", directly under the donor's date (the collection date). The reader found "Evening"/"Evenina" on every CCF at 2x, 3x and 4x; the collection date at most sizes.
+- `anchorDobBox(rd, collected)`: 1) the lowest "evening"/"daytime" word (within 2 edits, left of x 0.66) gives the row; box x 0.64 to 0.95 of the page, row height plus margin. 2) Else the lowest word on the right (x > 0.6) holding the collection year with its month or day beside it (or the whole date "11/25/2026"); box from just under it to about 4.8 line heights down. A wrong year doesn't count.
+- `ocrDobBox`: per read size, label first, then landmarks, then the next size; `page._ocrBy` records which landmark. `dobBox` marks it "anchor"; the hint says "found from the phone numbers on the same line" or "from the collection date just above it".
+- tests/check-real-pdfs.py gained MODE=nolabel and MODE=dateonly, and fills the Collected box from the PDF so the date backup can be tested. Results: all four real CCFs zoomed onto the DOB line with either backup alone; normal mode still finds the label first on all four.
+
+Tests: 199 pass (new: landmark cases, including a wrong-year date that must not count).
+
+## Patch 1.23 (Dec 3, 2026)
+
+Josh re-uploaded the same Forensic CCF (download_8; a different file, same content) and it still showed "Couldn't read this scan". Later: "the problem seems unique to this one document. other ones i have tried find the dob correctly."
+- What was ruled out: the live site was on 1.22, and the file read correctly in the cloud browser. Overlapping DOB and city reads were suspected, but Tesseract's recognize runs start to finish with no pauses, so jobs can't collide; `ocrQueued` was kept as a harmless safety. A slow first download (the old 30-second limit) was possible too, so that was hardened anyway.
+- Cause (best evidence): misreads depend on how the page is drawn, which differs slightly between computers. In the cloud browser this document read "ofBith" at 3x and "Dateorginn" at 2x; the made-up scan read "Dateof Birth". Josh's machine most likely got a misread the 1.22 pattern didn't cover.
+- `findDobLabel` rewritten: within 2 edits of "of birth" (`editDistIn`, approximate substring match) across up to 3 same-line words ending in the "birth" word; drops a leading word that isn't "date" or "of". Tests cover glued, split and misspelled forms and reject "Date of Collection", "Signature of Donor", "Bottle Seal Intact", "Daytime Phone".
+- `ocrDobBox` reads at 3x, then 2x, then 4x until the label is found. `ocrRead` takes a scale (cache key includes it) and drops a failed read from its cache so a retry can work.
+- Robustness check (five sizes per real CCF): 1.23 finds it 24/25, 1.22 found it 19/25. Tried pure black and white before reading: 14/25, dropped.
+- Loading: `ocrWorker` gets 120 s, starts when Add an Entry opens, `OCR_STATE` drives the hint "Loading the scan reader … up to a minute…". Failures name the reason ("the scan reader didn't finish loading in 2 minutes", "couldn't load (…)", "reading the page took too long", "it couldn't find the words Date of Birth"). Try Reading Again (`#pvRetry`) clears that page's cached reads and repaints.
+- Name menu shows "Version 1.23".
+
+Tests: 198 pass. New: fuzzy match cases, version in the menu, reader failure shows the reason and Try Reading Again, retry then reads, a 35-second reader download still ends in a read.
+
+## Patch 1.22 (Dec 3, 2026)
+
+Josh (download_7, a non-DOT "Forensic Drug Testing" CCF): "this one messed up the dob saying it couldn't read the scan, but it is perfectly clear."
+- Cause: the reader saw the label as "Date" then "ofBith" (r missing, "of" glued on). The match wanted "of" and "Birth" as separate, exactly spelled words, so it fell back to the position guess, which on this layout pointed at the donor's signature date.
+- `findDobLabel(words)` (pulled out of `ocrDobBox` so it can be tested): "Birth" may lose or misread up to three letters between b and th, "of" may read as 0f/ot or be glued to it, "Date" is optional. Phrases without "of" ("Date of Collection" does not end in b..th; "Daytime Phone") don't match.
+- Checked with the new tests/check-real-pdfs.py on all four real PDFs: download_7 page 4 read in 2.3 s (DOB line shown, Hanford, CA), download_2 1.8 s, download_3 1.5 s, download_5 1.4 s; all zooms show the DOB line, all cities right.
+- tests/check-real-pdfs.py: quick per-PDF check (page, how found, timing, city, zoom image), about 30 seconds instead of the full suite.
+
+Tests: 192 pass (new: the label match on misreads).
+
+## Patch 1.21 (Dec 3, 2026)
+
+Josh: "remove the refresh icon here. makes it seem like it should be clickable when it's just a decoration." Removed the icon and its CSS from `#hardRefresh`; a test checks there's no icon. Tests: 191 pass.
+
+## Patch 1.20 (Dec 3, 2026)
+
+Josh: "we don't need to include the entry being added in the history ... especially since we already have a separate area where the entry added is reflected." And: "since ctrl+f5 seems to be the most effective way to update ... can we do away with the refresh button and put a big fat instruction to use this command ... I still want it to do the updates automatically."
+- `rowHTML`: History uses events other than "created"; the History link only shows when there are notes or status changes.
+- Removed `#refreshBtn`, `refreshNow` and their CSS. New `#hardRefresh` strip under the toolbar with key caps; `HARD_KEYS` shows Cmd + Shift + R on a Mac. `[data-hard-text]` spans in the update line ("Press Ctrl + F5 now, or it'll switch over on its own when you're not busy.") and the reconnecting banner ("If this doesn't clear in a minute, press Ctrl + F5.") get the same keys. Sync line no longer says "For the newest data, click".
+- Also answered: the amber "Live updates are reconnecting" banner (connection blip; saves still work; reconnects and reloads by itself). Offered an automatic restart after 30 seconds; not built.
+
+Tests: 191 pass. Refresh button tests replaced by checks for the strip and the update line; new checks that History leaves out "added the entry" and a fresh entry has no History link.
+
+## Patch 1.19 (Dec 3, 2026)
+
+Josh, with a third real PDF (download_5, an eCCF): "for the city/state if it can't put it in automatically, can it search for it on the ccf similar to how the DOB search works?"
+- Paper CCF: the address lines sit to the right of "G. Collection Site Address:"; eCCF: under it. Both end with "City, ST ZIP".
+- `ocrRead(page, area)`: the reading code from 1.18 made shared; returns words and lines in page units, cached per page and area. `ocrDobBox` uses it.
+- `siteCityFromLines(lines)`: finds the label line, then the first line (label line included, up to 7, stopping at Step 2) with "City, ST 12345(-1234)"; state must be a US state; city trimmed to its last 3 words if longer; tidied by `fmtCity`.
+- `siteCityFromCcf(pdf, pageNo)`: page text if it has any, else OCR over `SITE_AREA` (x 0.04 to 0.64, y 0.14 to 0.42).
+- `readPdfInto`: when the city box is empty after the fill (no remembered city), it shows "Reading the CCF…" and fills the result in green when ready, unless someone typed in the meantime. Uses the DOB page, or the last page if no CCF was found.
+- Results: download_2 "Elk Grove Village, IL", download_3 "Chico, CA", download_5 "Stockton, CA". Trap avoided: page 2's "Collection Site: 95210 CONCORD, CA" is the client's address.
+- Test forms gain an employer address and a site address (Springfield, IL); checks on the text and scanned forms.
+
+Tests: 192 pass (197 with a SAMPLE_PDF).
+
+## Patch 1.18 (Dec 3, 2026)
+
+Josh sent a second real PDF (download_3: an eScreen electronic CCF, lab copy grayed on page 4, MRO copy on page 5) and said not to rely on ESP's time zone ("ESP always defaults to central time regardless"). Testing it showed the 1.15 zoom (form outline plus a fixed position) missed: the eCCF puts the DOB higher in the form than the paper CCF. Page choice was right.
+- `ocrDobBox(page)`: renders `OCR_AREA` (x 0.38 to 1, y 0.32 to 0.82 of the page) at 3x, reads it with Tesseract.js (`ocrWorker`, one worker reused, scripts loaded on demand from vendor/ocr), finds "Birth" after "of" (and "Date"), and builds the zoom around the label and the space to its right. 30-second timeouts.
+- `dobBox` order: page text, then reading, then `scanInfo`, then `DOB_BOX`; `page._dobHow` records which. The hint says it's a best guess when reading didn't find it.
+- `readPdfInto` no longer awaits the preview, so the cursor lands in Date of Birth at once; the preview shows "Reading the CCF to find the date of birth…" meanwhile. The reader starts loading as soon as a scanned page is chosen.
+- Results on Josh's PDFs: download_2 (paper) found by reading in 2.1 s, download_3 (eCCF) in 1.4 s, both zoomed on the DOB line.
+- vendor/ocr: tesseract.min.js, worker.min.js, tesseract-core-simd-lstm.wasm.js, tesseract-core-lstm.wasm.js, eng.traineddata.gz (best_int), license. About 11 MB, served by GitHub Pages, cached by the browser after first use.
+- sql/07 (site city) applied through the connector on Josh's say-so, first try. New standing rule in HANDOFF: try database changes up to 3 times before handing him SQL.
+- Time zone: not used for anything yet; noted in Open Items to base any local-time feature on the state.
+
+Tests: 190 pass (195 with a SAMPLE_PDF). The PDF run waits for the reader and prints how and how fast the DOB was found.
+
+## Patch 1.17 (Dec 3, 2026)
+
+Josh: "is it possible to add a spot for the city/state of the collection site? this will help us in terms of knowing the best times of day to call them."
+- sql/07-site-city.sql adds `entries.site_city` and `sites.city`. The connector's safety check refused it; Josh runs it.
+- Entry form: "Site City, State" (placeholder "Elk Grove Village, IL") between Collection Site and Site Phone. `fmtCity` tidies case and the state. Filled from the remembered site in `fillFields` and when the site name, phone or code box loses focus.
+- `rememberSite` takes the city and updates the site when it's new or changed.
+- List: city under the site name with a pin icon (`cityOf(e)` uses the entry's city or the site's, so one entry's city covers every entry for that site); "Add City" when a named site has none. Search and CSV include it.
+- `saveTolerant(fn, row)` replaces the dob_missing-only retry: if the database reports a missing column, the column is dropped and the save retried; the toast lists what wasn't kept (sql/06 or sql/07). Also used for site saves.
+- Not built: showing each site's local time now (offered; the zone is already in the collected time).
+
+Tests: 190 pass. New: Add City, tidying, entry and site save, older entries show it, known site fills it in, saving before sql/07 runs. Mock gains `site_city` and `missingCols`.
+
+## Patch 1.16 (Dec 3, 2026)
+
+Josh: "can we do something to make it detect and warn if there is a possible duplicate entry being made? ... if the specimen id matches an existing entry, since that is always a unique identifier." A check already existed (warning above the Add button; a second click added it anyway), so it was strengthened.
+- `specKey` normalizes IDs: uppercase, letters and digits only, leading zeros dropped (Excel lost some).
+- `checkDup` renders into `#specWarn` under the Drug Specimen ID field: red box, "Already on the tracker for <name>, collected <date>.", Open That One for new entries; the field gets a red outline (`.fld.is-dup`).
+- `saveEntry` refuses any duplicate, new or edited, with a message in `#edErr`. `ED.dupOk` (the add-anyway flag) removed.
+- Fix: the entry dialog's `close` handler set `ED = null` even when a reopen had already happened (close fires asynchronously). Now `if (!d.open)`.
+
+Tests: 182 pass. New: warning under the field with Open That One, no save even on a second click, leading zeros, clearing, own ID not flagged on edit, editing to another entry's ID blocked.
+
+## Patch 1.15 (Dec 3, 2026)
+
+Josh tested a real results PDF: "the zoomed in DOB is completed wrong. not even close" and "this is one where the first and last names are clearly transposed, but nothing prompted me to double check it like it should have." (The PDF was used in the chat and kept in /home/claude/private, never committed.)
+
+DOB zoom
+- Cause: page 4 was a scan with the CCF smaller and lower than the form `DOB_BOX` was measured from (Patch 1.6, from a screenshot), so the zoom showed blank form lines.
+- `scanInfo(page)` renders the page at scale 1, finds the form's outline (rows and columns where at least 1% of pixels are darker than 160), and maps `DOB_IN_FORM` {x 0.774 to 0.996, y 0.632 to 0.699 of the outline} to the page. Measured on the real MRO copy: label, date and "(Mo/Day/Yr)". The x range matched the old box's (0.75 to 0.995), which suggests the federal form's proportions hold and the outline approach is sound. `dobBox` uses it whenever the page has no "Date of Birth" text; `DOB_BOX` stays as a last resort.
+- `scanInfo` also measures how much of the DOB spot is mid-gray. `findDobPage`'s scan tier now tries 4, 5, then others, and skips pages over 50% gray (the lab's Copy 1 with Step 5 blacked out; that PDF's page 3 measured 100%, page 4 3%).
+
+Name question
+- The PDF had "SOFIA , GARZA". The comma made the app flip it to "Garza Sofia" and mark it as confirmed. Comma names are now checked after the flip, so this one asks "Change to Sofia Garza". (The CCF itself reads "Garza A Sofia" in the First, MI, Last box, so it's backwards consistently at the source; the question lets the caller decide.)
+
+Tests: 177 pass (182 with the real PDF via SAMPLE_PDF). Test forms redrawn to the real layout; new form-gray.pdf; new checks for the scan zoom box, skipping the gray copy, and comma names that look backwards.
+
+## Patch 1.14 (Dec 3, 2026)
+
+Josh asked how Refresh fits with the new self-update. Refresh only reloaded data; Update Now swaps the code. He said yes to making Refresh do both.
+- `refreshNow` calls `checkForUpdate()` first. New version: `doReload()`, unless a visible textarea has text, then toast "A new version is ready. Save or clear your note, then click Refresh again." Same version: data reload and "Up to date as of ..." as before. The button is re-enabled before `doReload` so it never sticks greyed out.
+- Refresh tooltip and the update line now mention it ("or click Update Now or Refresh").
+
+Tests: 174 pass (3 new: Refresh switches versions, waits for a half-typed note, same version just refreshes data).
+
+## Patch 1.13 (Dec 3, 2026)
+
+Josh couldn't see 1.12 ("did these only roll out for john and mayra?"). The live files were right; his open tab was still running the old code. Then: "is there any way to make it so they don't have to do ctrl+f5 to see the latest updates? That is not ideal."
+
+- New `version.json` (`{"build": "1.13"}`) at the repo root, bumped with APP_BUILD on every push (test checks).
+- `checkForUpdate` fetches it with `cache: "no-store"` at start, every 5 minutes and when the tab becomes visible. A different build sets `UPD.pending`, shows `#updLine` and calls `tryUpdate`.
+- `tryUpdate` (also every 15 seconds and when the tab goes to the background) reloads only when `updateBusy()` is false (no open dialog, no focused field, no textarea with text) and the tab is hidden or idle for 60 seconds (`UPD.last`, set on pointer, key, wheel and touch).
+- `doReload` records `bat.updTried` in sessionStorage and goes to `index.html?u=<build>` so the HTML and its `?v=` scripts come fresh; on load the `?u=` is removed with `history.replaceState`. A second automatic reload for the same build in one session is skipped (no loop if Pages is still serving old files); Update Now always works.
+- Tabs on 1.12 or older can't pick this up by themselves; one last Ctrl+F5 was needed for 1.13.
+
+Tests: 171 pass. Same version shows nothing; newer version shows the line; waits while active, while a pop-up is open; updates when idle; no loop; Update Now; a real reload tidies ?u= with no page errors.
+
+## Kit Update (Dec 3, 2026, after 1.12, no patch number)
+
+Josh ran sql/06 (column confirmed). Marking the two 1.12 items done through the connector worked on the second try, after Josh told Claude in the chat to go ahead. Josh then said not to ask before marking items done; HANDOFF records that as a standing preference. (Josh had pasted the done lines into the Supabase SQL Editor by mistake, which just gave a syntax error; they belong in the app's Paste Done Notes.)
+
+## Patch 1.12 (Dec 3, 2026)
+
+Two Suggestion Box items from Josh.
+
+Age count colors (smx7zozf0ece9dg). Josh: "The reflected number of business days should only turn red once it reaches 5 business days. Before that it can appear in green (but make sure it still stands out)." And: "the business days are capping at 30 days."
+- `ageLevel` returns "green" or "red" (red at `aging().red`, default 5). `needsFollowUp` now compares to `aging().amber` directly, so Needs Follow-Up still starts at 2 by default.
+- `.age.green`: white fill, dark green text, 1.5px green outline, so it shows on both white and green-banded rows. `.age.red` got a matching outline. `.age.amber` removed.
+- Admin Settings, Follow-Up Timing: "Amber after" relabeled "Needs Follow-Up after"; hint rewritten. Still saved as `amber` in settings (no migration).
+- The 30 wasn't a cap. The two entries collected 10/20/2026 were exactly 30 business days old on Dec 3 (8 in Oct, 19 in Nov after Veterans Day and Thanksgiving, 3 in Dec). `businessDaysBetween` has no limit; a test now checks an August collection shows more than 30. Josh's screenshot couldn't be opened from the chat (no storage access); the text was enough.
+
+Suggestion sheet (smx7zs9zztdehyc). Josh: "only close when the close button is clicked, rather than clicking outside of the box ... once they submit a new suggestion or bug, it should give them options to either close or add another."
+- Removed the backdrop click handler on `#sugDialog`; its `cancel` event is prevented, so Escape doesn't close it either.
+- `suggSubmit` calls `showSqSent(msg, bug)` for the sheet instead of a toast: the form (`#sqForm`) hides and `#sqSent` shows the message with Add Another (`sqAgain`, brings back the empty form) and Close. The page form keeps the toast. Ctrl+Enter is ignored while the form is hidden.
+- Deliberate difference from the suggestion-box skill (which keeps the sheet open with an empty form and a toast); recorded in HANDOFF.
+
+Marking the two items done through the connector was refused by its safety check; Josh pasted done lines instead.
+
+Tests: 161 pass. New checks for the green pill, no amber, counts past 30, outside click and Escape, the confirmation, Add Another, bug wording, and the confirmation at 440 wide.
+
+## Patch 1.11 (Dec 3, 2026)
+
+Josh, after the imported "Garza Sofia" turned out to be reversed: "for future instances where the name is possibly transposed, can any sort of clarification pop up for us to confirm, then correct it if needed?" And: "there might be instances with the document uploads where the page listing the DOB is either missing or is pushed onto page 5 instead of 4 ... if the dob page is missing, it can just indicate no DOB listed on CCF."
+
+Backwards names
+- `reversedName(name)` returns the flipped name or null, using `FIRST_NAMES` and `SURNAMES` (built-in lists, common US and Hispanic names; first names that are also common surnames, like Thomas, Scott, Jordan, are in both). Asks only when the first word is a surname or not a known first name and the next word is a first name. "Garcia Lopez Maria" suggests "Maria Garcia Lopez"; suffixes (Jr, Sr, II to IV) stay at the end. Never with a comma.
+- `askName()` shows an amber box under Donor Name: "Is this name backwards? X may be last name first." with Change to <flipped> and Keep <as is>. Runs when the donor box loses focus, after paste or PDF fill, and on save. `ED.nameOk` remembers a confirmed name so it doesn't ask again; opening an existing entry starts with its name confirmed. Save is blocked with "Check the donor's name first" until one is picked.
+- Checked on: Garza Sofia, Morales Victor, Navarro Eddie (asks); Juan Torres, Thomas James, Jordan Ramos, Destinee Scott, Melanie Lee, Pat Example (doesn't).
+
+CCF page on 4, 5 or missing
+- `findDobPage(pdf)` checks pages 3 on and returns `{page, how}` with how "text", "form", "scan" or "none" (order in HANDOFF). `ED.dobPage` replaces the fixed page 4 for the zoom and the Show Full Page button. Header `#pvT` replaces the old `#pvN` span.
+- No CCF page: preview opens on the last page, header "No DOB on the CCF", checkbox `#fNoDob` ticked, DOB placeholder "Not on the CCF", drop box text explains it.
+- New column `entries.dob_missing` (sql/06). The list shows "No DOB on CCF" (`.missing.quiet`, gray italic, still clicks through to the DOB box); search matches "no dob on ccf"; CSV DOB column says it.
+- sql/06 was refused by the connector's safety check, so Josh runs it. The app sends `dob_missing` only when ticked or when loaded entries already have the column, and retries the save without it if the database says the column is missing; the toast then says it wasn't saved yet.
+- DOB placeholder briefly was a sample date (04/27/1983); dropped because it read as a filled-in DOB. Back to MM/DD/YYYY.
+
+Tests: 155 pass (26 new). New test PDFs form-p5, form-scan-p5, form-none. Mock gains `dob_missing` and `noDobCol`.
+
+## Kit Update (Dec 3, 2026, no patch number)
+
+Picked up the kit in a new chat. Suggestion Box empty. Confirmed through the connector that Josh ran sql/04-aging-floor.sql and sql/05-imported-touched-by.sql (both checks return 0), so they came off Open Items and the next migration number is 06. No app code changed. Tests: 129 pass.
+
+## Patch 1.10 (Dec 3, 2026)
+
+Josh re-added an entry as a test and it said "Touched by Josh G" instead of "Added by Josh G". The data was right (its only history item was the "created" event) and the live app.js was 1.9, so his browser was running a cached older app.js.
+- index.html now loads config.js, api.js, app.js and sugg.js with `?v=<APP_BUILD>`, so a normal refresh picks up a new version once index.html itself refreshes. GitHub Pages lets browsers keep files for about 10 minutes, so a hard refresh (Ctrl+F5) is still the fastest way right after a push.
+- Rule (in HANDOFF, After Every Published Change): bump APP_BUILD and every `?v=` together. A test checks they match.
+
+Tests: 129 pass.
+
+## Patch 1.9 (Dec 3, 2026)
+
+Josh: "'touched by imported' should all be changed to 'touched by josh'. adding a new entry without any other action taken should say 'added by josh' or whoever added it". Then: "i'd rather it say 'touched by josh g' or 'added by mayra c' that sort of format" (the display names in Admin Settings, Team, already read Josh G, Mayra C, John A, and stamps use them).
+- Status column: "Added by <name> · <date>" until someone adds a note or changes the status, then "Touched by <name> · <date>". Imported entries show "Added by <name>" with no date, since their stored added date is the collection date. "Not followed up yet" only when there's no name at all.
+- The 1.7 fallback "Last note <date> (imported)" is gone; an entry with notes but no stamp names the latest note's author.
+- Data: 4 imported entries were stamped "Imported" and 8 had no name. sql/05-imported-touched-by.sql sets all 12 to "Josh G". The connector's safety check refused it, so Josh runs it in the SQL Editor. Imported notes keep "Imported" as their author (they came from the shared Excel sheet and may not all be Josh's).
+- Code: app.js `rowHTML` (the touched line).
+
+Tests: 128 pass. New check that a new entry says "Added by Josh · <date>".
+
+## Patch 1.8 (Dec 3, 2026)
+
+Josh: "add the ability to sort by clicking these column headers. one click for a-z, two clicks for z-a sorting. sorting should stay unique between users, so if mayra is sorting by collection site but josh is sorting by client name, one should not overwrite the other. but all updates/changes to the actual entries need to reflect across all users. maybe we could add a refresh button with an instruction to click it for the most current live data?"
+- Every column header is a button: Donor, Collected, Collection Site, Client, Status, Notes. First click A to Z (oldest first for Collected and Notes), second click Z to A, third back to A to Z. The sorted header turns green with an arrow; others show a faint arrow on hover. Ties fall back to site (for Client), then collection date, then donor.
+- Status sorts by its name A to Z. Notes sorts by the last note or status change (the old "Oldest Touched" sort).
+- The Sort dropdown stays (headers are hidden on narrow screens) and gained "Sort: Status". Picking from it sorts A to Z.
+- Each person's sort is saved on their computer under their own login (`bat.sort.<user id>`, value like `client:desc`), so nobody's sort affects anyone else. Older saved sorts (`bat.sort`) carry over once.
+- Entries were already shared live (Supabase realtime). New line under the toolbar: a green dot and "Live. The team’s changes show up on their own. Updated 11:06 AM. For the newest data, click [Refresh]". The dot turns amber with "Live updates are reconnecting." when the connection drops. Refresh reloads everything without reloading the page and toasts "Up to date as of 11:06 AM".
+- First tried Refresh in the toolbar: it pushed Add Entry onto a second line at 1366 wide, so it sits at the end of the Live line instead.
+- Code: app.js `SORTS`, `sortEntries`, `headHTML`, `loadMySort`, `saveMySort`, `sortKeyFor`, `paintSync`, `refreshNow`, `S.f.dir`, `S.synced`; CSS `.lh-sort`, `.lh-ar`, `.sub-bar`, `.sync`.
+
+Tests: 127 pass (was 112). New checks for each header direction, the saved per-person sort (Josh and Mayra on one computer), Refresh picking up another person's change, and the toolbar fitting on one line at 1366.
+
+## Patch 1.7 (Dec 3, 2026)
+
+Josh: "i am less concerned about highlighting a last touched date and more concerned with how many days have passed since the collection date". Asked which the colored pill should track, he picked "Days since collection", and for the count: "business days only. weekends and US federal holidays should not be counted".
+- The colored age pill (amber and red, same Admin Settings thresholds) now counts business days since the collection date (`collectionAge`; entries with no collection date count from when they were added). It moved from the Status column to under the collection date, replacing the gray "N days ago" text.
+- Business days skip weekends and US federal holidays as observed (Saturday holidays on the Friday before, Sunday ones on the Monday after): New Year's, MLK, Presidents, Memorial, Juneteenth, Independence, Labor, Columbus, Veterans, Thanksgiving, Christmas. Code: `holidaysFor(year)`, `isHoliday`, `businessDaysBetween`, `businessDaysSince`.
+- Needs Follow-Up and the red "need follow-up" count in the header follow the new age.
+- The Status column just says who touched it last: "Touched by Mayra · Dec 3", or "Last note Nov 24 (imported)" for imported rows with notes but no stamp, or "Not followed up yet".
+- Admin Settings, Follow-Up Timing hint now says it counts from the collection date.
+- The amber 2 and red 5 thresholds weren't changed. Counted from collection, most entries will be red; Josh can raise them in Admin Settings.
+- Side effect: the Patch 1.5 "last touched" problem no longer affects the colored age, so sql/04 only matters for the CSV export's Last Touched column and the Oldest Touched sort. `followUpFrom` is still used by that sort.
+
+Tests: 112 pass (was 105). New checks for the 2026 holiday list, a Saturday New Year's, Thanksgiving week, a weekend, the pill's place and value, and the imported "Last note" line.
+
+## Patch 1.6 (Dec 3, 2026)
+
+Josh, testing a new entry from a results PDF (two screenshots: the current donor-section zoom, and a crop of just the Date of Birth line): "i'd like if it focused in even more on the DOB."
+- Page 4 now zooms to only the Date of Birth line of Step 5 (label, the date, and "Date (Mo./Day/Yr.)" under it).
+- How it finds it: `dobBox(page)` looks for the words "Date of Birth" in page 4's text (lower 70% of the page) and crops around them. If the page is a scan with no text, it uses the fixed box `DOB_BOX` (x 0.75 to 0.995, y 0.502 to 0.536 of the page), measured from Josh's screenshot of a real form.
+- Only the strip is rendered, at up to 8 times the page's size (pdf.js viewport offsets), so the enlarged date is sharp. The full page still renders at the old size.
+- The button reads "Zoom to Date of Birth" when showing the full page; the hint under it (`#pvHint`) changes with the view.
+- Not checked against a real results PDF in this chat (none attached; real ones hold donor data). Tests use two made-up forms from tests/make_test_pdfs.py: one with real text, one where page 4 is a picture. If a real form crops wrong, adjust `DOB_BOX` or the padding in `dobBox`.
+
+Josh (screenshot of the Date of Birth box showing 04271983): "also when i type the DOB it does not format correctly..."
+- Slashes go in as you type (`dobAutoSlash`): 04271983 becomes 04/27/1983. Typing your own slashes still works (4/27/1983), doubled slashes collapse, and Backspace isn't fought.
+- `parseDob` also accepts 8 digits (MMDDYYYY) and 6 digits (MMDDYY), so a pasted 04271983 tidies up when you leave the box and saves instead of showing "doesn't look right".
+
+Tests: 105 pass (was 92). New checks for DOB typing and for the zoom on both made-up forms.
+
+## Kit update (Dec 3, 2026, no patch number)
+
+sql/04-aging-floor.sql cut down to the one-time row fix. Claude recommended dropping the trigger after explaining it to Josh: a collection date typed in the future would push "last touched" forward, and fixing the date wouldn't pull it back, so the entry wouldn't turn amber or red until then. The app's `followUpFrom` already handles typos in both directions. Josh agreed to run the row fix himself in the SQL Editor; its only visible effect is the CSV export's Last Touched column.
+
+## Patch 1.5 (Dec 3, 2026)
+
+First chat with the Supabase connector. Josh connected it on Dec 3 so Claude can read the Suggestion Box, mark items done and run database changes. Josh was told it gives admin access to the whole Supabase account, donor data included, and said that's okay. Claude reads entries only when Josh asks.
+
+Suggestion smx7vlh23kopldi (Josh): "when sorted by client (or anything besides sorted by collection site) can there be some sort of indicator or flag on the collection site field to let us know if there are multiple pending results at this site and something to pull those up?"
+- When the sort isn't Collection Site and no site filter is on, the site cell shows a small green pill "N at This Site" (stack icon) under the collector, if more than one pending entry has that site name (matched with `norm`, same as the site filter). The count covers the whole tracker, not just what's filtered.
+- Clicking it clears the other filters, picks that site in the site filter, scrolls to the top and toasts "Showing all N pending at <site>. Clear Filters to go back."
+- Code: app.js `siteMoreHTML`, `showSite`, `S.siteN` (built in `render`), `STACK_I`; CSS `.site-more`. First tried "N Pending at This Site" under the site name: it wrapped to two lines at 1366 and split the name from its phone, so it's shorter and sits under the collector.
+
+Suggestion smx7vokgjzzkba2 (Josh): "For Mayra & John, this instruction should say Jot it down now. The Admin will see it and will send it to Claude. I also want to make sure that while Mayra and John can view open items in the box, they should only be able to make edits/changes to ones that they created. Also they should not see the Ask Claude to Review option"
+- Teammate sheet hint now reads exactly "Jot it down now. The Admin will see it and will send it to Claude." The page intro for teammates says "The Admin sends the open ones to Claude. You can edit or remove the ones you added."
+- The sheet bar button reads "View Open" with an eye icon for teammates (they can't edit most items); the admin still sees "Edit Open" (Steady parity).
+- sugg.js `canChange` no longer lets anyone change an item with no author; only its author or the admin.
+- Ask Claude to Review was already admin only (checked again by tests).
+- Database (sql/02-suggestion-owners.sql, applied live through the connector): screenshot deletes are limited to the uploader or the admin (any signed-in person could delete any screenshot before), and `suggestions_guard` keeps author, author_name and created unchanged on a teammate's edit. Edit and remove rules were already author-or-admin.
+- The screenshot on this item couldn't be opened from the chat (no storage access through the connector); the text was enough.
+
+Josh, mid-chat: "i also need a way to be able to trigger the welcome email to john and mayra with the link and temporary password"
+- Admin Settings, Team: each teammate row shows whether they've signed in ("Hasn't signed in yet", "Has a temporary password", "Signed in") and a button: "Send Welcome Email", or "Reset Password" once they've signed in and picked their own.
+- The button explains first (Cancel has the focus), then "Create Email" makes a temporary password like Plex-HWGA-ZB9N (no look-alike characters), saves it to their login and opens "Email Ready": To, Subject, the email text, "Open in Outlook" (a mailto link, so it sends from Josh's own Outlook) and "Copy Email". Their next sign-in asks for their own password (pw_set cleared).
+- Why mailto: Supabase's built-in email only reaches Supabase team members, custom email (SMTP) costs setup and Josh won't pay, and an email from Josh's own address won't land in spam.
+- Database (sql/03-welcome-email.sql, applied live): `admin_team()` (login email, pw_set, signed in) and `admin_temp_password(target, pw)`, both admin only, not callable by anon, refuse your own login and passwords under 8 characters. Uses pgcrypto bcrypt, same format as Supabase's own hashes.
+- Code: app.js `loadTeam`, `teamRowHTML`, `tempPassword`, `welcomeEmail`, `openWelcome`, `createWelcome`; api.js `API.rpc`; mock `rpc`. CSS `.team-who`, `.team-state`, `.team-act`, `.wl-meta`, `.wl-body`. The password is shown once and never stored in the app.
+- This also closes the old open item about forgotten passwords: Reset Password replaces the SQL reset.
+
+Josh, mid-chat (screenshot of one imported entry): "the collected date was incorrectly entered as 1/18/26 instead of 11/18/26. i fixed the date but it is still incorrectly showing that it has been open for 229 business days"
+- Cause: the spreadsheet import set created_at and touched_at from the typed collection date (Jan 18). Fixing the date in the app didn't move touched_at, and aging counts from touched_at.
+- Fix in the app: `followUpFrom(e)` uses the later of touched_at and the collection date (midnight local). Used by `ageLevel`, the age pill and the "oldest touched" sort. Only this one entry had a stamp before its collection date.
+- sql/04-aging-floor.sql (a trigger so the stamp can't fall before the collection date, plus a fix for that row) was NOT applied: the connector's safety check refused the row update and the trigger-only retry was cancelled. Optional; the app fix covers the display.
+
+Tests: 92 pass (was 60). New checks for the site flag, teammate view and edit rights, welcome email and reset (admin and phone), and aging.
+
+## Patch 1.4 (Dec 3, 2026)
+
+Josh asked how to change the "jgordon899" part of the address. He created the free GitHub organization Plex Dream Team (handle Plex-Dream-Team) and transferred the repository into it.
+
+- New address: https://plex-dream-team.github.io/bat-tracker/
+- config.js `repo` (used in the Ask Claude to Review text), 00-START-HERE.md and HANDOFF.md point to Plex-Dream-Team/bat-tracker.
+- No database change; Supabase doesn't depend on the address.
+
+## Patch 1.3 (Dec 3, 2026)
+
+Josh: "when 'result in' gets clicked, there should be a confirmation that pops up, making sure it can't be easily done by mistake. the confirmation should make it clear that it will remove the row and that the action cannot be undone."
+
+- Result In now opens "Remove This Entry?" in the aux dialog (app.js `resultIn`): the donor's name, then specimen, site and client; "Marking the result as in removes this row from the tracker for everyone, along with its notes and history."; "This can't be undone." in red; buttons "Yes, Remove It" (red, `.btn.danger-fill`) and "Cancel".
+- Cancel has the focus (`autofocus`, and `openAuxHTML` now focuses any `[autofocus]`), so Enter or Escape cancels.
+- `confirmResultIn` deletes right away. The 1.0 Undo toast and delayed delete (`delTimers`, `finishDelete`, the pagehide flush) are gone, since the box says it can't be undone.
+- Fixed: every pop-up (Add an Entry, confirmations, password, settings) sat in the top-left corner on a computer because the CSS reset removed `<dialog>` centering. Added `dialog{margin:auto}`.
+- Tests: "Result In confirmation" block (asks first, wording, Cancel focused, Enter and Escape cancel, Yes removes, toast visible, box centered) and an Add Entry centering check. 65 passing with the sample PDF.
+
+## Patch 1.2 (Dec 3, 2026)
+
+Josh: "can we incorporate the attached plexus logo anywhere?"
+
+- Sign-in card: the full Plexus Global logo at the top (`logo.png`, `.login-logo`, 200px wide), with "BAT Tracker" below a divider and the line "Drug Screening · Missing breath alcohol results".
+- Header: the round P emblem (`emblem.png`, `.emb`, 34px on a white circle) replaces the checkmark square next to "BAT Tracker".
+- Browser tab icon: the emblem.
+- The full logo stays off the green header on purpose: its gray wordmark disappears on green.
+- Tests: 55 passing without the sample PDF; screenshots of the sign-in card and header checked.
+
+## Patch 1.1 (Dec 3, 2026)
+
+Josh: "when i signed in i wasn't prompted to change my password. i thought the passwords i created would be temporary." 1.0 only had Change Password in the name menu.
+
+- First sign-in now opens "Choose Your Own Password" (app.js `openPw(true)`, `needsOwnPassword`, `PW_FORCED`). No Close button; Escape and clicking outside are blocked. At least 8 characters, typed twice.
+- Saving calls `API.auth.setPassword`, which now also sets `pw_set: true` in the login's user metadata (api.js). No database change needed.
+- The SQL password reset in HANDOFF.md now also clears `pw_set`, so a reset login gets the same prompt.
+- Tests: new "Temporary password" block in tests/run-tests.py (mock flag `__MOCK_TEMP_PW__`). 59 passing with the sample PDF.
+
+## Patch 1.0 (Dec 3, 2026, first version)
+
+Built to replace the shared SharePoint Excel tracker for missing breath alcohol (BAT) results.
+
+What it does:
+- Email and password sign-in through Supabase for Josh (admin), John and Mayra. No Claude accounts needed, which was Josh's requirement since Mayra has no Claude plan.
+- The tracker list, sorted by collection site with the background alternating at each new site (from Josh's Excel formula). Sort by client, oldest collected, oldest touched or donor. Filters for client, site and status, a Needs Follow-Up toggle and search.
+- Stacked cells so all 13 fields fit with no sideways scrolling; cards below 1120px wide.
+- Statuses New, Left Voicemail, Requested, Escalate. Notes are a log on each entry, stamped by the database with the signed-in name and time. Adding a note can change the status in the same step. History shows every note, status change and who added the entry. People can remove their own notes.
+- Follow-up aging in business days since the last note or status change: amber at 2, red at 5, adjustable by the admin.
+- Result In removes the entry, with 7 seconds to Undo (replaced by a confirmation in 1.3). No archive (Josh: "we don't need a historical record").
+- Add an Entry: drop the results PDF to fill donor, collected, specimen, account and client, site phone, collector and site code; page 4 shows zoomed to the donor section for the handwritten DOB. Or paste the copy/paste template Josh has been using. "Last, First" flips; ALL CAPS gets title case; phones get dashes; duplicate specimen IDs are flagged. Sites are remembered by code, phone or name.
+- Click any DOB, File #, specimen ID or phone to copy it.
+- Download a Copy (CSV) for everyone. Change Password in the name menu.
+- Admin Settings: client list (add, rename, remove), follow-up timing, team display names.
+- Suggestion Box, spec v1.2, ported from Task Hub Patch 1.21. Differences recorded in HANDOFF.md.
+
+Why some things are the way they are: see HANDOFF.md, Context and Decisions. Josh's answers on Dec 3: File Number is typed by hand from GDM; COUNTY OF KINGS 11135419 is DOT and 11141116 is NON DOT; statuses come from notes on import; notes must wrap and everything must fit on screen.
+
+Import: the 13 entries from the SharePoint sheet came in through a private SQL file (not in the repo), with notes split into dated "Imported" log entries and status Left Voicemail where the latest note said voicemail.
+
+Tests: tests/run-tests.py, 53 checks passing with the sample PDF (49 without). SQL checked with pglast and run against PGlite with stand-ins for auth and storage: re-runnable, seeds 13 entries and 68 clients, stamps names even when the page sends a forged one, blocks teammates from client edits, admin flags and Mark Done, blocks anonymous access, and deleting an entry removes its log.
+
+Tried and dropped: a Claude artifact (needs Claude accounts), and Cloudflare Pages to keep the code private (couldn't confirm it's free with a private repo; Josh chose free and public).

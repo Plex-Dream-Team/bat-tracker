@@ -1,0 +1,10 @@
+tests/out/
+private/
+*.pdf
+*.xlsx
+*.csv
+node_modules/
+__pycache__/
+.DS_Store
+*.zip
+CollSite*
