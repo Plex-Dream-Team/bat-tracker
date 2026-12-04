@@ -2,6 +2,15 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.34 (Dec 4, 2026)
+
+Josh: "also give us the ability to edit/remove notes as long as we are the ones who placed the note", then (screenshot of "Results Incomi..." and "Escalated to Qu...") "the statuses should wrap so the text doesn't get cut off".
+- Status pill: `.status-face` (label plus chevron, wraps) with the native select invisible on top; colors moved to `.status-face.s-*`. Columns: status minmax(170px, 1fr), notes minmax(220px, 2.2fr). Test sets four long statuses and checks none is cut off.
+- Note editing: Edit for your own notes (notes cell and History), inline textarea, `saveEventEdit` (refuses empty), "edited" in the meta line, draft kept through live re-renders. sql/11 adds `edited_at`, `events_before_update` (only notes; author, entry, kind and time can't change; stamps edited_at) and the "edit own notes" policy. The connector's approval question for it timed out, so it isn't applied; `canEditNotes()` hides Edit until edited_at exists, so the patch ships safely now and editing switches on by itself once 11 is applied.
+- Removing: unchanged (author, or the admin for any note).
+
+Tests: 241 pass (new: Edit only on own notes, hidden without the column, edit survives a live refresh, saved and marked edited, empty refused, Cancel; long statuses wrap).
+
 ## Patch 1.33 (Dec 4, 2026)
 
 Josh: "for the history log, we don't need to indicate status changes anymore. it should just show actual notes", and statuses: Escalate to "Escalated to Quest", add Emailed Request, Faxed Request, Results Incoming (Fax) and Results Incoming (Email), remove Requested. For the two Requested entries he named one to become Emailed Request and the other Results Incoming (Fax).

@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.33";
+var APP_BUILD = "1.34";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -21,11 +21,12 @@ var STATUSES = [
   { k:"incoming_fax", label:"Results Incoming (Fax)" },
   { k:"incoming_email", label:"Results Incoming (Email)" }
 ];
+var CHEV_SVG = '<svg class="sf-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 function statusLabel(k){ var s = STATUSES.find(function(x){ return x.k === k; }); return s ? s.label : k; }
 
 var S = {
   me: null, session: null, profiles: [], clients: [], sites: [], settings: {}, entries: [], events: [], sugg: new Map(),
-  pendingDel: new Set(), openHist: new Set(), openNote: new Set(), loaded: false, live: true,
+  pendingDel: new Set(), openHist: new Set(), openNote: new Set(), editEv: null, editDraft: "", loaded: false, live: true,
   f: { q: "", client: "", site: "", status: "", due: false, sort: lsGet("bat.sort", "site"), dir: "asc" }
 };
 function isAdmin(){ return !!(S.me && S.me.is_admin); }
@@ -501,10 +502,13 @@ function rowHTML(e, cls){
       (e.collector ? '<div class="sub">Collector: ' + esc(e.collector) + '</div>' : "") + siteMoreHTML(e) + '</div>' +
     '<div class="c" data-l="Client"><div class="main" style="font-weight:500;font-size:14.5px">' + (esc(e.client_name) || '<span class="note-empty">No client</span>') + '</div>' +
       (e.client_account ? '<div class="sub mono">' + esc(e.client_account) + '</div>' : "") + '</div>' +
-    '<div class="c" data-l="Status"><label class="sr" for="st-' + e.id + '">Status</label><select class="status-sel s-' + e.status + '" id="st-' + e.id + '" data-status="' + e.id + '">' + opts + '</select>' +
+    /* Patch 1.34 (Josh): long statuses wrap instead of being cut off. A native dropdown can't wrap, so a pill shows the
+       label and the real dropdown sits invisibly on top of it (clicks and keyboard still open the normal list). */
+    '<div class="c" data-l="Status"><label class="sr" for="st-' + e.id + '">Status</label><div class="status-wrap"><span class="status-face s-' + e.status + '" aria-hidden="true"><span class="sf-l">' + esc(statusLabel(e.status)) + '</span>' + CHEV_SVG + '</span><select class="status-sel s-' + e.status + '" id="st-' + e.id + '" data-status="' + e.id + '">' + opts + '</select></div>' +
       '<div class="sub">' + touched + '</div></div>' +
     '<div class="c c-notes" data-l="Notes">' +
-      (latest ? '<p class="note">' + esc(latest.body) + '</p><p class="note-meta">' + esc(latest.author_name || "Someone") + ' · ' + esc(fmtStamp(latest.created_at)) + '</p>' : '<p class="note-empty">No notes yet</p>') +
+      (latest ? '<p class="note">' + esc(latest.body) + '</p><p class="note-meta">' + esc(latest.author_name || "Someone") + ' · ' + esc(fmtStamp(latest.created_at)) + (latest.edited_at ? ' · edited' : "") +
+        (latest.kind === "note" && latest.author && S.session && S.session.user && latest.author === S.session.user.id && canEditNotes() ? '<button type="button" class="ev-x" data-ev-edit="' + latest.id + '" data-ev-entry="' + e.id + '">Edit</button>' : "") + '</p>' : '<p class="note-empty">No notes yet</p>') +
       '<div class="note-acts"><button type="button" class="linkish" data-note="' + e.id + '"' + (noteOpen ? " hidden" : "") + '>+ Add Note</button>' +
         (hist.length ? '<button type="button" class="linkish" data-hist="' + e.id + '" aria-expanded="' + histOpen + '">' + (histOpen ? "Hide History" : "History · " + hist.length) + '</button>' : "") + '</div>' +
       (noteOpen ? noteFormHTML(e) : "") +
@@ -526,8 +530,12 @@ function histHTML(ev){
     var who = esc(v.author_name || "Someone"), when = esc(fmtStamp(v.created_at));
     if (v.kind === "status") return '<div class="ev st">' + who + ' changed status to <b>' + esc(statusLabel(v.body)) + '</b><div class="note-meta">' + when + '</div></div>';
     if (v.kind === "created") return '<div class="ev st">' + who + ' added the entry<div class="note-meta">' + when + '</div></div>';
-    var mine = v.author && (v.author === me || isAdmin());
-    return '<div class="ev"><span class="note">' + esc(v.body) + '</span><div class="note-meta">' + who + ' · ' + when + (mine ? '<button type="button" class="ev-x" data-ev-del="' + v.id + '">Remove</button>' : "") + '</div></div>';
+    /* Patch 1.34 (Josh): edit your own notes; remove your own (the admin can still remove any). "edited" marks changed ones. */
+    var own = v.author && v.author === me && canEditNotes(), canDel = v.author && ((v.author === me) || isAdmin());
+    if (own && S.editEv === v.id) return '<div class="ev editing"><label class="sr" for="ev-ed-' + v.id + '">Edit note</label><textarea id="ev-ed-' + v.id + '" data-ev-input="' + v.id + '">' + esc(S.editDraft) + '</textarea>' +
+      '<div class="row-btns"><button type="button" class="btn small primary" data-ev-save="' + v.id + '">Save Note</button><button type="button" class="btn small ghost" data-ev-cancel>Cancel</button></div></div>';
+    return '<div class="ev"><span class="note">' + esc(v.body) + '</span><div class="note-meta">' + who + ' · ' + when + (v.edited_at ? ' · edited' : "") +
+      (own ? '<button type="button" class="ev-x" data-ev-edit="' + v.id + '">Edit</button>' : "") + (canDel ? '<button type="button" class="ev-x" data-ev-del="' + v.id + '">Remove</button>' : "") + '</div></div>';
   }).join("") + '</div>';
 }
 function keepNoteDrafts(){
@@ -598,6 +606,14 @@ async function confirmResultIn(id){
   } catch(err){ if (btn){ btn.disabled = false; btn.textContent = "Yes, Remove It"; } toast("Couldn't remove that entry. " + errMsg(err)); }
 }
 document.addEventListener("click", function(e){ var y = e.target.closest("#riYes"); if (y) confirmResultIn(y.dataset.id); });
+/* Edit shows only once the database supports it (sql/11 adds entry_events.edited_at and the edit policy) */
+function canEditNotes(){ return S.events.some(function(v){ return "edited_at" in v; }); }
+async function saveEventEdit(evId){
+  var body = String(S.editDraft || "").trim();
+  if (!body){ toast("A note can't be empty. Use Remove to delete it."); return; }
+  try { await API.update("entry_events", evId, { body: body }); S.editEv = null; S.editDraft = ""; await reloadFor(["entry_events"]); toast("Note updated"); }
+  catch(err){ toast("Couldn't update the note. " + errMsg(err)); }
+}
 async function delEvent(evId){
   try { await API.remove("entry_events", evId); await reloadFor(["entry_events"]); toast("Note removed"); }
   catch(err){ toast("Couldn't remove the note. " + errMsg(err)); }
@@ -619,15 +635,28 @@ $("#list").addEventListener("click", function(ev){
   if ((b = ev.target.closest("[data-note-cancel]"))){ S.openNote.delete(b.dataset.noteCancel); render(); return; }
   if ((b = ev.target.closest("[data-note-save]"))){ saveNote(b.dataset.noteSave); return; }
   if ((b = ev.target.closest("[data-hist]"))){ var h = b.dataset.hist; if (S.openHist.has(h)) S.openHist.delete(h); else S.openHist.add(h); render(); return; }
+  if ((b = ev.target.closest("[data-ev-edit]"))){
+    var eid = +b.dataset.evEdit, evr = S.events.find(function(x){ return x.id === eid; });
+    if (evr){ S.editEv = eid; S.editDraft = evr.body || ""; S.openHist.add(evr.entry_id); render(); var ta = $("#ev-ed-" + eid); if (ta){ ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } }
+    return;
+  }
+  if (ev.target.closest("[data-ev-cancel]")){ S.editEv = null; S.editDraft = ""; render(); return; }
+  if ((b = ev.target.closest("[data-ev-save]"))){ saveEventEdit(+b.dataset.evSave); return; }
   if ((b = ev.target.closest("[data-ev-del]"))){
     if (!b.classList.contains("armed")){ b.classList.add("armed"); b.textContent = "Remove this note?"; setTimeout(function(){ if (b.isConnected){ b.classList.remove("armed"); b.textContent = "Remove"; } }, 3000); return; }
     delEvent(+b.dataset.evDel); return;
   }
   if (ev.target.closest("[data-clear]")){ clearFilters(); return; }
 });
-$("#list").addEventListener("change", function(ev){ var s = ev.target.closest("[data-status]"); if (s) setStatus(s.dataset.status, s.value); });
+$("#list").addEventListener("change", function(ev){
+  var s = ev.target.closest("[data-status]"); if (!s) return;
+  var face = s.parentNode.querySelector(".status-face"); if (face){ face.className = "status-face s-" + s.value; face.querySelector(".sf-l").textContent = statusLabel(s.value); }
+  setStatus(s.dataset.status, s.value);
+});
+$("#list").addEventListener("input", function(ev){ if (ev.target.matches("[data-ev-input]")) S.editDraft = ev.target.value; });  /* keeps the edit through live re-renders */
 $("#list").addEventListener("keydown", function(ev){
-  if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)){ var f = ev.target.closest("[data-noteform]"); if (f){ ev.preventDefault(); saveNote(f.dataset.noteform); } }
+  if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)){ var f = ev.target.closest("[data-noteform]"); if (f){ ev.preventDefault(); saveNote(f.dataset.noteform); } if (ev.target.matches("[data-ev-input]")){ ev.preventDefault(); saveEventEdit(+ev.target.dataset.evInput); } }
+  if (ev.key === "Escape" && ev.target.matches("[data-ev-input]")){ S.editEv = null; S.editDraft = ""; render(); }
   if (ev.key === "Escape"){ var g = ev.target.closest("[data-noteform]"); if (g){ S.openNote.delete(g.dataset.noteform); render(); } }
 });
 var qT = null;

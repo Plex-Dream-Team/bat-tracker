@@ -27,8 +27,8 @@
   var a = addEntry({ donor_name:"Pat Example", dob:"1980-02-03", file_number:"600001", collected:"11/02/2026 9:00 AM PT", collected_on:"2026-11-02", specimen_id:"1000001", site_name:"Sample Health Clinic", site_phone:"555-201-0000", collector:"Alex Collector", client_account:"11140231", client_name:"COUNTY OF SANTA BARBARA", status:"voicemail" }, 9);
   addEntry({ donor_name:"Sam Placeholder", collected:"11/20/2026 1:15 PM ET", collected_on:"2026-11-20", specimen_id:"CF0000002", site_name:"Sample Health Clinic", site_phone:"555-201-0000", collector:"Alex Collector", client_account:"11151279", client_name:"GLOBAL ELITE" }, 3);
   addEntry({ donor_name:"Jordan Testcase", file_number:"600003", collected:"12/01/2026 8:30 AM PT", collected_on:"2026-12-01", specimen_id:"1000003", site_name:"Another Test Site", site_phone:"555-202-0000", collector:"Casey Collector", client_account:"11135419", client_name:"COUNTY OF KINGS" }, 0);
-  T.entry_events.push({ id: evId++, entry_id: a.id, kind:"note", body:"Called and left a voicemail for the front desk. This is a longer note so we can see the wrapping work across two or three lines in the notes column without pushing the table sideways.", author:null, author_name:"Imported", created_at: iso(now - 9 * day + 3600000) });
-  T.entry_events.push({ id: evId++, entry_id: a.id, kind:"note", body:"First call, still nothing.", author:null, author_name:"Imported", created_at: iso(now - 9 * day) });
+  T.entry_events.push({ id: evId++, entry_id: a.id, kind:"note", body:"Called and left a voicemail for the front desk. This is a longer note so we can see the wrapping work across two or three lines in the notes column without pushing the table sideways.", author:null, author_name:"Imported", edited_at:null, created_at: iso(now - 9 * day + 3600000) });
+  T.entry_events.push({ id: evId++, entry_id: a.id, kind:"note", body:"First call, still nothing.", author:null, author_name:"Imported", edited_at:null, created_at: iso(now - 9 * day) });
 
   var listeners = [];
   function notify(t){ listeners.forEach(function(fn){ setTimeout(function(){ fn(t); }, 0); }); }
@@ -37,7 +37,7 @@
   function isAdmin(){ var p = T.profiles.find(function(p){ return p.id === ME.id; }); return !!(p && p.is_admin); }
   function keyOf(t){ return t === "clients" ? "account" : t === "settings" ? "key" : t === "quest_sites" ? "code" : "id"; }
   function addEvent(row){
-    var e = Object.assign({ id: evId++, body:"" }, row, { author: ME.id, author_name: myName(), created_at: new Date().toISOString() });
+    var e = Object.assign({ id: evId++, body:"", edited_at:null }, row, { author: ME.id, author_name: myName(), created_at: new Date().toISOString() });
     T.entry_events.push(e);
     if (e.kind === "note" || e.kind === "status"){ var en = T.entries.find(function(x){ return x.id === e.entry_id; }); if (en){ en.touched_at = e.created_at; en.touched_by_name = e.author_name; } }
     notify("entry_events"); notify("entries");
@@ -79,6 +79,7 @@
     update: async function(t, id, patch, key){
       var k = key || keyOf(t), r = T[t].find(function(x){ return x[k] === id; }); if (!r) throw new Error("not found");
       colCheck(t, patch);
+      if (t === "entry_events"){ if (r.kind !== "note" || r.author !== ME.id) throw new Error('new row violates row-level security policy for table "entry_events"'); patch = { body: patch.body, edited_at: new Date().toISOString() }; }
       if (t === "suggestions" && (("status" in patch) || ("done_note" in patch)) && !isAdmin()) throw new Error("Only the admin can mark suggestions done");
       if ((t === "clients" || t === "settings" || t === "profiles") && !isAdmin()) throw new Error("not allowed");
       var old = r.status; Object.assign(r, clone(patch));
