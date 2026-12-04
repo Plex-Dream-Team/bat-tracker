@@ -98,6 +98,7 @@ Next patch number: 1.43.
 - Possible later: OCR could also read printed DOBs on electronic CCFs and prefill them. Not offered yet; a wrong DOB matters, so it would need a "check this" step.
 - Quest's Dec 3 list is in (Josh G, Dec 4, 8:42 AM on 1.29): 5,467 sites including 26 removed; 3 remembered team sites took Quest's names. His first try on 1.28 failed after 5,000 sites.
 - Possible later: real automatic emails would need custom email (SMTP) in Supabase. Josh won't pay, so welcome and reset emails go out from his Outlook (Patch 1.5).
+- Possible later: searching notes again. Dropped in Patch 1.42; Josh (Dec 4): "i don't think it's needed, but maybe will reconsider in the future". Don't push it.
 - Possible later: a "mine" filter, follow-up reminders by email, client aliases (Josh says "APC" for American Packaging).
 
 ## Josh's Standing Preferences

@@ -2,6 +2,10 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Kit note (Dec 4, 2026, no patch)
+
+Parked in Open Items: searching notes again (Josh: not needed now, may reconsider).
+
 ## Patch 1.42 (Dec 4, 2026)
 
 Josh asked for a list of everything search covered so he could pick what stays. He kept donor name, file number, Drug Specimen ID, site name, client name and client account number. Dropped: date of birth, the "No DOB on CCF" label, collection date and time, site city and state, site phone, site email and notes (collector went in 1.41).
