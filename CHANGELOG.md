@@ -2,6 +2,15 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.36 (Dec 4, 2026)
+
+Josh asked how Needs Follow-Up is calculated (business days since collection only; notes didn't affect it), then: "Once a note is made indicating that a reach-out effort was made, let's have the entry leave Needs Follow-Up for 2 business days, then reappear".
+- `aging().snooze` (settings key aging.snooze, default 2, 0 = off), `lastNoteAt(e)` (latest kind "note"), `snoozedUntil(e)` (the date 2 business days after the note's day, skipping weekends and federal holidays, or null), `needsFollowUp` = old enough and not snoozed. The header chip, the toggle count and the filter all use it.
+- Row: "Back in Needs Follow-Up Tue, Dec 8" (italic, muted) under the age count while snoozed. First version put it just outside the Collected cell (it would have become its own grid item); the test caught it.
+- Admin Settings, Follow-Up Timing: "Hide after a note for N business days"; save writes amber, red and snooze.
+
+Tests: 248 pass (new: out after a note with the right "Back in" date, left out of the filter, back after 2 business days, 0 turns it off, default 2; settings save includes snooze).
+
 ## Patch 1.35 (Dec 4, 2026)
 
 Josh: "Need another status called Follow Up".

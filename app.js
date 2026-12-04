@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.35";
+var APP_BUILD = "1.36";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -31,7 +31,7 @@ var S = {
   f: { q: "", client: "", site: "", status: "", due: false, sort: lsGet("bat.sort", "site"), dir: "asc" }
 };
 function isAdmin(){ return !!(S.me && S.me.is_admin); }
-function aging(){ var a = (S.settings.aging || {}); return { amber: +a.amber || 2, red: +a.red || 5 }; }
+function aging(){ var a = (S.settings.aging || {}); return { amber: +a.amber || 2, red: +a.red || 5, snooze: a.snooze == null ? 2 : +a.snooze }; }
 
 /* ---------- toast (Task Hub Patch 1.20: moves into the top open dialog so it's never hidden behind one) ---------- */
 var toastTimer = null, DLG_STACK = [];
@@ -358,7 +358,17 @@ function collectionAge(e){ return businessDaysSince(e.collected_on || e.created_
 /* Patch 1.12 (Josh): the pill is green until it reaches the red mark (5 by default), then red. No amber. The other
    setting (stored as "amber" so no database change was needed) now only decides when an entry counts as Needs Follow-Up. */
 function ageLevel(e){ return collectionAge(e) >= aging().red ? "red" : "green"; }
-function needsFollowUp(e){ return collectionAge(e) >= aging().amber; }
+/* Patch 1.36 (Josh): a note means someone reached out, so the entry leaves Needs Follow-Up for 2 business days (Admin
+   Settings, "Hide after a note for"; 0 turns this off), then comes back if the result still isn't in. Only notes count,
+   not status changes. Before 1.36 it was business days since collection alone. */
+function lastNoteAt(e){ var n = S.events.filter(function(v){ return v.entry_id === e.id && v.kind === "note"; }).map(function(v){ return v.created_at; }).sort().pop(); return n || null; }
+function snoozedUntil(e){
+  var a = aging(), last = lastNoteAt(e); if (!last || !a.snooze || businessDaysSince(last) >= a.snooze) return null;
+  var d = dayStart(last), n = 0;
+  while (n < a.snooze){ d.setDate(d.getDate() + 1); if (d.getDay() !== 0 && d.getDay() !== 6 && !isHoliday(d)) n++; }
+  return d;
+}
+function needsFollowUp(e){ return collectionAge(e) >= aging().amber && !snoozedUntil(e); }
 function searchHit(e, q){
   if (!q) return true;
   var notes = S.events.filter(function(v){ return v.entry_id === e.id && v.kind === "note"; }).map(function(v){ return v.body; }).join(" ");
@@ -494,7 +504,8 @@ function rowHTML(e, cls){
       '<div class="sub">' + (e.file_number ? 'File # <b class="copyable mono" data-copy="' + esc(e.file_number) + '" title="Click to copy">' + esc(e.file_number) + '</b>' : '<button type="button" class="missing" data-edit="' + e.id + '" data-focus="fFile">Add File #</button>') + '</div></div>' +
     '<div class="c" data-l="Collected"><div class="main mono when" style="font-weight:500;font-size:14.5px">' + (esc(e.collected) || "—") + '</div>' +
       (e.specimen_id ? '<div class="sub">Specimen <b class="copyable mono" data-copy="' + esc(e.specimen_id) + '" title="Click to copy">' + esc(e.specimen_id) + '</b></div>' : '<div class="sub warnline">No specimen ID</div>') +
-      '<span class="age ' + lvl + '" title="Business days since ' + (e.collected_on ? "collection" : "it was added") + ' (weekends and federal holidays don’t count)">' + ageTxt + '</span></div>' +
+      '<span class="age ' + lvl + '" title="Business days since ' + (e.collected_on ? "collection" : "it was added") + ' (weekends and federal holidays don’t count)">' + ageTxt + '</span>' +
+      (collectionAge(e) >= aging().amber && snoozedUntil(e) ? '<div class="sub snooze" title="A note was added, so this is out of Needs Follow-Up for now">Back in Needs Follow-Up ' + esc(snoozedUntil(e).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })) + '</div>' : "") + '</div>' +
     '<div class="c" data-l="Collection Site"><div class="main" style="font-weight:500"' + (qOf && qOf.hours ? ' title="Hours: ' + esc(String(qOf.hours).split("|").join(" · ")) + '"' : "") + '>' + (esc(siteName(e)) || '<span class="note-empty">No site yet</span>') + '</div>' +
       (qOf && qOf.removed_on ? '<div class="sub site-flag">Dropped from Quest’s site list ' + esc(fmtListDate(qOf.removed_on)) + (qOf.new_code ? " (new code " + esc(qOf.new_code) + ")" : "") + '</div>' : qOf && qOf.temp_closed ? '<div class="sub site-flag">Temporarily closed: ' + esc(questClosedNote(qOf)) + '</div>' : "") +
       (cityOf(e) ? '<div class="sub city">' + PIN_SVG + esc(cityOf(e)) + '</div>' : siteName(e) ? '<div class="sub"><button type="button" class="missing" data-edit="' + e.id + '" data-focus="fSiteCity">Add City</button></div>' : "") +
@@ -1440,9 +1451,10 @@ function renderSettings(keep){
       '<div class="cl-list">' + list.map(function(c){ return '<div class="cl-row" data-acct="' + esc(c.account) + '"><span class="mono">' + esc(c.account) + '</span><label class="sr" for="cn-' + esc(c.account) + '">Name</label><input id="cn-' + esc(c.account) + '" data-cl-name value="' + esc(c.name) + '"><button type="button" class="sg-x" data-cl-del="' + esc(c.account) + '" aria-label="Remove ' + esc(c.name) + '">×</button></div>'; }).join("") + (list.length ? "" : '<p class="hint" style="padding:10px">No matches.</p>') + '</div>' +
       '<div class="cl-row" style="border:1px dashed var(--line);border-radius:10px"><input id="clNewA" placeholder="Account #" inputmode="numeric"><input id="clNewN" placeholder="CLIENT NAME"><button type="button" class="btn small primary" id="clAdd">Add</button></div>';
   } else if (SET_TAB === "timing"){
-    body += '<p class="hint">Business days since the collection date, not counting weekends or US federal holidays. The colored count stays green until Red After, then turns red. Needs Follow-Up After decides which entries the Needs Follow-Up filter shows.</p>' +
+    body += '<p class="hint">Business days since the collection date, not counting weekends or US federal holidays. The colored count stays green until Red After, then turns red. Needs Follow-Up After decides which entries the Needs Follow-Up filter shows. Adding a note takes an entry out of Needs Follow-Up for the days set below, then it comes back if the result isn’t in (0 turns this off).</p>' +
       '<div class="num-row"><label class="lbl" for="agA">Needs Follow-Up after</label><input type="number" id="agA" min="1" max="30" value="' + a.amber + '"><span>business days</span></div>' +
       '<div class="num-row"><label class="lbl" for="agR">Red after</label><input type="number" id="agR" min="1" max="60" value="' + a.red + '"><span>business days</span></div>' +
+      '<div class="num-row"><label class="lbl" for="agS">Hide after a note for</label><input type="number" id="agS" min="0" max="30" value="' + a.snooze + '"><span>business days</span></div>' +
       '<div class="row-btns"><button type="button" class="btn primary" id="agSave">Save Timing</button></div>';
   } else {
     if (!S.team && !S.teamLoading) loadTeam();
@@ -1546,8 +1558,8 @@ $("#setDialog").addEventListener("click", async function(ev){
     return;
   }
   if (ev.target.closest("#agSave")){
-    var am = Math.max(1, +$("#agA").value || 2), rd = Math.max(am, +$("#agR").value || 5);
-    try { await API.upsert("settings", { key: "aging", value: { amber: am, red: rd } }, "key"); await reloadFor(["settings"]); renderSettings(); toast("Follow-up timing saved"); } catch(e){ toast("Couldn't save. " + errMsg(e)); }
+    var am = Math.max(1, +$("#agA").value || 2), rd = Math.max(am, +$("#agR").value || 5), sz = Math.max(0, Math.min(30, Math.round(+$("#agS").value))); if (isNaN(sz)) sz = 2;
+    try { await API.upsert("settings", { key: "aging", value: { amber: am, red: rd, snooze: sz } }, "key"); await reloadFor(["settings"]); renderSettings(); toast("Follow-up timing saved"); } catch(e){ toast("Couldn't save. " + errMsg(e)); }
   }
 });
 $("#setDialog").addEventListener("input", function(ev){ if (ev.target.id === "clSearch") renderSettings(); });
