@@ -44,6 +44,12 @@ a{color:var(--green-strong)}
 .chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 11px;font-size:14px;font-weight:500;background:color-mix(in srgb, var(--on-green) 14%, transparent);white-space:nowrap}
 .chip b{font-weight:600;font-size:15px}
 .chip.hot{background:#fff;color:var(--danger)}
+button.chip{border:0;color:inherit;font-family:inherit;cursor:pointer;transition:background .15s, box-shadow .15s, transform .1s}
+button.chip.hot{color:var(--danger)}
+button.chip:hover{background:color-mix(in srgb, var(--on-green) 24%, transparent)}
+button.chip.hot:hover{background:#fff;box-shadow:0 0 0 3px color-mix(in srgb, #fff 35%, transparent)}
+button.chip:active{transform:translateY(1px)}
+button.chip:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .top-r{margin-left:auto;display:flex;align-items:center;gap:8px}
 .icon-btn{position:relative;width:40px;height:40px;border-radius:50%;border:1px solid color-mix(in srgb, var(--on-green) 45%, transparent);background:transparent;color:var(--on-green);cursor:pointer;display:grid;place-items:center;transition:background .15s, transform .12s;flex:none}
 .icon-btn:hover{background:color-mix(in srgb, var(--on-green) 15%, transparent)}
@@ -572,12 +578,12 @@ details.pz[open] summary{margin-bottom:8px}
 
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button type="button" id="toastAct" hidden></button></div>
 
-<script src="config.js?v=1.36"></script>
+<script src="config.js?v=1.37"></script>
 <script src="vendor/supabase.js"></script>
 <script src="vendor/pdf.min.js"></script>
-<script src="api.js?v=1.36"></script>
-<script src="app.js?v=1.36"></script>
-<script src="quest.js?v=1.36"></script>
-<script src="sugg.js?v=1.36"></script>
+<script src="api.js?v=1.37"></script>
+<script src="app.js?v=1.37"></script>
+<script src="quest.js?v=1.37"></script>
+<script src="sugg.js?v=1.37"></script>
 </body>
 </html>

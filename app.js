@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.36";
+var APP_BUILD = "1.37";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -437,7 +437,9 @@ function render(){
   if (!S.loaded) return;
   paintFilters(); paintSync();
   var all = liveEntries(), due = all.filter(needsFollowUp).length;
-  $("#counts").innerHTML = '<span class="chip"><b>' + all.length + '</b> pending</span>' + (due ? '<span class="chip hot"><b>' + due + '</b> need follow-up</span>' : "");
+  /* Patch 1.37 (Josh): the header counts are buttons. Pending shows everything; need follow-up turns on that filter. */
+  $("#counts").innerHTML = '<button type="button" class="chip" data-chip="all" title="Show all pending entries"><b>' + all.length + '</b> pending</button>' +
+    (due ? '<button type="button" class="chip hot" data-chip="due" title="Show the entries that need follow-up"><b>' + due + '</b> need follow-up</button>' : "");
   $("#fDueN").textContent = due ? "· " + due : "";
   S.siteN = new Map(); all.forEach(function(e){ var k = norm(siteName(e)); if (k) S.siteN.set(k, (S.siteN.get(k) || 0) + 1); });
   var list = sortEntries(filtered()), box = $("#list");
@@ -678,6 +680,13 @@ $("#fSite").addEventListener("change", function(){ S.f.site = this.value; render
 $("#fStatus").addEventListener("change", function(){ S.f.status = this.value; render(); });
 $("#fSort").addEventListener("change", function(){ S.f.sort = this.value; S.f.dir = "asc"; saveMySort(); render(); });
 $("#fDue").addEventListener("click", function(){ S.f.due = !S.f.due; render(); });
+$("#counts").addEventListener("click", function(ev){
+  var c = ev.target.closest("[data-chip]"); if (!c) return;
+  if (location.hash && location.hash !== "#") location.hash = "";   /* from the Suggestion Box page, come back to the tracker */
+  clearFilters();
+  if (c.dataset.chip === "due"){ S.f.due = true; render(); }
+  var tb = $(".bar") || $("#list"); if (tb) tb.scrollIntoView({ behavior: window.__nofx ? "auto" : "smooth", block: "start" });
+});
 function clearFilters(){ S.f.q = ""; S.f.client = ""; S.f.site = ""; S.f.status = ""; S.f.due = false; $("#fSearch").value = ""; render(); }
 $("#fClear").addEventListener("click", clearFilters);
 $("#addBtn").addEventListener("click", function(){ openEntry(null); });

@@ -2,6 +2,13 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.37 (Dec 4, 2026)
+
+Josh: "clicking these pills at the top should take you to the applicable line items, if that makes sense".
+- `render`: the counts are `<button class="chip" data-chip="all|due">` with titles. `#counts` click: back to the tracker if on another page, `clearFilters()`, due also sets `S.f.due`, then scrolls to `.bar`. Hover and focus styles that fit the green header.
+
+Tests: 250 pass (new: need follow-up clears a search and shows only those entries; pending shows all).
+
 ## Patch 1.36 (Dec 4, 2026)
 
 Josh asked how Needs Follow-Up is calculated (business days since collection only; notes didn't affect it), then: "Once a note is made indicating that a reach-out effort was made, let's have the entry leave Needs Follow-Up for 2 business days, then reappear".
