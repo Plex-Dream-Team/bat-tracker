@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.32";
+var APP_BUILD = "1.33";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -10,11 +10,16 @@ function pad(n){ return (n < 10 ? "0" : "") + n; }
 var MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 function isTouch(){ return window.matchMedia && matchMedia("(pointer:coarse)").matches; }
 
+/* Patch 1.33 (Josh): Requested removed; Escalate renamed (same key); emailed, faxed and two incoming statuses added.
+   The database allows exactly these keys (sql/10). */
 var STATUSES = [
   { k:"new", label:"New" },
   { k:"voicemail", label:"Left Voicemail" },
-  { k:"requested", label:"Requested" },
-  { k:"escalate", label:"Escalate" }
+  { k:"emailed", label:"Emailed Request" },
+  { k:"faxed", label:"Faxed Request" },
+  { k:"escalate", label:"Escalated to Quest" },
+  { k:"incoming_fax", label:"Results Incoming (Fax)" },
+  { k:"incoming_email", label:"Results Incoming (Email)" }
 ];
 function statusLabel(k){ var s = STATUSES.find(function(x){ return x.k === k; }); return s ? s.label : k; }
 
@@ -479,7 +484,7 @@ function rowHTML(e, cls){
   var histOpen = S.openHist.has(e.id), noteOpen = S.openNote.has(e.id);
   var qOf = typeof questOf === "function" ? questOf(e.site_code) : null, sitePhone = e.site_phone || (qOf && qOf.phone ? fmtPhone(qOf.phone) : "");
   /* Patch 1.20 (Josh): History is for notes and status changes only; who added the entry already shows under Status */
-  var hist = ev.filter(function(v){ return v.kind !== "created"; });
+  var hist = ev.filter(function(v){ return v.kind === "note"; });  /* 1.33 (Josh): History shows notes only, no status changes */
   var opts = STATUSES.map(function(s){ return '<option value="' + s.k + '"' + (s.k === e.status ? " selected" : "") + '>' + s.label + '</option>'; }).join("");
   return '<div class="cols row' + cls + '" data-id="' + e.id + '">' +
     '<div class="c" data-l="Donor"><div class="main">' + (esc(e.donor_name) || '<span class="note-empty">No name</span>') + '</div>' +

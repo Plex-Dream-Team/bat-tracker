@@ -2,6 +2,14 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.33 (Dec 4, 2026)
+
+Josh: "for the history log, we don't need to indicate status changes anymore. it should just show actual notes", and statuses: Escalate to "Escalated to Quest", add Emailed Request, Faxed Request, Results Incoming (Fax) and Results Incoming (Email), remove Requested. For the two Requested entries he named one to become Emailed Request and the other Results Incoming (Fax).
+- sql/10-statuses-v2.sql (connector, first try): widened the check, moved the two entries by id (a direct database change logs no status event and doesn't touch them), mapped any other Requested to Emailed Request, then the final check. The repo file has no ids or names.
+- app.js `STATUSES` updated; `hist` filters to kind "note". index.html colors for the new keys and ellipsis for long labels.
+
+Tests: 233 pass (new: the exact status list; history has the note but no "changed status").
+
 ## History Reset (Dec 4, 2026, no patch number)
 
 Josh agreed to erase the old versions ("as long as it doesn't impact the actual tracker"). The GitHub branch `main` was replaced by one commit holding exactly the 1.32 code (same tree, force push); it was the only branch and there were no tags. Checked: a fresh clone has 1 commit and the identical code, no real donor or collector names anywhere in its history, and the live site still served 1.32. Git history before this point (Patches 1.1 to 1.32) now lives only in this CHANGELOG. GitHub can keep cached views of old commits until it cleans them up; a purge request was drafted, and Josh chose to skip it.
