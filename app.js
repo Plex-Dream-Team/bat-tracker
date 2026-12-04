@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.40";
+var APP_BUILD = "1.41";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -372,7 +372,7 @@ function needsFollowUp(e){ return collectionAge(e) >= aging().amber && !snoozedU
 function searchHit(e, q){
   if (!q) return true;
   var notes = S.events.filter(function(v){ return v.entry_id === e.id && v.kind === "note"; }).map(function(v){ return v.body; }).join(" ");
-  var hay = [e.donor_name, e.specimen_id, e.file_number, siteName(e), cityOf(e), e.site_phone, emailOf(e), e.client_name, e.client_account, e.collector, showDob(e.dob), e.dob_missing && !e.dob ? "no dob on ccf" : "", e.collected, notes].join(" ").toLowerCase();
+  var hay = [e.donor_name, e.specimen_id, e.file_number, siteName(e), cityOf(e), e.site_phone, emailOf(e), e.client_name, e.client_account, showDob(e.dob), e.dob_missing && !e.dob ? "no dob on ccf" : "", e.collected, notes].join(" ").toLowerCase();
   return q.toLowerCase().split(/\s+/).every(function(w){ return hay.indexOf(w) !== -1; });
 }
 function filtered(){
@@ -467,12 +467,14 @@ function render(){
 }
 /* Patch 1.26 (Josh): highlight exactly what the search matched in each result ("mat" lit up the collector's
    surname and he had to hunt for it). Wraps each match in <mark class="hit">, skipping buttons, menus and
-   boxes. When a match is only in something not shown (an older note inside History), the row says so. */
+   boxes. When a match is only in something not shown (an older note inside History), the row says so.
+   Patch 1.41 (Josh): "the search function doesn't need to point to collector names". Collectors aren't searched
+   (left out of the search text in `searchHit`) and the Collector line (.coll) is never highlighted. */
 function highlightSearch(box){
   var q = String(S.f.q || "").trim().toLowerCase(); if (!q) return;
   var terms = q.split(/\s+/).filter(Boolean).sort(function(a, b){ return b.length - a.length; });
   var re = new RegExp("(" + terms.map(function(t){ return t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }).join("|") + ")", "gi");
-  var skip = "select,option,textarea,input,script,style,.btn,.linkish,.missing:not(.quiet),.c-acts,.hit-note";
+  var skip = "select,option,textarea,input,script,style,.btn,.linkish,.missing:not(.quiet),.c-acts,.hit-note,.coll";
   box.querySelectorAll(".row").forEach(function(row){
     var nodes = [], w = document.createTreeWalker(row, NodeFilter.SHOW_TEXT, null), n;
     while ((n = w.nextNode())){ if (n.nodeValue && n.parentNode && !n.parentNode.closest(skip)){ re.lastIndex = 0; if (re.test(n.nodeValue)) nodes.push(n); } }
@@ -518,7 +520,7 @@ function rowHTML(e, cls){
       (cityOf(e) ? '<div class="sub city">' + PIN_SVG + esc(cityOf(e)) + '</div>' : siteName(e) ? '<div class="sub"><button type="button" class="missing" data-edit="' + e.id + '" data-focus="fSiteCity">Add City</button></div>' : "") +
       (sitePhone ? '<div class="sub"><b class="copyable mono" data-copy="' + esc(sitePhone) + '" title="Click to copy">' + esc(sitePhone) + '</b></div>' : "") +
       (emailOf(e) ? '<div class="sub site-email">' + MAIL_SVG + '<span class="emails">' + emailOf(e).split(", ").map(function(m){ return '<b class="copyable" data-copy="' + esc(m) + '" title="Click to copy">' + esc(m).replace("@", "@<wbr>") + '</b>'; }).join("") + '</span></div>' : "") +
-      (e.collector ? '<div class="sub">Collector: ' + esc(e.collector) + '</div>' : "") + siteMoreHTML(e) + '</div>' +
+      (e.collector ? '<div class="sub coll">Collector: ' + esc(e.collector) + '</div>' : "") + siteMoreHTML(e) + '</div>' +
     '<div class="c" data-l="Client"><div class="main" style="font-weight:500;font-size:14.5px">' + (esc(e.client_name) || '<span class="note-empty">No client</span>') + '</div>' +
       (e.client_account ? '<div class="sub mono">' + esc(e.client_account) + '</div>' : "") + '</div>' +
     /* Patch 1.34 (Josh): long statuses wrap instead of being cut off. A native dropdown can't wrap, so a pill shows the

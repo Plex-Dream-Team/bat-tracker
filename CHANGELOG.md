@@ -2,6 +2,15 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.41 (Dec 4, 2026)
+
+Josh: "the search function doesn't need to point to collector names".
+- `searchHit`: `e.collector` taken out of the search text, so typing a collector's name finds nothing (unless the same word is elsewhere in the entry, such as a note).
+- `rowHTML`: the Collector line gets class `coll`; `highlightSearch` adds `.coll` to its skip list, so a collector's name is never marked even when the entry matched for another reason (searching "case" used to light up "Casey" in the collector line as well as the donor).
+- The collector still shows in the list, the entry form and the CSV; only search ignores it.
+
+Tests: 269 pass (changed: the 1.26 highlight check now looks at the donor; new: the collector line has no highlight, searching a collector's first name shows no rows).
+
 ## Patch 1.40 (Dec 4, 2026)
 
 Josh, with a screenshot of the Quest bar under the list: "could we move this to the top row instead? make sure all font is easily readable over the green bar". Then, with a screenshot of the note box: "we don't need this keep status option".
