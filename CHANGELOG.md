@@ -2,6 +2,14 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.35 (Dec 4, 2026)
+
+Josh: "Need another status called Follow Up".
+- sql/12-follow-up-status.sql (connector, first try): the status check now allows `follow_up`.
+- `STATUSES`: Follow Up after Left Voicemail; `.status-face.s-follow_up` purple so it doesn't look like the green requests or the blue incoming. Not related to the Needs Follow-Up toggle (aging).
+
+Tests: the exact status list and the wrap check include it.
+
 ## Kit Update (Dec 4, 2026, after 1.34, no patch number)
 
 The connector's approval question for sql/11 timed out a second time, so Josh ran it in the SQL Editor. Confirmed: entry_events.edited_at, the "edit own notes" policy and the events_bu trigger exist; Edit now shows on your own notes.

@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.34";
+var APP_BUILD = "1.35";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -15,6 +15,7 @@ function isTouch(){ return window.matchMedia && matchMedia("(pointer:coarse)").m
 var STATUSES = [
   { k:"new", label:"New" },
   { k:"voicemail", label:"Left Voicemail" },
+  { k:"follow_up", label:"Follow Up" },          /* Patch 1.35 (Josh) */
   { k:"emailed", label:"Emailed Request" },
   { k:"faxed", label:"Faxed Request" },
   { k:"escalate", label:"Escalated to Quest" },

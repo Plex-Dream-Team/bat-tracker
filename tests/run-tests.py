@@ -99,14 +99,14 @@ with sync_playwright() as pw:
     meta = p.inner_text('.row[data-id="e3"] .note-meta')
     check("note is stamped with the signed-in name", meta.startswith("Josh ·"), meta)
     check("status changed with the note", p.eval_on_selector("#st-e3", "s => s.value") == "emailed")
-    check("the status list is the new one (Patch 1.33)", p.eval_on_selector("#st-e3", "s => Array.from(s.options).map(o => o.textContent).join('|')") == "New|Left Voicemail|Emailed Request|Faxed Request|Escalated to Quest|Results Incoming (Fax)|Results Incoming (Email)", p.eval_on_selector("#st-e3", "s => Array.from(s.options).map(o => o.textContent).join('|')"))
+    check("the status list is the new one (Patch 1.33)", p.eval_on_selector("#st-e3", "s => Array.from(s.options).map(o => o.textContent).join('|')") == "New|Left Voicemail|Follow Up|Emailed Request|Faxed Request|Escalated to Quest|Results Incoming (Fax)|Results Incoming (Email)", p.eval_on_selector("#st-e3", "s => Array.from(s.options).map(o => o.textContent).join('|')"))
     check("touched line names who did it", "Touched by Josh" in p.inner_text('.row[data-id="e3"] [data-l="Status"]'))
     p.click('.row[data-id="e3"] [data-hist]')
     hist = p.inner_text('.row[data-id="e3"] .hist')
     check("history shows the note but not the status change (Patch 1.33)", "Spoke with Dana" in hist and "changed status" not in hist, hist)
     check("history leaves out 'added the entry' (Patch 1.20)", "added the entry" not in hist, hist)
     cut = []
-    for k in ["incoming_email", "escalate", "emailed", "incoming_fax"]:
+    for k in ["incoming_email", "escalate", "emailed", "incoming_fax", "follow_up"]:
         p.select_option("#st-e2", k); p.wait_for_timeout(250)
         r = p.evaluate("(() => { const f = document.querySelector('.row[data-id=\"e2\"] .status-face'), l = f.querySelector('.sf-l'); return [l.textContent, l.scrollWidth <= l.clientWidth + 1, f.getBoundingClientRect().height]; })()")
         if r[0] != p.evaluate("statusLabel('" + k + "')") or not r[1]: cut.append(r)
