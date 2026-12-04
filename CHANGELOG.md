@@ -2,6 +2,10 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## History Reset (Dec 4, 2026, no patch number)
+
+Josh agreed to erase the old versions ("as long as it doesn't impact the actual tracker"). The GitHub branch `main` was replaced by one commit holding exactly the 1.32 code (same tree, force push); it was the only branch and there were no tags. Checked: a fresh clone has 1 commit and the identical code, no real donor or collector names anywhere in its history, and the live site still served 1.32. Git history before this point (Patches 1.1 to 1.32) now lives only in this CHANGELOG. GitHub can keep cached views of old commits until support purges them; a request was drafted for Josh.
+
 ## Patch 1.32 (Dec 4, 2026)
 
 Josh: for the 2-page pending uploads "it is not picking up on the collector name since we don't have the results paperwork yet. however, the collector name can also be found on page 2. can we have it hunt for this similar to the DOB in these scenarios?"
