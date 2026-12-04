@@ -4,7 +4,7 @@ Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing 
 
 ## History Reset (Dec 4, 2026, no patch number)
 
-Josh agreed to erase the old versions ("as long as it doesn't impact the actual tracker"). The GitHub branch `main` was replaced by one commit holding exactly the 1.32 code (same tree, force push); it was the only branch and there were no tags. Checked: a fresh clone has 1 commit and the identical code, no real donor or collector names anywhere in its history, and the live site still served 1.32. Git history before this point (Patches 1.1 to 1.32) now lives only in this CHANGELOG. GitHub can keep cached views of old commits until support purges them; a request was drafted for Josh.
+Josh agreed to erase the old versions ("as long as it doesn't impact the actual tracker"). The GitHub branch `main` was replaced by one commit holding exactly the 1.32 code (same tree, force push); it was the only branch and there were no tags. Checked: a fresh clone has 1 commit and the identical code, no real donor or collector names anywhere in its history, and the live site still served 1.32. Git history before this point (Patches 1.1 to 1.32) now lives only in this CHANGELOG. GitHub can keep cached views of old commits until it cleans them up; a purge request was drafted, and Josh chose to skip it.
 
 ## Patch 1.32 (Dec 4, 2026)
 
