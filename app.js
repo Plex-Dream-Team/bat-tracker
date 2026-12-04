@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.37";
+var APP_BUILD = "1.38";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -437,9 +437,13 @@ function render(){
   if (!S.loaded) return;
   paintFilters(); paintSync();
   var all = liveEntries(), due = all.filter(needsFollowUp).length;
-  /* Patch 1.37 (Josh): the header counts are buttons. Pending shows everything; need follow-up turns on that filter. */
-  $("#counts").innerHTML = '<button type="button" class="chip" data-chip="all" title="Show all pending entries"><b>' + all.length + '</b> pending</button>' +
-    (due ? '<button type="button" class="chip hot" data-chip="due" title="Show the entries that need follow-up"><b>' + due + '</b> need follow-up</button>' : "");
+  /* Patch 1.37 (Josh): the header counts are buttons. Pending shows everything; need follow-up turns on that filter.
+     Patch 1.38 (Josh): the one in use is filled in with a check (pending when nothing is filtered, need follow-up when
+     that filter is on), and a Clear Filters pill shows whenever any filter is on. */
+  var fOn = !!(S.f.q || S.f.client || S.f.site || S.f.status || S.f.due), CHK = '<svg class="chip-chk" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+  $("#counts").innerHTML = '<button type="button" class="chip' + (!fOn ? " on" : "") + '" data-chip="all" aria-pressed="' + !fOn + '" title="Show all pending entries">' + (!fOn ? CHK : "") + '<b>' + all.length + '</b> pending</button>' +
+    (due ? '<button type="button" class="chip hot' + (S.f.due ? " on" : "") + '" data-chip="due" aria-pressed="' + !!S.f.due + '" title="Show the entries that need follow-up">' + (S.f.due ? CHK : "") + '<b>' + due + '</b> need follow-up</button>' : "") +
+    (fOn ? '<button type="button" class="chip clear" data-chip="clear" title="Clear search and filters">Clear Filters<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' : "");
   $("#fDueN").textContent = due ? "· " + due : "";
   S.siteN = new Map(); all.forEach(function(e){ var k = norm(siteName(e)); if (k) S.siteN.set(k, (S.siteN.get(k) || 0) + 1); });
   var list = sortEntries(filtered()), box = $("#list");
@@ -684,6 +688,7 @@ $("#counts").addEventListener("click", function(ev){
   var c = ev.target.closest("[data-chip]"); if (!c) return;
   if (location.hash && location.hash !== "#") location.hash = "";   /* from the Suggestion Box page, come back to the tracker */
   clearFilters();
+  if (c.dataset.chip === "clear") return;
   if (c.dataset.chip === "due"){ S.f.due = true; render(); }
   var tb = $(".bar") || $("#list"); if (tb) tb.scrollIntoView({ behavior: window.__nofx ? "auto" : "smooth", block: "start" });
 });

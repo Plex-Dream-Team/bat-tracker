@@ -1,6 +1,6 @@
 # BAT Tracker Handoff
 
-Snapshot as of Dec 3, 2026. Live version: Patch 1.37 (Dec 4, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History lives in CHANGELOG.md; search it, don't read it up front.
+Snapshot as of Dec 3, 2026. Live version: Patch 1.38 (Dec 4, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History lives in CHANGELOG.md; search it, don't read it up front.
 
 ## Start Here (for the New Chat)
 
@@ -45,6 +45,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 
 | Patch | Date | What |
 |---|---|---|
+| 1.38 | Dec 4, 2026 | Active header pill filled in with a check; Clear Filters pill when any filter is on |
 | 1.37 | Dec 4, 2026 | Header pills are clickable: pending shows all, need follow-up turns on that filter |
 | 1.36 | Dec 4, 2026 | A note takes an entry out of Needs Follow-Up for 2 business days (adjustable), with a "Back in…" date |
 | 1.35 | Dec 4, 2026 | New status: Follow Up |
@@ -84,7 +85,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 | 1.1 | Dec 3, 2026 | Temporary passwords: first sign-in requires choosing your own |
 | 1.0 | Dec 3, 2026 | First version: logins, tracker, PDF autofill, notes log, statuses, follow-up aging, suggestion box, admin settings |
 
-Next patch number: 1.38.
+Next patch number: 1.39.
 
 ## Open Items and Parked Ideas
 
@@ -124,7 +125,7 @@ Next patch number: 1.38.
 - Result In (Patch 1.25, Josh: it "also serves as a way to delete"): the button reads "Result In" with a small "Removes Entry" line under it (`.got-l`), and its hover note says it removes the entry for everyone after a confirmation. There is no Undo; the confirmation (Patch 1.3) says it can't be undone.
 - Statuses (Patch 1.33, Josh; Follow Up added in 1.35): New, Left Voicemail, Follow Up (`follow_up`, purple), Emailed Request (`emailed`), Faxed Request (`faxed`), Escalated to Quest (`escalate`, renamed from Escalate), Results Incoming (Fax) (`incoming_fax`), Results Incoming (Email) (`incoming_email`). Requested is gone; Josh picked new statuses for the two entries that had it (moved by id in the database, sql/10). The database check allows exactly these keys, so adding a status needs a migration plus `STATUSES` in app.js plus a `.status-sel.s-<key>` color. Colors: gray-blue new, amber voicemail, green emailed/faxed, red escalated, blue incoming. Since Patch 1.34 the status is a pill (`.status-face`, wraps onto two lines) with the real `<select>` invisible on top (`.status-sel`, opacity 0, same id and data-status), because a native dropdown can't wrap and long labels were cut off ("Results Incoming (Email)"); the change handler updates the pill at once.
 - Editing notes (Patch 1.34, Josh: "edit/remove notes as long as we are the ones who placed the note"): Edit on your own notes, in the notes cell and in History; opens the text in place (Save Note, Cancel, Ctrl+Enter, Esc), keeps the draft through live re-renders (`S.editEv`, `S.editDraft`), refuses an empty note, marks changed notes "edited". Only the author can edit (the admin too only edits their own); Remove is still author or admin. sql/11 applied Dec 4 (confirmed: edited_at column, policy, trigger).
-- Header pills (Patch 1.37, Josh: "clicking these pills at the top should take you to the applicable line items"): buttons (`[data-chip]`). "N pending" clears every filter; "N need follow-up" clears filters and turns on Needs Follow-Up. Both leave the Suggestion Box page if open and scroll to the toolbar.
+- Header pills (Patch 1.37, Josh: "clicking these pills at the top should take you to the applicable line items"): buttons (`[data-chip]`). "N pending" clears every filter; "N need follow-up" clears filters and turns on Needs Follow-Up. Both leave the Suggestion Box page if open and scroll to the toolbar. Since 1.38 (Josh: nothing showed which one was selected) the active one is filled in with a check and aria-pressed: pending (white, green text) when no filter is on, need follow-up (solid red) when that filter is on; any filter, search included, adds an outlined "Clear Filters ×" pill (`data-chip="clear"`).
 - History (Patch 1.33, Josh: "we don't need to indicate status changes anymore"): notes only. Status changes are still recorded in entry_events (and still count as a touch), just not shown. Before 1.33: notes and status changes (Patch 1.20). The "created" event still exists in the database (it drives nothing visible now); "Added by" under Status already says who added it. An entry with no notes or status changes has no History link.
 - Names on notes come from the database, not the browser: triggers stamp the signed-in person's display name and the time on every note, status change and new entry, overwriting anything the page sends. Imported rows say "Imported".
 - Statuses (Dec 3): New, Left Voicemail, Requested, Escalate. No "Received": once the result is in, the entry is deleted. Result In opens "Remove This Entry?" naming the donor, specimen, site and client, and saying it removes the row for everyone and can't be undone; Cancel has the focus so Enter or Escape cancels (Patch 1.3, Josh wanted it hard to do by mistake). There's no Undo afterward, to match that wording. How the clinic was reached (call, email, fax) goes in the note.
@@ -172,7 +173,7 @@ Push to `main`; Pages serves it at https://plex-dream-team.github.io/bat-tracker
 
 ## Testing
 
-`python3 tests/run-tests.py` (250 checks as of 1.37, 255 with SAMPLE_PDF; the PDF run waits for the reader and prints how the DOB was found and how long it took) serves the repo locally and runs the real app against `tests/mock-api.js` (has quest_sites and quest_imports, `query` and `upsertMany`; set `window.__MOCK__.noDobCol = true` or `missingCols = ['entries.site_city']` to act like a migration hasn't run), an in-memory database that copies the triggers (name stamps, status log, admin-only rules). It checks layout at 1920, 1366, 1024 and 440 wide (no sideways scrolling), sign-in, banding, notes and stamps, status changes, filters, Result In and Undo, template paste, ambiguous clients, duplicate specimen IDs, PDF autofill (with SAMPLE_PDF), the suggestion box for admin and teammate, toasts above sheets, and admin settings. Screenshots go to `tests/out/`; look at them. tests/make_test_pdfs.py makes made-up custody forms in tests/out/ (form-text, form-scan, form-p5, form-scan-p5, form-none, and from 1.15 form-gray; laid out like the real MRO copy) (needs reportlab and pdftoppm, both in the cloud session) for the page 4 zoom checks. The SQL was also run against PGlite (Postgres in WASM) with stand-ins for Supabase's auth and storage schemas.
+`python3 tests/run-tests.py` (253 checks as of 1.38, 258 with SAMPLE_PDF; the PDF run waits for the reader and prints how the DOB was found and how long it took) serves the repo locally and runs the real app against `tests/mock-api.js` (has quest_sites and quest_imports, `query` and `upsertMany`; set `window.__MOCK__.noDobCol = true` or `missingCols = ['entries.site_city']` to act like a migration hasn't run), an in-memory database that copies the triggers (name stamps, status log, admin-only rules). It checks layout at 1920, 1366, 1024 and 440 wide (no sideways scrolling), sign-in, banding, notes and stamps, status changes, filters, Result In and Undo, template paste, ambiguous clients, duplicate specimen IDs, PDF autofill (with SAMPLE_PDF), the suggestion box for admin and teammate, toasts above sheets, and admin settings. Screenshots go to `tests/out/`; look at them. tests/make_test_pdfs.py makes made-up custody forms in tests/out/ (form-text, form-scan, form-p5, form-scan-p5, form-none, and from 1.15 form-gray; laid out like the real MRO copy) (needs reportlab and pdftoppm, both in the cloud session) for the page 4 zoom checks. The SQL was also run against PGlite (Postgres in WASM) with stand-ins for Supabase's auth and storage schemas.
 
 ## Admin Tasks (Josh, in Supabase)
 

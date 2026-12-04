@@ -2,6 +2,14 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.38 (Dec 4, 2026)
+
+Josh: "make it more clear when one of those filters is selected ... there is nothing on the actual chip to indicate that it is actively selected. maybe add a clear filters option as well".
+- `render`: `fOn` = any filter; pending gets `.on` plus a check when nothing is filtered, need follow-up gets `.on` plus a check when `S.f.due`; both carry aria-pressed. `Clear Filters ×` pill when `fOn`; the click handler clears and stops there.
+- Styles: `.chip.on` white with green text and a soft ring; `.chip.hot.on` solid red, white text, white ring; `.chip.clear` outlined.
+
+Tests: 253 pass (new: need follow-up shows on with Clear Filters; Clear Filters clears and hides; a search alone shows Clear Filters).
+
 ## Patch 1.37 (Dec 4, 2026)
 
 Josh: "clicking these pills at the top should take you to the applicable line items, if that makes sense".
