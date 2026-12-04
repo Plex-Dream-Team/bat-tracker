@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.38";
+var APP_BUILD = "1.39";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -462,7 +462,8 @@ function render(){
   box.innerHTML = html;
   highlightSearch(box);
   restoreNoteDrafts(keep);
-  var hh = $(".top").offsetHeight; $$(".lh").forEach(function(x){ x.style.top = hh + "px"; });
+  /* Headings sit under the header, plus the sticky search bar on wide screens (Patch 1.39; --topH and --barH are measured below). */
+  $$(".lh").forEach(function(x){ x.style.top = "calc(var(--topH," + $(".top").offsetHeight + "px) + var(--barH,0px))"; });
 }
 /* Patch 1.26 (Josh): highlight exactly what the search matched in each result ("mat" lit up the collector's
    surname and he had to hunt for it). Wraps each match in <mark class="hit">, skipping buttons, menus and
@@ -684,6 +685,13 @@ $("#fSite").addEventListener("change", function(){ S.f.site = this.value; render
 $("#fStatus").addEventListener("change", function(){ S.f.status = this.value; render(); });
 $("#fSort").addEventListener("change", function(){ S.f.sort = this.value; S.f.dir = "asc"; saveMySort(); render(); });
 $("#fDue").addEventListener("click", function(){ S.f.due = !S.f.due; render(); });
+/* Patch 1.39: measure the sticky header and toolbar so the column headings stick right under them */
+(function(){
+  var top = $(".top"), bar = $(".bar"); if (!top || !bar) return;
+  var set = function(){ document.documentElement.style.setProperty("--topH", top.offsetHeight + "px"); document.documentElement.style.setProperty("--barH", (getComputedStyle(bar).position === "sticky" ? bar.offsetHeight : 0) + "px"); };
+  set(); if (window.ResizeObserver){ var ro = new ResizeObserver(set); ro.observe(top); ro.observe(bar); } window.addEventListener("resize", set);
+  window.addEventListener("scroll", function(){ bar.classList.toggle("stuck", bar.getBoundingClientRect().top <= top.offsetHeight + 1 && window.scrollY > 0); }, { passive: true });
+})();
 $("#counts").addEventListener("click", function(ev){
   var c = ev.target.closest("[data-chip]"); if (!c) return;
   if (location.hash && location.hash !== "#") location.hash = "";   /* from the Suggestion Box page, come back to the tracker */
@@ -717,7 +725,7 @@ var FIELDS = [
 function openEntry(id, focus){
   var e = id ? S.entries.find(function(x){ return x.id === id; }) : null;
   if (id && !e) return;
-  ED = { emailWas: e ? emailOf(e) : "", id: id, pdf: null, page: 4, pages: 0, full: false, filled: {}, dobPage: 0, dobHow: "", nameOk: e ? e.donor_name : null, nameAsk: null, client: e ? { account: e.client_account, name: e.client_name } : null };
+  ED = { emailWas: e ? emailOf(e) : "", view: "dob", siteMissing: false, id: id, pdf: null, page: 4, pages: 0, full: false, filled: {}, dobPage: 0, dobHow: "", nameOk: e ? e.donor_name : null, nameAsk: null, client: e ? { account: e.client_account, name: e.client_name } : null };
   var siteOpts = S.sites.slice().sort(function(a, b){ return a.name.localeCompare(b.name); }).map(function(s){ return '<option value="' + esc(s.name) + '">'; }).join("");
   var clOpts = S.clients.map(function(c){ return '<option value="' + esc(c.name + " (" + c.account + ")") + '">'; }).join("");
   var stOpts = STATUSES.map(function(s){ return '<option value="' + s.k + '"' + ((e ? e.status : "new") === s.k ? " selected" : "") + '>' + s.label + '</option>'; }).join("");
@@ -751,7 +759,7 @@ function openEntry(id, focus){
       '<div id="edWarn"></div><p class="f-err" id="edErr" hidden></p>' +
       '<div class="row-btns"><button type="button" class="btn primary" id="edSave">' + (e ? "Save Changes" : "Add to the Tracker") + '</button><button type="button" class="btn ghost" data-ed-close>Cancel</button><span class="kbd-hint">or press ' + (/Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘" : "Ctrl") + '+Enter</span></div>' +
     '</div>' +
-    '<div class="prev" id="edPrev" hidden><div class="prev-h"><b id="pvT">Page 4: find the date of birth</b><div class="prev-nav"><button type="button" class="btn small ghost" id="pvPrev" aria-label="Previous page">‹</button><span id="pvOf"></span><button type="button" class="btn small ghost" id="pvNext" aria-label="Next page">›</button><button type="button" class="btn small" id="pvFull">Show Full Page</button></div></div>' +
+    '<div class="prev" id="edPrev" hidden><div class="prev-h"><b id="pvT">Page 4: find the date of birth</b><div class="prev-nav"><button type="button" class="btn small ghost" id="pvPrev" aria-label="Previous page">‹</button><span id="pvOf"></span><button type="button" class="btn small ghost" id="pvNext" aria-label="Next page">›</button><button type="button" class="btn small" id="pvSite" hidden>Site Box</button><button type="button" class="btn small" id="pvFull">Show Full Page</button></div></div>' +
       '<div class="prev-box" id="pvBox"><canvas id="pvCanvas"></canvas></div><p class="hint" style="font-size:13px" id="pvHint">Zoomed to the date of birth (Step 5). Type it into Date of Birth.</p></div>' +
     '</div>';
   var d = $("#entryDialog"); if (!d.open) d.showModal();
@@ -873,6 +881,9 @@ function parseResultPdf(p1, p2){
   o.collected = grab(p2, "Collected");
   o.specimen = grab(p2, "Specimen ID") || grab(p1, "Specimen ID");
   o.code = grab(p2, "Collection Site") || grab(p1, "Collection Site");
+  /* Patch 1.39: some results put a ZIP in the "Collection Site" spot (Josh's download_5, 7 and 8). Quest site codes
+     have letters (like CA186), so a bare 5-digit number is dropped unless it's on Quest's site list. */
+  if (o.code && /^\d{5}$/.test(o.code) && !(typeof questOf === "function" && questOf(o.code))) o.code = "";
   o.phone = grab(p2, "COLL SITE PH#") || grab(p1, "CSO\\(s\\):\\s*COLL SITE PH#\\s*-") || grab(p1, "COLL SITE PH#\\s*-");
   o.collector = grab(p2, "COLLECTOR'S NAME") || grab(p2, "COLLECTOR’S NAME");
   /* account: on page 2 it sits right after the donor's name; otherwise any 8-digit number that's on the client list */
@@ -925,13 +936,17 @@ async function readPdfInto(file){
         if (nm && !f.value) setField("fCollector", nm);
       });
     }
-    var cityIn = $("#fSiteCity"), ccfPage = dp.page || (pdf.numPages >= 3 ? pdf.numPages : 0);
-    if (cityIn && !cityIn.value && ccfPage){
-      cityIn.placeholder = "Reading the CCF…";
-      siteCityFromCcf(pdf, ccfPage).then(function(c){
-        var f = $("#fSiteCity"); if (!f || !ED || ED.pdf !== pdf) return;
-        f.placeholder = "Elk Grove Village, IL";
-        if (c && !f.value) setField("fSiteCity", c);
+    var cityIn = $("#fSiteCity"), nameIn = $("#fSiteName"), ccfPage = dp.page || (pdf.numPages >= 3 ? pdf.numPages : 0);
+    if (ccfPage && ((cityIn && !cityIn.value) || (nameIn && !nameIn.value))){
+      if (cityIn && !cityIn.value) cityIn.placeholder = "Reading the CCF…";
+      if (nameIn && !nameIn.value) nameIn.placeholder = "Reading the CCF…";
+      siteFromCcf(pdf, ccfPage).then(function(st){
+        var f = $("#fSiteCity"), n = $("#fSiteName"); if (!f || !ED || ED.pdf !== pdf) return;
+        f.placeholder = "Elk Grove Village, IL"; if (n) n.placeholder = "";
+        if (st.city && !f.value) setField("fSiteCity", st.city);
+        if (st.name && n && !n.value) setField("fSiteName", st.name);
+        ED.siteMissing = !!dp.page && (!f.value || (n && !n.value));
+        if (ED.siteMissing){ var ds = $("#edDropS"); if (ds) ds.textContent += " The collection site's " + (n && !n.value ? (f.value ? "name" : "name and city") : "city") + " couldn't be read (often handwritten): click Site Box in the preview to see it."; paintPreview(); }
       });
     }
     var dob = $("#fDob"); if (dob && !dob.value && dp.page) dob.focus();
@@ -1120,16 +1135,46 @@ async function collectorFromCcf(pdf, pageNo){
   } catch(e){}
   return "";
 }
-async function siteCityFromCcf(pdf, pageNo){
+/* Patch 1.39 (Josh): the site's name too, from the line holding or following the "Collection Site Address/Name"
+   label (paper CCF: on the label's line; eScreen: the next line, "Name - 3022 3022-CA186"). Only trusted when the
+   same read also found a clean "City, ST 12345": handwritten site boxes (older paper CCFs) read as gibberish, and
+   then nothing is filled in; the preview's Site Box button zooms there instead. */
+function siteNameFromLines(lines){
+  var i = lines.findIndex(function(l){ return /collection\s*site\s*(addr|name)/i.test(l); }); if (i < 0) return "";
+  var clean = function(t){
+    t = String(t || "").replace(/^.*collection\s*site\s*(address|name)\s*:?/i, "").replace(/(collection\s*site\s*code|collector|clinic\s*i\.?d).*$/i, "");
+    t = t.replace(/\s[-–]\s*\d.*$/, "").replace(/\s+\d[\w-]*.*$/, "").trim();
+    var w = t.split(/\s+/).filter(Boolean);
+    if (w.length < 2 || w.length > 8 || !w.every(function(x){ return /^[A-Za-z&'.,()]+$/.test(x); }) || w.filter(function(x){ return /[aeiouy]/i.test(x) && x.length >= 2; }).length < Math.ceil(w.length * 0.75)) return "";
+    return /[a-z]/.test(t) ? t : titleCase(t);
+  };
+  return clean(lines[i]) || clean(lines[i + 1]);
+}
+async function siteFromCcf(pdf, pageNo){
+  var out = { name: "", city: "" };
   try {
-    var page = await pdf.getPage(pageNo), tc = await page.getTextContent();
+    var page = await pdf.getPage(pageNo), tc = await page.getTextContent(), L;
     if (tc.items.map(function(it){ return it.str || ""; }).join("").replace(/\s+/g, "").length > 40){
-      var got = siteCityFromLines((await pdfLines(pdf, pageNo)).map(function(L){ return L.join(" "); }));
-      if (got) return got;
+      L = (await pdfLines(pdf, pageNo)).map(function(x){ return x.join(" "); });
+      out.city = siteCityFromLines(L); if (out.city) out.name = siteNameFromLines(L);
+      if (out.city) return out;
     }
-    var r = await ocrRead(page, SITE_AREA);
-    return siteCityFromLines(r.lines.map(function(l){ return l.text.replace(/\n/g, " "); }));
-  } catch(e){ return ""; }
+    L = (await ocrRead(page, SITE_AREA)).lines.map(function(l){ return l.text.replace(/\n/g, " "); });
+    out.city = siteCityFromLines(L); if (out.city) out.name = siteNameFromLines(L);
+  } catch(e){}
+  return out;
+}
+async function siteCityFromCcf(pdf, pageNo){ return (await siteFromCcf(pdf, pageNo)).city; }
+/* Where the collection site box is on a scanned CCF, for the preview's Site Box zoom */
+async function siteBox(page){
+  if (page._siteBox) return page._siteBox;
+  var v1 = page.getViewport({ scale: 1 }), box = null;
+  try {
+    var r = await ocrRead(page, SITE_AREA), lab = r.lines.find(function(l){ return /collection\s*si/i.test(l.text) && !/code/i.test(l.text.slice(0, 22)); });
+    if (lab){ var h = Math.max(6, (lab.y1 - lab.y0)); box = { x0: v1.width * 0.04, x1: v1.width * 0.68, y0: Math.max(0, lab.y0 - h * 1.2), y1: Math.min(v1.height, lab.y0 + h * 6.5) }; }
+  } catch(e){}
+  if (!box) box = { x0: v1.width * 0.04, x1: v1.width * 0.68, y0: v1.height * 0.21, y1: v1.height * 0.40 };
+  return (page._siteBox = box);
 }  /* part of the page read: the right side, middle (Step 5 lives here on both forms) */
 /* Finds the words "Date of Birth" in what the reader saw; returns [first word, last word] or null.
    Patch 1.23: misreads vary from computer to computer (the page is drawn slightly differently), so instead of listing
@@ -1244,8 +1289,12 @@ async function paintPreview(){
   if (!ED || !ED.pdf) return;
   var page = await ED.pdf.getPage(ED.page), vp0 = page.getViewport({ scale: 1 });
   var c = $("#pvCanvas"); if (!c) return;
-  var onDob = !!ED.dobPage && ED.page === ED.dobPage, zoom = !ED.full && onDob, vp, w, h;
-  if (zoom){
+  var onDob = !!ED.dobPage && ED.page === ED.dobPage, zoom = !ED.full && onDob, vp, w, h, siteV = zoom && ED.view === "site";
+  if (siteV){
+    var sb = await siteBox(page), sw = sb.x1 - sb.x0, sh = sb.y1 - sb.y0, ss = Math.min(6, 1600 / sw);
+    vp = page.getViewport({ scale: ss, offsetX: -sb.x0 * ss, offsetY: -sb.y0 * ss });
+    w = Math.ceil(sw * ss); h = Math.ceil(sh * ss);
+  } else if (zoom){
     if (page._dobBox === undefined && $("#pvHint")) $("#pvHint").textContent = OCR_STATE === "ready" ? "Reading the CCF to find the date of birth…" : "Loading the scan reader to find the date of birth. The first time on a computer this can take up to a minute…";
     var bx = await dobBox(page), bw = bx.x1 - bx.x0, bh = bx.y1 - bx.y0, sc = Math.min(8, 1600 / bw);
     vp = page.getViewport({ scale: sc, offsetX: -bx.x0 * sc, offsetY: -bx.y0 * sc });
@@ -1261,10 +1310,12 @@ async function paintPreview(){
   c.width = w; c.height = h; c.getContext("2d").drawImage(off, 0, 0);
   $("#pvBox").classList.toggle("dob", zoom);
   $("#pvOf").textContent = ED.page + " of " + ED.pages;
-  $("#pvFull").textContent = ED.full ? "Zoom to Date of Birth" : "Show Full Page";
+  $("#pvFull").textContent = ED.full ? (ED.view === "site" ? "Zoom to Site Box" : "Zoom to Date of Birth") : "Show Full Page";
   $("#pvFull").hidden = !onDob;
+  var pvs = $("#pvSite"); if (pvs){ pvs.hidden = !onDob; pvs.textContent = ED.view === "site" ? "Date of Birth" : "Site Box"; pvs.classList.toggle("primary", !!ED.siteMissing && ED.view !== "site"); }
   var where = ED.dobPage && ED.dobPage !== 4 ? "The CCF is on page " + ED.dobPage + " of this PDF. " : "";
-  $("#pvT").textContent = ED.dobPage ? "Page " + ED.page + ": find the date of birth" : "No DOB on the CCF";
+  $("#pvT").textContent = ED.dobPage ? "Page " + ED.page + (ED.view === "site" && onDob ? ": the collection site" : ": find the date of birth") : "No DOB on the CCF";
+  if (siteV){ $("#pvHint").textContent = "Zoomed to the collection site box." + (ED.siteMissing ? " The site’s name or city couldn’t be read (it’s often handwritten), so type them from here." : "") + " Click Date of Birth to go back."; $("#pvPrev").disabled = ED.page <= 1; $("#pvNext").disabled = ED.page >= ED.pages; return; }
   var guessed = zoom && page._dobHow === "guess";
   $("#pvHint").textContent = !ED.dobPage ? "This PDF has no CCF page with a date of birth, so No DOB on the CCF is ticked. Use ‹ › to double-check."
     : zoom && page._dobHow === "anchor" ? where + "Zoomed to the date of birth line, found from the " + (page._ocrBy === "row" ? "phone numbers on the same line" : "collection date just above it") + ". Type it into Date of Birth."
@@ -1335,6 +1386,7 @@ $("#entryDialog").addEventListener("click", function(ev){
   if ((b = ev.target.closest("[data-pick]"))){ setClientInput(b.dataset.pick); return; }
   if ((b = ev.target.closest("[data-ed-goto]"))){ d.close(); var r = $('.row[data-id="' + b.dataset.edGoto + '"]'); if (r){ r.scrollIntoView({ block: "center", behavior: "smooth" }); r.classList.add("flash"); } return; }
   if (ev.target.closest("#pvFull")){ ED.full = !ED.full; paintPreview(); return; }
+  if (ev.target.closest("#pvSite")){ ED.view = ED.view === "site" ? "dob" : "site"; ED.full = false; if (ED.dobPage) ED.page = ED.dobPage; paintPreview(); return; }
   if (ev.target.closest("#pvRetry") && ED && ED.pdf){ ED.pdf.getPage(ED.page).then(function(pg){ delete pg._dobBox; delete pg._ocr; delete pg._ocrErr; delete pg._ocrBy; pg._ocrRead = {}; ED.full = false; paintPreview(); }); return; }
   if (ev.target.closest("#pvPrev")){ if (ED.page > 1){ ED.page--; paintPreview(); } return; }
   if (ev.target.closest("#pvNext")){ if (ED.page < ED.pages){ ED.page++; paintPreview(); } return; }

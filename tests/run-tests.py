@@ -123,6 +123,11 @@ with sync_playwright() as pw:
         if r[0] != p.evaluate("statusLabel('" + k + "')") or not r[1]: cut.append(r)
     check("long statuses wrap instead of being cut off (Patch 1.34)", cut == [], cut)
     p.screenshot(path=os.path.join(OUT, "status-wrap.png"))
+    p.evaluate("document.getElementById('list').style.minHeight = '3000px'; window.scrollTo(0, 1200)"); p.wait_for_timeout(300)
+    st = p.evaluate("(() => { const b = document.querySelector('.bar').getBoundingClientRect(), t = document.querySelector('.top').getBoundingClientRect(), lh = document.querySelector('.lh'); const l = lh ? lh.getBoundingClientRect() : null; return [Math.round(b.top - t.bottom), b.bottom <= window.innerHeight, l ? Math.round(l.top - b.bottom) : 0]; })()")
+    check("the search bar stays under the header when scrolled, with the column headings under it (Patch 1.39)", abs(st[0]) <= 1 and st[1] and abs(st[2]) <= 2, st)
+    p.screenshot(path=os.path.join(OUT, "sticky-bar.png"))
+    p.evaluate("document.getElementById('list').style.minHeight = ''; window.scrollTo(0, 0)"); p.wait_for_timeout(200)
     print("Editing your own notes (Patch 1.34)")
     p.evaluate("(() => { window.__noEditCol = S.events.map(v => { const c = Object.assign({}, v); delete c.edited_at; return c; }); const keep = S.events; S.events = window.__noEditCol; render(); window.__hadEdit = document.querySelectorAll('[data-ev-edit]').length; S.events = keep; render(); return 1; })()")
     check("Edit stays hidden until the database supports it (sql/11)", p.evaluate("window.__hadEdit") == 0)
@@ -381,6 +386,14 @@ with sync_playwright() as pw:
       return [row && row.by, row && row.box.y0 / H < 0.585 && row.box.y1 / H > 0.595, date && date.by, date && date.box.y0 / H > 0.6 && date.box.y1 / H > 0.625, none];
     })()""")
     check("landmark backups: the phone row, or just below the collection date on the right; nothing for a wrong date (Patch 1.24)", anc == ["row", True, "date", True, None], anc)
+    zp = p.evaluate("""(() => { const p2 = [["Collected:", "11/19/2026 10:17 AM PT", "Reason:", "RANDOM", "250 5TH ST"], ["Specimen ID:", "1000999", "Collection Site:", "95932", "SAMPLETOWN, CA 95932"]];
+      const real = [["Specimen ID:", "1000998", "Collection Site:", "CA188"]], alone = [["Specimen ID:", "1000997", "Collection Site:", "90001", "OTHERTOWN, CA 90002"]];
+      return [parseResultPdf([], p2).code, parseResultPdf([], real).code, parseResultPdf([], alone).code]; })()""")
+    check("a ZIP code listed as the collection site isn't used as a site code (Patch 1.39)", zp == ["", "CA188", ""], zp)
+    sn = p.evaluate("""[siteNameFromLines(["G. Collection Site Address: Sample Labs of Northwest Collection Site Code: Collector Co", "1402 Main Rd IL017", "Sampleville, IL 60007"]),
+      siteNameFromLines(["1G. Collection Site Address: Collector Contact Ir", "Sample Medical Center Occ Health - 3022 3022 -CA1 86", "888 LAKESIDE VLG COMMONS", "SAMPLETOWN. CA 95928 Clinic 1D"]),
+      siteNameFromLines(["G. Collection Si ah ZTX QOP) LMvrrt 0 Pho", "Address: 7)- K(Q Xrpts Bq. Fax"])]""")
+    check("the site name reads from printed CCF layouts, and handwriting gibberish is rejected (Patch 1.39)", sn == ["Sample Labs of Northwest", "Sample Medical Center Occ Health", ""], sn)
     check("8 and 6 digit dates parse", p.evaluate("[parseDob('04271983'), parseDob('042783')]") == ["1983-04-27", "1983-04-27"])
     p.click("[data-ed-close]")
 
@@ -402,6 +415,13 @@ with sync_playwright() as pw:
             check(f"{name}: button says Show Full Page", p.inner_text("#pvFull") == "Show Full Page")
             p.wait_for_function("document.getElementById('fSiteCity').placeholder !== 'Reading the CCF…'", timeout=90000)
             check(f"{name}: city and state read from the CCF's site address, not the employer's (Patch 1.19)", p.input_value("#fSiteCity") == "Springfield, IL", p.input_value("#fSiteCity"))
+            check(f"{name}: the site's name is read from the CCF too (Patch 1.39)", p.input_value("#fSiteName") == "Sample Test Clinic", p.input_value("#fSiteName"))
+            if name == "form-scan":
+                p.click("#pvSite"); p.wait_for_timeout(1500)
+                check("Site Box zooms the preview to the collection site box", "collection site" in p.inner_text("#pvT") and p.inner_text("#pvSite") == "Date of Birth", p.inner_text("#pvT"))
+                p.locator("#pvBox").screenshot(path=os.path.join(OUT, "site-box.png"))
+                p.click("#pvSite"); p.wait_for_timeout(800)
+                check("and Date of Birth goes back", "find the date of birth" in p.inner_text("#pvT"))
             p.locator("#pvBox").screenshot(path=os.path.join(OUT, f"dob-zoom-{name}.png"))
             p.click("#pvFull"); p.wait_for_timeout(300)
             check(f"{name}: full page, then back says Zoom to Date of Birth", p.inner_text("#pvFull") == "Zoom to Date of Birth")

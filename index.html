@@ -106,6 +106,13 @@ select{cursor:pointer}
 /* ---------- toolbar ---------- */
 .wrap{max-width:1680px;margin:0 auto;padding:16px 20px 60px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+/* Patch 1.39 (Josh): search and filters stay reachable while scrolling: the bar sticks under the header and the list's
+   column headings stick under the bar (heights measured in app.js into --topH and --barH). Phones scroll normally. */
+@media (min-width:700px){
+  .bar{position:sticky;top:var(--topH,60px);z-index:15;background:var(--bg);margin:0 -14px 12px;padding:10px 14px;transition:box-shadow .2s}
+  .bar.stuck{box-shadow:0 6px 14px -10px rgba(0,0,0,.25)}
+  #list .lh{top:calc(var(--topH,60px) + var(--barH,0px))}
+}
 .search{position:relative;flex:1 1 170px;max-width:300px}
 .search input{width:100%;padding-left:34px}
 .search svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:16px;height:16px;fill:none;stroke:var(--muted);stroke-width:1.8;stroke-linecap:round}
@@ -586,12 +593,12 @@ details.pz[open] summary{margin-bottom:8px}
 
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button type="button" id="toastAct" hidden></button></div>
 
-<script src="config.js?v=1.38"></script>
+<script src="config.js?v=1.39"></script>
 <script src="vendor/supabase.js"></script>
 <script src="vendor/pdf.min.js"></script>
-<script src="api.js?v=1.38"></script>
-<script src="app.js?v=1.38"></script>
-<script src="quest.js?v=1.38"></script>
-<script src="sugg.js?v=1.38"></script>
+<script src="api.js?v=1.39"></script>
+<script src="app.js?v=1.39"></script>
+<script src="quest.js?v=1.39"></script>
+<script src="sugg.js?v=1.39"></script>
 </body>
 </html>

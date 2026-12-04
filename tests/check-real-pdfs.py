@@ -32,8 +32,8 @@ with sync_playwright() as pw:
           c.width = Math.ceil((bx.x1 - bx.x0) * sc); c.height = Math.ceil((bx.y1 - bx.y0) * sc);
           const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
           await page.render({ canvasContext: ctx, viewport: page.getViewport({ scale: sc, offsetX: -bx.x0 * sc, offsetY: -bx.y0 * sc }) }).promise;
-          const city = await siteCityFromCcf(pdf, dp.page);
-          return { dp, how: page._dobHow + (page._ocrBy ? '/' + page._ocrBy : ''), ms, city, img: c.toDataURL('image/png') };
+          const site = await siteFromCcf(pdf, dp.page), code = o.code || '';
+          return { dp, how: page._dobHow + (page._ocrBy ? '/' + page._ocrBy : ''), ms, city: site.city, name: site.name, code, img: c.toDataURL('image/png') };
         }""", b64)
         img = out.pop("img", None)
         if img:

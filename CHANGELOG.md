@@ -2,6 +2,21 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.39 (Dec 4, 2026)
+
+Josh: "if the collection site name or the city/state cannot be pulled from the upload, then it should be searching for it like it does with the DOB. i thought we had established this, but it hasn't happened for my last couple upload attempts", then "i also want this search bar to be accessible from wherever we are on the page".
+
+What was going on: 1.19 read only the city from the CCF, never the name, and his last two uploads (download_7/8) are older paper CCFs where the clinic hand-wrote box G, so the reader gets gibberish and nothing filled in. Their results pages also put the client's ZIP in the "Collection Site" spot, so Site Code got 95932 and 95363.
+- `siteFromCcf(pdf, pageNo)` reads box G once and returns `{name, city}`; `siteCityFromCcf` now wraps it. `siteNameFromLines` takes the text after "Collection Site Address/Name" or the line under it, strips code tails, digits and "Collector"/"Clinic ID" text, and needs 2 to 8 alphabetic words that mostly have vowels. The name is trusted only when the city read on the same pass worked.
+- `readPdfInto`: when the CCF page exists and Collection Site or Site City is empty, both show "Reading the CCF…" and fill when found (never over typed text). If either can't be read, `ED.siteMissing` is set and the drop line says to check the Site Box.
+- `paintPreview`: new `#pvSite` button (primary when `ED.siteMissing`) toggles `ED.view` between "dob" and "site". The site view zooms to `siteBox(page)`: OCR finds the "Collection Si" label and shows from 1.2 lines above it to 6.5 lines below, x 0.04 to 0.68; fallback y 0.21 to 0.40. Header reads "Page N: the collection site".
+- `parseResultPdf`: a bare 5-digit "Collection Site" value is dropped unless `questOf` knows it (Quest codes have letters). The first try only dropped it when the same number followed a state abbreviation, which missed download_5 (its 95210 sits beside a different city's ZIP). Closes the Open Items note about 95210.
+- Sticky bar: at 700px and wider `.bar` is `position:sticky` under the header (`top: var(--topH)`), with `.bar.stuck` adding a shadow. A measurer after the fDue listener sets `--topH` and `--barH` on the page root (ResizeObserver plus resize) and toggles `.stuck` on scroll. The column headings' top is set inline in `render()`; it used the header height alone, which overrode the stylesheet rule and left the headings under the bar. Now `calc(var(--topH) + var(--barH))`.
+
+Checked on the real PDFs (kept in /home/claude/private): the four printed CCFs and the pending PDF fill name and city, download_5 now has a blank Site Code, download_7/8 leave name and city blank and show the Site Box prompt. `tests/check-real-pdfs.py` now also prints the site name and code.
+
+Tests: 260 pass (new: name filled from form-text and form-scan; Site Box toggle; ZIP codes dropped, including one standing alone; `siteNameFromLines` on two printed layouts and handwriting gibberish; bar and headings stuck under the header after scrolling at desktop width).
+
 ## Patch 1.38 (Dec 4, 2026)
 
 Josh: "make it more clear when one of those filters is selected ... there is nothing on the actual chip to indicate that it is actively selected. maybe add a clear filters option as well".
