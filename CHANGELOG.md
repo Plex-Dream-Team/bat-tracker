@@ -2,6 +2,10 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Kit Update (Dec 4, 2026, after 1.34, no patch number)
+
+The connector's approval question for sql/11 timed out a second time, so Josh ran it in the SQL Editor. Confirmed: entry_events.edited_at, the "edit own notes" policy and the events_bu trigger exist; Edit now shows on your own notes.
+
 ## Patch 1.34 (Dec 4, 2026)
 
 Josh: "also give us the ability to edit/remove notes as long as we are the ones who placed the note", then (screenshot of "Results Incomi..." and "Escalated to Qu...") "the statuses should wrap so the text doesn't get cut off".
