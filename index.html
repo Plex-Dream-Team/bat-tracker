@@ -58,6 +58,32 @@ button.chip.hot.on:hover{background:var(--danger)}
 button.chip.clear{background:transparent;box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--on-green) 55%, transparent);font-size:13.5px}
 button.chip.clear svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
 button.chip.clear:hover{background:color-mix(in srgb, var(--on-green) 16%, transparent)}
+/* Patch 1.40 (Josh): the Quest site list line moved up into the green header. All text is solid white (no faded
+   text on the green) and at least 13px. Under 1121px the header is too tight, so the old bar under the list shows instead. */
+.q-top{margin-left:auto;display:flex;align-items:center;gap:10px;min-width:0;padding:5px 6px 5px 12px;border-radius:12px;background:color-mix(in srgb, #fff 9%, transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb, #fff 28%, transparent);color:#fff;transition:background .15s, box-shadow .15s}
+.q-top[hidden]{display:none}
+.q-top.over{background:color-mix(in srgb, #fff 20%, transparent);box-shadow:inset 0 0 0 2px #fff}
+.q-top>svg{flex:none;width:18px;height:18px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.q-top-t{min-width:0;line-height:1.3}
+.q-top-t .l1{display:flex;align-items:center;gap:8px;font-size:14px;white-space:nowrap}
+.q-top-t .l1 b{font-weight:600}
+.q-top-t .l2{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.q-tag{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:999px;font-size:12.5px;font-weight:600;background:#fff;color:var(--green-strong)}
+.q-tag svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.q-top.stale .q-tag{background:#ffe2a3;color:#5a3a00}
+.q-top-btns{display:flex;gap:6px;flex:none}
+.q-top-btn{display:inline-flex;align-items:center;height:32px;padding:0 12px;border-radius:999px;border:1px solid color-mix(in srgb, #fff 60%, transparent);background:transparent;color:#fff;font:inherit;font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background .15s}
+.q-top-btn:hover{background:color-mix(in srgb, #fff 16%, transparent)}
+.q-top-btn:focus-within,.q-top-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.q-top-btn.solid{background:#fff;color:var(--green-strong);border-color:#fff}
+.q-top-btn.solid:hover{background:#eef5f1}
+.q-top-btn.plain{border-color:transparent}
+.q-top-btn.plain:hover{border-color:color-mix(in srgb, #fff 60%, transparent)}
+@media (max-width:1500px){.q-top-t .l2{display:none}}
+@media (max-width:1280px){.q-top .q-up-w,.q-top .q-date,.brand p{display:none}}
+@media (min-width:1121px){.counts{flex-wrap:nowrap}}
+@media (min-width:1121px){#questBar{display:none !important}}
+@media (max-width:1120px){.q-top{display:none !important}}
 .top-r{margin-left:auto;display:flex;align-items:center;gap:8px}
 .icon-btn{position:relative;width:40px;height:40px;border-radius:50%;border:1px solid color-mix(in srgb, var(--on-green) 45%, transparent);background:transparent;color:var(--on-green);cursor:pointer;display:grid;place-items:center;transition:background .15s, transform .12s;flex:none}
 .icon-btn:hover{background:color-mix(in srgb, var(--on-green) 15%, transparent)}
@@ -539,6 +565,7 @@ details.pz[open] summary{margin-bottom:8px}
         <div><h1>BAT Tracker</h1><p>Missing breath alcohol results</p></div>
       </div>
       <div class="counts" id="counts"></div>
+      <div class="q-top" id="questTop" hidden></div>
       <div class="top-r">
         <button type="button" class="icon-btn" id="sugBtn" aria-label="Suggestion Box" title="Suggestion Box"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></svg><span class="badge" data-sug-badge></span></button>
         <button type="button" class="icon-btn" id="setBtn" aria-label="Admin Settings" title="Admin Settings" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
@@ -593,12 +620,12 @@ details.pz[open] summary{margin-bottom:8px}
 
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button type="button" id="toastAct" hidden></button></div>
 
-<script src="config.js?v=1.39"></script>
+<script src="config.js?v=1.40"></script>
 <script src="vendor/supabase.js"></script>
 <script src="vendor/pdf.min.js"></script>
-<script src="api.js?v=1.39"></script>
-<script src="app.js?v=1.39"></script>
-<script src="quest.js?v=1.39"></script>
-<script src="sugg.js?v=1.39"></script>
+<script src="api.js?v=1.40"></script>
+<script src="app.js?v=1.40"></script>
+<script src="quest.js?v=1.40"></script>
+<script src="sugg.js?v=1.40"></script>
 </body>
 </html>

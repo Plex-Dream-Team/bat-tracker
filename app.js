@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.39";
+var APP_BUILD = "1.40";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -535,11 +535,12 @@ function rowHTML(e, cls){
     '<div class="c c-acts"><div class="acts"><button type="button" class="btn got" data-got="' + e.id + '" title="Marks the result as in and removes this entry for everyone. You\'ll be asked to confirm.">' + CHECK_I + '<span class="got-l"><span>Result In</span><small>Removes Entry</small></span></button><button type="button" class="btn ghost" data-edit="' + e.id + '">' + EDIT_I + 'Edit</button></div></div>' +
   '</div>';
 }
+/* Patch 1.40 (Josh): "we don't need this keep status option". The note box no longer has its own status menu;
+   the status pill in the Status column is the one place to change it. */
 function noteFormHTML(e){
-  var opts = '<option value="">Keep status (' + esc(statusLabel(e.status)) + ')</option>' + STATUSES.filter(function(s){ return s.k !== e.status; }).map(function(s){ return '<option value="' + s.k + '">Change to ' + s.label + '</option>'; }).join("");
   return '<div class="add-note" data-noteform="' + e.id + '"><label class="sr" for="nt-' + e.id + '">New note</label>' +
     '<textarea id="nt-' + e.id + '" placeholder="Called and left a voicemail for the front desk"></textarea>' +
-    '<div class="an-row"><label class="sr" for="ns-' + e.id + '">Status</label><select id="ns-' + e.id + '">' + opts + '</select>' +
+    '<div class="an-row">' +
     '<button type="button" class="btn primary small" data-note-save="' + e.id + '">Save Note</button><button type="button" class="btn ghost small" data-note-cancel="' + e.id + '">Cancel</button></div>' +
     '<span class="kbd-hint">' + (/Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘" : "Ctrl") + '+Enter saves. Your name and the time are added for you.</span></div>';
 }
@@ -559,11 +560,11 @@ function histHTML(ev){
 }
 function keepNoteDrafts(){
   var k = {}, a = document.activeElement;
-  $$("[data-noteform]").forEach(function(f){ var id = f.dataset.noteform; k[id] = { t: $("#nt-" + id).value, s: $("#ns-" + id).value, focus: a && a.id === "nt-" + id }; });
+  $$("[data-noteform]").forEach(function(f){ var id = f.dataset.noteform; k[id] = { t: $("#nt-" + id).value, focus: a && a.id === "nt-" + id }; });
   return k;
 }
 function restoreNoteDrafts(k){
-  Object.keys(k).forEach(function(id){ var t = $("#nt-" + id), s = $("#ns-" + id); if (t){ t.value = k[id].t; if (s) s.value = k[id].s; if (k[id].focus){ t.focus(); t.setSelectionRange(t.value.length, t.value.length); } } });
+  Object.keys(k).forEach(function(id){ var t = $("#nt-" + id); if (t){ t.value = k[id].t; if (k[id].focus){ t.focus(); t.setSelectionRange(t.value.length, t.value.length); } } });
 }
 function paintFilters(){
   var all = liveEntries();
@@ -589,15 +590,14 @@ async function setStatus(id, st){
   catch(err){ e.status = old; render(); toast("Couldn't change the status. " + errMsg(err)); }
 }
 async function saveNote(id){
-  var t = $("#nt-" + id), s = $("#ns-" + id), body = t.value.trim(), st = s ? s.value : "";
-  if (!body && !st){ t.focus(); return; }
+  var t = $("#nt-" + id), body = t.value.trim();
+  if (!body){ t.focus(); return; }
   var btn = $('[data-note-save="' + id + '"]'); if (btn){ btn.disabled = true; btn.textContent = "Saving…"; }
   try {
-    if (body) await API.insert("entry_events", { entry_id: id, kind: "note", body: body.slice(0, 4000) });
-    if (st) await API.update("entries", id, { status: st });
+    await API.insert("entry_events", { entry_id: id, kind: "note", body: body.slice(0, 4000) });
     S.openNote.delete(id);
     await reloadFor(["entries", "entry_events"]);
-    toast(body && st ? "Note saved and status changed" : body ? "Note saved" : "Status changed");
+    toast("Note saved");
   } catch(err){ if (btn){ btn.disabled = false; btn.textContent = "Save Note"; } toast("Couldn't save the note. " + errMsg(err)); }
 }
 async function reloadFor(ts){ var rows = await Promise.all(ts.map(function(x){ return API.load(x); })); ts.forEach(function(x, i){ applyTable(x, rows[i]); }); render(); }

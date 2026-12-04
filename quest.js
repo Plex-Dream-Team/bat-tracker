@@ -247,6 +247,19 @@ function paintQuestStale(){
         (age > 8 ? "It’s " + age + " days old, so this week’s list may not be in yet." : "Up to date. Only upload when Quest sends a newer one.")) + '</p>' +
     '<span class="q-bar-btns"><label class="btn small' + (!L || age > 8 ? ' primary' : '') + '"><input type="file" id="qBarFile" accept=".zip,.xlsx" hidden>Upload New List</label>' +
     '<button type="button" class="btn small ghost" data-quest-open>Details</button></span>';
+  var top = $("#questTop");
+  if (top){
+    var stale = !L || age > 8;
+    top.hidden = !QUEST.loadedHist;
+    top.classList.toggle("stale", stale);
+    top.title = L ? fmtListDate(L.list_date) + " list, uploaded by " + (L.imported_by_name || "a teammate") + " on " + fmtStamp(L.imported_at) + ". Drop a new zip here to upload it." : "Upload the zip from Quest’s weekly email.";
+    top.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z"/><circle cx="12" cy="10" r="2.3"/></svg>' +
+      '<div class="q-top-t"><div class="l1"><b>Quest Site List</b>' + (L ? '<span class="q-date">' + fmtListDate(L.list_date) + '</span>' : '') +
+        '<span class="q-tag">' + (!L ? "Not Uploaded" : age > 8 ? age + " Days Old" : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Up to Date') + '</span></div>' +
+        (L ? '<div class="l2">Uploaded by ' + esc(L.imported_by_name || "a teammate") + ', ' + esc(fmtStamp(L.imported_at)) + '</div>' : '') + '</div>' +
+      '<span class="q-top-btns"><label class="q-top-btn' + (stale ? ' solid' : '') + '"><input type="file" id="qTopFile" accept=".zip,.xlsx" hidden>Upload<span class="q-up-w">&nbsp;New List</span></label>' +
+      '<button type="button" class="q-top-btn plain" data-quest-open>Details</button></span>';
+  }
   var mi = $("#questMenuSub"); if (mi) mi.textContent = L ? "Latest: " + fmtListDate(L.list_date) : "Not uploaded yet";
 }
 async function uploadFromBar(file){
@@ -255,7 +268,7 @@ async function uploadFromBar(file){
   runQuestUpload(file);
 }
 document.addEventListener("click", function(ev){ if (ev.target.closest("[data-quest-open]")){ var m = $("#meMenu"); if (m) m.hidden = true; openQuest(); } });
-document.addEventListener("change", function(ev){ if (ev.target.id === "qFile") runQuestUpload(ev.target.files[0]); if (ev.target.id === "qBarFile"){ var f = ev.target.files[0]; ev.target.value = ""; uploadFromBar(f); } });
-document.addEventListener("dragover", function(ev){ var d = ev.target.closest && ev.target.closest("#qDrop, #questBar"); if (d){ ev.preventDefault(); d.classList.add("over"); } });
-document.addEventListener("dragleave", function(ev){ var d = ev.target.closest && ev.target.closest("#qDrop, #questBar"); if (d) d.classList.remove("over"); });
-document.addEventListener("drop", function(ev){ var d = ev.target.closest && ev.target.closest("#qDrop, #questBar"); if (d){ ev.preventDefault(); d.classList.remove("over"); var f = ev.dataTransfer.files[0]; if (d.id === "questBar") uploadFromBar(f); else runQuestUpload(f); } });
+document.addEventListener("change", function(ev){ if (ev.target.id === "qFile") runQuestUpload(ev.target.files[0]); if (ev.target.id === "qBarFile" || ev.target.id === "qTopFile"){ var f = ev.target.files[0]; ev.target.value = ""; uploadFromBar(f); } });
+document.addEventListener("dragover", function(ev){ var d = ev.target.closest && ev.target.closest("#qDrop, #questBar, #questTop"); if (d){ ev.preventDefault(); d.classList.add("over"); } });
+document.addEventListener("dragleave", function(ev){ var d = ev.target.closest && ev.target.closest("#qDrop, #questBar, #questTop"); if (d) d.classList.remove("over"); });
+document.addEventListener("drop", function(ev){ var d = ev.target.closest && ev.target.closest("#qDrop, #questBar, #questTop"); if (d){ ev.preventDefault(); d.classList.remove("over"); var f = ev.dataTransfer.files[0]; if (d.id === "questBar" || d.id === "questTop") uploadFromBar(f); else runQuestUpload(f); } });

@@ -2,6 +2,15 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.40 (Dec 4, 2026)
+
+Josh, with a screenshot of the Quest bar under the list: "could we move this to the top row instead? make sure all font is easily readable over the green bar". Then, with a screenshot of the note box: "we don't need this keep status option".
+- Header: new `<div class="q-top" id="questTop">` between `#counts` and `.top-r`, painted by `paintQuestStale` alongside `#questBar`. Pin icon, "Quest Site List", the list date (`.q-date`), a tag (Up to Date with a check, "N Days Old" in amber when over 8 days, Not Uploaded), "Uploaded by <name>, <time>" on a second line, then Upload New List (`#qTopFile`, solid white when stale) and Details. The whole block is a drop target and its hover text has the full sentence. A soft white panel on the green; every text color is #fff (test checks color, size 12.5px or more and no opacity) except the white tag and solid button, which use the dark green.
+- Widths: over 1500 everything; 1500 and under hides the second line; 1280 and under also hides the date, the brand subtitle and "New List"; `.counts` don't wrap above 1120. At 1120 and under `.q-top` hides and `#questBar` (below the list) shows, since that's where the header pills already disappear.
+- Note box: `noteFormHTML` dropped the status select (`#ns-<id>`); `saveNote` only saves the note; `keepNoteDrafts`/`restoreNoteDrafts` no longer track a status. Status changes only through the status pill.
+
+Tests: 267 pass (new: header line before and after uploads, sits between pills and icons, text white and readable, one row with no overlap at 1920, 1366 and 1180, falls back to the lower bar at 1024, stale look; note box has no select and the pill still changes status).
+
 ## Patch 1.39 (Dec 4, 2026)
 
 Josh: "if the collection site name or the city/state cannot be pulled from the upload, then it should be searching for it like it does with the DOB. i thought we had established this, but it hasn't happened for my last couple upload attempts", then "i also want this search bar to be accessible from wherever we are on the page".
