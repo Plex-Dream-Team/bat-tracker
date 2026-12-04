@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.41";
+var APP_BUILD = "1.42";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -371,8 +371,10 @@ function snoozedUntil(e){
 function needsFollowUp(e){ return collectionAge(e) >= aging().amber && !snoozedUntil(e); }
 function searchHit(e, q){
   if (!q) return true;
-  var notes = S.events.filter(function(v){ return v.entry_id === e.id && v.kind === "note"; }).map(function(v){ return v.body; }).join(" ");
-  var hay = [e.donor_name, e.specimen_id, e.file_number, siteName(e), cityOf(e), e.site_phone, emailOf(e), e.client_name, e.client_account, showDob(e.dob), e.dob_missing && !e.dob ? "no dob on ccf" : "", e.collected, notes].join(" ").toLowerCase();
+  /* Patch 1.42 (Josh picked these): donor name, file number, specimen ID, site name, client name and account only.
+     Dropped: DOB, "No DOB on CCF", collected date, site city, phone and email, notes (and the collector in 1.41).
+     Each searched field is marked .sq in rowHTML so highlightSearch marks only these. */
+  var hay = [e.donor_name, e.file_number, e.specimen_id, siteName(e), e.client_name, e.client_account].join(" ").toLowerCase();
   return q.toLowerCase().split(/\s+/).every(function(w){ return hay.indexOf(w) !== -1; });
 }
 function filtered(){
@@ -467,30 +469,26 @@ function render(){
 }
 /* Patch 1.26 (Josh): highlight exactly what the search matched in each result ("mat" lit up the collector's
    surname and he had to hunt for it). Wraps each match in <mark class="hit">, skipping buttons, menus and
-   boxes. When a match is only in something not shown (an older note inside History), the row says so.
-   Patch 1.41 (Josh): "the search function doesn't need to point to collector names". Collectors aren't searched
-   (left out of the search text in `searchHit`) and the Collector line (.coll) is never highlighted. */
+   boxes. (Until 1.42 a match only in an older note added an "is in an older note" line.)
+   Patch 1.41 (Josh): collectors aren't searched. Patch 1.42: only the fields `searchHit` reads are searched, each
+   marked .sq in rowHTML, and only text inside .sq is highlighted. Notes aren't searched, so the "is in an older
+   note" line is gone. */
 function highlightSearch(box){
   var q = String(S.f.q || "").trim().toLowerCase(); if (!q) return;
   var terms = q.split(/\s+/).filter(Boolean).sort(function(a, b){ return b.length - a.length; });
   var re = new RegExp("(" + terms.map(function(t){ return t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }).join("|") + ")", "gi");
-  var skip = "select,option,textarea,input,script,style,.btn,.linkish,.missing:not(.quiet),.c-acts,.hit-note,.coll";
+  var skip = "select,option,textarea,input,script,style,.btn,.linkish,.missing,.c-acts";
   box.querySelectorAll(".row").forEach(function(row){
-    var nodes = [], w = document.createTreeWalker(row, NodeFilter.SHOW_TEXT, null), n;
-    while ((n = w.nextNode())){ if (n.nodeValue && n.parentNode && !n.parentNode.closest(skip)){ re.lastIndex = 0; if (re.test(n.nodeValue)) nodes.push(n); } }
+    var nodes = [], n;
+    row.querySelectorAll(".sq").forEach(function(sq){
+      var w = document.createTreeWalker(sq, NodeFilter.SHOW_TEXT, null);
+      while ((n = w.nextNode())){ if (n.nodeValue && n.parentNode && !n.parentNode.closest(skip)){ re.lastIndex = 0; if (re.test(n.nodeValue)) nodes.push(n); } }
+    });
     nodes.forEach(function(t){
       var frag = document.createDocumentFragment(), parts = t.nodeValue.split(re);
       parts.forEach(function(p, i){ if (!p) return; if (i % 2){ var m = document.createElement("mark"); m.className = "hit"; m.textContent = p; frag.appendChild(m); } else frag.appendChild(document.createTextNode(p)); });
       t.parentNode.replaceChild(frag, t);
     });
-    var shown = Array.prototype.map.call(row.querySelectorAll("mark.hit"), function(m){ return m.textContent.toLowerCase(); });
-    var missing = terms.filter(function(t){ return !shown.some(function(s){ return s.indexOf(t) !== -1; }); });
-    if (!missing.length) return;
-    var id = row.getAttribute("data-id"), inNotes = S.events.some(function(v){ return v.entry_id === id && v.kind === "note" && missing.some(function(t){ return String(v.body || "").toLowerCase().indexOf(t) !== -1; }); });
-    var cell = row.querySelector(".c-notes") || row, note = document.createElement("div");
-    note.className = "hit-note";
-    note.textContent = "“" + missing.join(" ") + "” " + (inNotes ? "is in an older note. Open History to see it." : "matches a detail that isn’t shown here.");
-    cell.appendChild(note);
   });
 }
 function rowHTML(e, cls){
@@ -508,21 +506,21 @@ function rowHTML(e, cls){
   var hist = ev.filter(function(v){ return v.kind === "note"; });  /* 1.33 (Josh): History shows notes only, no status changes */
   var opts = STATUSES.map(function(s){ return '<option value="' + s.k + '"' + (s.k === e.status ? " selected" : "") + '>' + s.label + '</option>'; }).join("");
   return '<div class="cols row' + cls + '" data-id="' + e.id + '">' +
-    '<div class="c" data-l="Donor"><div class="main">' + (esc(e.donor_name) || '<span class="note-empty">No name</span>') + '</div>' +
+    '<div class="c" data-l="Donor"><div class="main sq">' + (esc(e.donor_name) || '<span class="note-empty">No name</span>') + '</div>' +
       '<div class="sub">' + (e.dob ? 'DOB <b class="copyable mono" data-copy="' + esc(showDob(e.dob)) + '" title="Click to copy">' + esc(showDob(e.dob)) + '</b>' : e.dob_missing ? '<button type="button" class="missing quiet" data-edit="' + e.id + '" data-focus="fDob" title="The CCF in the results PDF had no date of birth. Click to add one.">No DOB on CCF</button>' : '<button type="button" class="missing" data-edit="' + e.id + '" data-focus="fDob">Add DOB</button>') + '</div>' +
-      '<div class="sub">' + (e.file_number ? 'File # <b class="copyable mono" data-copy="' + esc(e.file_number) + '" title="Click to copy">' + esc(e.file_number) + '</b>' : '<button type="button" class="missing" data-edit="' + e.id + '" data-focus="fFile">Add File #</button>') + '</div></div>' +
+      '<div class="sub">' + (e.file_number ? 'File # <b class="copyable mono sq" data-copy="' + esc(e.file_number) + '" title="Click to copy">' + esc(e.file_number) + '</b>' : '<button type="button" class="missing" data-edit="' + e.id + '" data-focus="fFile">Add File #</button>') + '</div></div>' +
     '<div class="c" data-l="Collected"><div class="main mono when" style="font-weight:500;font-size:14.5px">' + (esc(e.collected) || "—") + '</div>' +
-      (e.specimen_id ? '<div class="sub">Specimen <b class="copyable mono" data-copy="' + esc(e.specimen_id) + '" title="Click to copy">' + esc(e.specimen_id) + '</b></div>' : '<div class="sub warnline">No specimen ID</div>') +
+      (e.specimen_id ? '<div class="sub">Specimen <b class="copyable mono sq" data-copy="' + esc(e.specimen_id) + '" title="Click to copy">' + esc(e.specimen_id) + '</b></div>' : '<div class="sub warnline">No specimen ID</div>') +
       '<span class="age ' + lvl + '" title="Business days since ' + (e.collected_on ? "collection" : "it was added") + ' (weekends and federal holidays don’t count)">' + ageTxt + '</span>' +
       (collectionAge(e) >= aging().amber && snoozedUntil(e) ? '<div class="sub snooze" title="A note was added, so this is out of Needs Follow-Up for now">Back in Needs Follow-Up ' + esc(snoozedUntil(e).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })) + '</div>' : "") + '</div>' +
-    '<div class="c" data-l="Collection Site"><div class="main" style="font-weight:500"' + (qOf && qOf.hours ? ' title="Hours: ' + esc(String(qOf.hours).split("|").join(" · ")) + '"' : "") + '>' + (esc(siteName(e)) || '<span class="note-empty">No site yet</span>') + '</div>' +
+    '<div class="c" data-l="Collection Site"><div class="main sq" style="font-weight:500"' + (qOf && qOf.hours ? ' title="Hours: ' + esc(String(qOf.hours).split("|").join(" · ")) + '"' : "") + '>' + (esc(siteName(e)) || '<span class="note-empty">No site yet</span>') + '</div>' +
       (qOf && qOf.removed_on ? '<div class="sub site-flag">Dropped from Quest’s site list ' + esc(fmtListDate(qOf.removed_on)) + (qOf.new_code ? " (new code " + esc(qOf.new_code) + ")" : "") + '</div>' : qOf && qOf.temp_closed ? '<div class="sub site-flag">Temporarily closed: ' + esc(questClosedNote(qOf)) + '</div>' : "") +
       (cityOf(e) ? '<div class="sub city">' + PIN_SVG + esc(cityOf(e)) + '</div>' : siteName(e) ? '<div class="sub"><button type="button" class="missing" data-edit="' + e.id + '" data-focus="fSiteCity">Add City</button></div>' : "") +
       (sitePhone ? '<div class="sub"><b class="copyable mono" data-copy="' + esc(sitePhone) + '" title="Click to copy">' + esc(sitePhone) + '</b></div>' : "") +
       (emailOf(e) ? '<div class="sub site-email">' + MAIL_SVG + '<span class="emails">' + emailOf(e).split(", ").map(function(m){ return '<b class="copyable" data-copy="' + esc(m) + '" title="Click to copy">' + esc(m).replace("@", "@<wbr>") + '</b>'; }).join("") + '</span></div>' : "") +
       (e.collector ? '<div class="sub coll">Collector: ' + esc(e.collector) + '</div>' : "") + siteMoreHTML(e) + '</div>' +
-    '<div class="c" data-l="Client"><div class="main" style="font-weight:500;font-size:14.5px">' + (esc(e.client_name) || '<span class="note-empty">No client</span>') + '</div>' +
-      (e.client_account ? '<div class="sub mono">' + esc(e.client_account) + '</div>' : "") + '</div>' +
+    '<div class="c" data-l="Client"><div class="main sq" style="font-weight:500;font-size:14.5px">' + (esc(e.client_name) || '<span class="note-empty">No client</span>') + '</div>' +
+      (e.client_account ? '<div class="sub mono sq">' + esc(e.client_account) + '</div>' : "") + '</div>' +
     /* Patch 1.34 (Josh): long statuses wrap instead of being cut off. A native dropdown can't wrap, so a pill shows the
        label and the real dropdown sits invisibly on top of it (clicks and keyboard still open the normal list). */
     '<div class="c" data-l="Status"><label class="sr" for="st-' + e.id + '">Status</label><div class="status-wrap"><span class="status-face s-' + e.status + '" aria-hidden="true"><span class="sf-l">' + esc(statusLabel(e.status)) + '</span>' + CHEV_SVG + '</span><select class="status-sel s-' + e.status + '" id="st-' + e.id + '" data-status="' + e.id + '">' + opts + '</select></div>' +

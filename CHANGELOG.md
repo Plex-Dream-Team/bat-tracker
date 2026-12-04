@@ -2,6 +2,16 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.42 (Dec 4, 2026)
+
+Josh asked for a list of everything search covered so he could pick what stays. He kept donor name, file number, Drug Specimen ID, site name, client name and client account number. Dropped: date of birth, the "No DOB on CCF" label, collection date and time, site city and state, site phone, site email and notes (collector went in 1.41).
+- `searchHit`: the search text is just those six fields. Notes are no longer gathered.
+- `rowHTML`: the elements showing those six get class `sq` (donor `.main`, File # and Specimen `<b>`, site `.main`, client `.main`, account `.sub`).
+- `highlightSearch`: walks only text inside `.sq`, so nothing else lights up (searching "test" used to be able to mark words in notes). The "is in an older note / matches a detail that isn't shown" line (`.hit-note`, 1.26) and its CSS are removed; every searched field is on screen.
+- Search box: placeholder "Name, ID, site, client" (was "Search names, specimens, notes", which listed notes and was cut off at 1366), hover text lists all six; `.search` flex basis 170px to 216px so the placeholder fits at 1366 without the bar wrapping (checked in the 1366 screenshot).
+
+Tests: 273 pass (the older-note check became "a word only in a note finds nothing"; new: phone, DOB, collected date, No DOB on CCF and collector find nothing; each of the six finds the right entries; highlights only inside `.sq`; no older-note line).
+
 ## Patch 1.41 (Dec 4, 2026)
 
 Josh: "the search function doesn't need to point to collector names".

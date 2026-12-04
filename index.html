@@ -139,7 +139,7 @@ select{cursor:pointer}
   .bar.stuck{box-shadow:0 6px 14px -10px rgba(0,0,0,.25)}
   #list .lh{top:calc(var(--topH,60px) + var(--barH,0px))}
 }
-.search{position:relative;flex:1 1 170px;max-width:300px}
+.search{position:relative;flex:1 1 216px;max-width:300px}
 .search input{width:100%;padding-left:34px}
 .search svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:16px;height:16px;fill:none;stroke:var(--muted);stroke-width:1.8;stroke-linecap:round}
 .bar select{max-width:185px;width:auto}
@@ -249,7 +249,6 @@ select{cursor:pointer}
 .btn.got{color:var(--green-strong);border-color:color-mix(in srgb, var(--green) 45%, var(--line))}
 .btn.got:hover{background:var(--tint)}
 mark.hit{background:#fde68a;color:inherit;border-radius:3px;padding:0 1px;box-shadow:0 0 0 1px #f5d36a}
-.hit-note{margin-top:6px;font-size:12.5px;color:var(--muted);font-style:italic}
 /* Patch 1.28: Quest site list */
 .mi-2{display:flex;flex-direction:column;align-items:flex-start;gap:1px}
 .mi-2 small{font-size:12px;color:var(--muted);font-weight:400}
@@ -587,7 +586,7 @@ details.pz[open] summary{margin-bottom:8px}
   <main class="wrap" id="trackerView">
     <div id="offline" class="offline" hidden>Live updates are reconnecting. Changes still save; other people's changes show up when it reconnects. If this doesn't clear in a minute, press <b data-hard-text>Ctrl + F5</b>.</div>
     <div class="bar" role="search">
-      <label class="search"><span class="sr">Search</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input type="search" id="fSearch" placeholder="Search names, specimens, notes"></label>
+      <label class="search"><span class="sr">Search</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input type="search" id="fSearch" placeholder="Name, ID, site, client" title="Searches donor name, file number, specimen ID, site name, client name and account number"></label>
       <label class="sr" for="fClient">Client</label><select id="fClient"></select>
       <label class="sr" for="fSite">Collection site</label><select id="fSite"></select>
       <label class="sr" for="fStatus">Status</label><select id="fStatus"></select>
@@ -620,12 +619,12 @@ details.pz[open] summary{margin-bottom:8px}
 
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button type="button" id="toastAct" hidden></button></div>
 
-<script src="config.js?v=1.41"></script>
+<script src="config.js?v=1.42"></script>
 <script src="vendor/supabase.js"></script>
 <script src="vendor/pdf.min.js"></script>
-<script src="api.js?v=1.41"></script>
-<script src="app.js?v=1.41"></script>
-<script src="quest.js?v=1.41"></script>
-<script src="sugg.js?v=1.41"></script>
+<script src="api.js?v=1.42"></script>
+<script src="app.js?v=1.42"></script>
+<script src="quest.js?v=1.42"></script>
+<script src="sugg.js?v=1.42"></script>
 </body>
 </html>

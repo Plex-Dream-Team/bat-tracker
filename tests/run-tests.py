@@ -218,9 +218,19 @@ with sync_playwright() as pw:
     check("buttons and menus aren't highlighted", p.locator("#list .btn mark.hit, #list select mark.hit").count() == 0)
     p.evaluate("scrollTo(0, 0)"); p.wait_for_timeout(150); p.screenshot(path=os.path.join(OUT, "search-highlight.png"))
     p.fill("#fSearch", "still nothing"); p.wait_for_timeout(300)
-    check("a match only in an older note says to open History", "is in an older note" in p.inner_text('.row[data-id="e1"]'), p.inner_text('.row[data-id="e1"] .c-notes') if p.locator('.row[data-id="e1"]').count() else "no row")
+    check("a word only in a note finds nothing (Patch 1.42)", p.locator(".row").count() == 0, p.locator(".row").count())
+    def rows_for(q):
+        p.fill("#fSearch", q); p.wait_for_timeout(300)
+        return sorted(p.eval_on_selector_all("#list .row", "rs => rs.map(r => r.dataset.id)"))
+    left_out = {q: rows_for(q) for q in ["555-201", "02/03/1980", "11/02/2026", "no dob", "Collector"]}
+    check("phone, DOB, collected date, No DOB on CCF and collector aren't searched (Patch 1.42)", all(v == [] for v in left_out.values()), left_out)
+    kept = {q: rows_for(q) for q in ["pat example", "600003", "CF0000002", "sample health", "kings", "11151279"]}
+    check("donor, file #, specimen, site name, client and account are searched (Patch 1.42)", kept == {"pat example": ["e1"], "600003": ["e3"], "CF0000002": ["e2"], "sample health": ["e1", "e2"], "kings": ["e3"], "11151279": ["e2"]}, kept)
+    rows_for("test")
+    check("highlights land only on searched fields (Patch 1.42)", p.locator("#list mark.hit").count() >= 2 and p.locator("#list mark.hit").count() == p.locator("#list .sq mark.hit").count(), p.locator("#list mark.hit").all_inner_texts())
+    check("no 'older note' line anymore (Patch 1.42)", p.locator("#list .hit-note").count() == 0)
     p.fill("#fSearch", ""); p.wait_for_timeout(250)
-    check("clearing the search removes the highlights", p.locator("#list mark.hit, #list .hit-note").count() == 0)
+    check("clearing the search removes the highlights", p.locator("#list mark.hit").count() == 0)
 
     print("Age counts business days since collection (Patch 1.7)")
     h26 = p.evaluate("Array.from(holidaysFor(2026)).sort()")
