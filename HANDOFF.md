@@ -93,6 +93,7 @@ Next patch number: 1.43.
 
 ## Open Items and Parked Ideas
 
+- Audit 1 (Dec 6, 2026): 17 findings, none fixed yet, waiting on Josh. Full list with causes and fix ideas in CHANGELOG.md under "Audit 1" (A1 to A17); `tests/audit1-probes.py` reproduces A1 to A11. Highest: A1 (editing erases the client name when the account isn't on the client list) and A2 (saving the edit form undoes a teammate's change).
 - Four imported entries were flagged to Josh on Dec 3 for a check in the app (a collection date that looks like a typo, a specimen ID that may have lost a leading zero, a name that may be reversed and a site name spelling). Details are in the chat, not here, because this repo is public.
 - Possible later: show each site's local time now, to help pick call times. Josh (Dec 3): don't trust the zone in ESP's collected time, "ESP always defaults to central time regardless", so base it on the state in Site City, State. (Both real PDFs seen so far had the right zone, PT for a Chico, CA site and CT for an Illinois site, but go with Josh.) Not built.
 - Possible later: OCR could also read printed DOBs on electronic CCFs and prefill them. Not offered yet; a wrong DOB matters, so it would need a "check this" step.

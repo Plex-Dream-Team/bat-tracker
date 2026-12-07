@@ -2,6 +2,33 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Audit 1 (Dec 6, 2026, no patch, nothing changed in the app)
+
+Josh asked for a thorough bug audit and a list of everything found. Read app.js, api.js, quest.js and the database (policies, functions, triggers, Supabase's own checks, data health); spot-checked sugg.js; ran tests/audit1-probes.py (P-numbers below) against the mock. The PDF reader wasn't re-tested (needs real PDFs, never kept in this public repo). Not fixed yet; Josh decides what to fix.
+
+Confirmed by probe:
+- A1 (P1, high): editing an entry whose account isn't on the client list (removed from it, or never added) erases the client name on save, even if only the DOB changed. `openEntry` fills the box as "NAME (account)", `paintClientRes` resolves that to unknown-acct with name "", `saveEntry` writes it. Contradicts the Remove Client toast ("Entries already logged keep their client name"). Expected after fix: the entry keeps its saved client name when the box wasn't changed.
+- A2 (P2, high): the edit form saves every field, so a teammate's change made while it's open is undone (probe: teammate set Faxed Request, saving the form put Left Voicemail back and logged it as a status change). Fix idea: send only fields that changed from when the form opened, or warn if the entry changed underneath.
+- A3 (P3, medium): Escape closes Add an Entry / Edit Entry and loses everything typed. Backdrop clicks are already blocked for this reason (`#entryDialog` click handler); Escape isn't (no `cancel` handler).
+- A4 (P6, medium): Ctrl+Enter twice adds the entry twice, and twice in a note box saves the note twice. `saveEntry` and `saveNote` don't check that a save is already running (only the button is disabled).
+- A5 (P7, medium): if the entry saves but its First Note fails, the form shows "Couldn't save" and stays open; Save again adds a second copy (no specimen ID means the duplicate check can't catch it).
+- A6 (P5, medium): impossible dates pass the app's check (DOB 02/31/1990, collected 02/30/2026), then the database refuses with a technical message ("date/time field value out of range"). Future DOBs (01/01/2030) are accepted; two-digit years 00 to 30 become 2000s.
+- A7 (P4, medium): editing an existing note loses the cursor whenever the list redraws (every 60 seconds, or any teammate change); whatever is typed next goes nowhere. `restoreNoteDrafts` only covers new-note boxes, not `[data-ev-input]`. The same redraw closes a status menu that's open.
+- A8 (code, medium): saving an entry, or changing its status, after a teammate already clicked Result In on it says "Changes saved" / "Status changed" but nothing is saved (an update that matches no row returns no error). A note on it shows a raw foreign-key error.
+- A9 (P9, low): Follow-Up Timing: an empty "Hide after a note for" box saves 0 (turns it off) instead of keeping the value; no upper limits (500 accepted for Needs Follow-Up).
+- A10 (P8, low): under 1121px wide, dropping Quest's zip on the bottom Quest bar uploads it but also shows "Drop a results PDF to start an entry from it" (the tracker's own drop handler runs too).
+- A11 (P10, low): Download a Copy (CSV): IDs with leading zeros lose them when opened in Excel; cells starting with = + - @ aren't neutralized.
+Found in code:
+- A12 (low): Quest list without a date in its file name is dated "today" in UTC (tomorrow after 4 PM Pacific), which can make the real list for that week look older and get refused.
+- A13 (low): after a teammate uploads a new Quest list, open tabs keep old site names until reloaded (`QUEST.byCode` is only cleared on the uploader's tab).
+- A14 (low): a failed live refresh is silent (`onLive` catch); the "Updated" time just stops moving.
+Database (Supabase checks, Dec 6):
+- A15 (low): 12 security-definer functions are callable without signing in (trigger helpers, `is_admin`, `my_name`). They can't do anything that way, but revoking EXECUTE from anon and public clears the warning.
+- A16 (low): leaked password protection is off (Supabase Auth setting; may need a paid plan).
+- A17 (info): performance hints (4 policies re-run auth.uid() per row, 2 overlapping read policies, 3 unindexed foreign keys). Irrelevant at this size.
+- Couldn't verify from here: that public sign-up is off (HANDOFF says it is; the network to Supabase Auth is blocked from Claude's workspace). Every signed-in account can read everything, so it matters. 3 logins exist, all on the work domain.
+Data health: clean. No duplicate specimen IDs, no orphan notes, every entry has a client, specimen ID and collection date. 4 entries have site codes that aren't on Quest's list (new codes or typos; not named here because the repo is public).
+
 ## Kit note (Dec 4, 2026, no patch)
 
 Parked in Open Items: searching notes again (Josh: not needed now, may reconsider).
