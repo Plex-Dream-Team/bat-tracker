@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.42";
+var APP_BUILD = "1.43";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -102,22 +102,31 @@ function fmtPhone(s){
   return d.length === 10 ? d.slice(0, 3) + "-" + d.slice(3, 6) + "-" + d.slice(6) : String(s == null ? "" : s).trim();
 }
 function cleanText(s){ return String(s == null ? "" : s).replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/\s+/g, " ").trim(); }
-/* "11/30/2026 9:01 AM PT" -> "2026-11-30" */
+/* Patch 1.43 (Audit 1, A6): a date has to exist on the calendar (no 02/31). The database refuses impossible dates with
+   a technical message, so the form catches them first. */
+function realDate(y, mo, d){ var t = new Date(y, mo - 1, d); return mo >= 1 && mo <= 12 && t.getFullYear() === y && t.getMonth() === mo - 1 && t.getDate() === d; }
+/* "11/30/2026 9:01 AM PT" -> "2026-11-30"; null when there's no date or it isn't a real one */
 function collectedOn(s){
   var m = String(s || "").match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/); if (!m) return null;
   var y = +m[3]; if (y < 100) y += 2000;
-  var mo = +m[1], d = +m[2]; if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  var mo = +m[1], d = +m[2]; if (!realDate(y, mo, d)) return null;
   return y + "-" + pad(mo) + "-" + pad(d);
 }
-/* DOB typed as 8/25/1987, 08-25-87, 1987-08-25, 08251987 or 082587 -> "1987-08-25" */
+/* DOB typed as 8/25/1987, 08-25-87, 1987-08-25, 08251987 or 082587 -> "1987-08-25". undefined when it isn't a real
+   date or is in the future (Patch 1.43, A6). A two-digit year is 2000s only if that makes the donor at least 14. */
 function parseDob(s){
   s = String(s || "").trim(); if (!s) return null;
   var dg = s.match(/^(\d{2})(\d{2})(\d{4}|\d{2})$/); if (dg) s = dg[1] + "/" + dg[2] + "/" + dg[3];
-  var m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); if (m) return m[1] + "-" + pad(+m[2]) + "-" + pad(+m[3]);
-  m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/); if (!m) return undefined;
-  var y = +m[3]; if (y < 100) y += (y > 30 ? 1900 : 2000);
-  var mo = +m[1], d = +m[2]; if (mo < 1 || mo > 12 || d < 1 || d > 31 || y < 1900) return undefined;
-  return y + "-" + pad(mo) + "-" + pad(d);
+  var y, mo, d, m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m){ y = +m[1]; mo = +m[2]; d = +m[3]; }
+  else {
+    m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2}|\d{4})$/); if (!m) return undefined;
+    y = +m[3]; mo = +m[1]; d = +m[2];
+    if (m[3].length === 2) y += (2000 + y > new Date().getFullYear() - 14 ? 1900 : 2000);
+  }
+  if (y < 1900 || !realDate(y, mo, d)) return undefined;
+  var iso = y + "-" + pad(mo) + "-" + pad(d);
+  return iso > ymd(new Date()) ? undefined : iso;
 }
 function showDob(iso){ if (!iso) return ""; var p = String(iso).split("-"); return p.length === 3 ? p[1] + "/" + p[2] + "/" + p[0] : iso; }
 function dayStart(d){ var x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
@@ -243,7 +252,7 @@ async function loadEverything(){
   applyTable("settings", d.settings); applyTable("entries", d.entries); applyTable("entry_events", d.entry_events);
   applyTable("suggestions", d.suggestions);
   if (typeof questRefresh === "function"){ await questRefresh(); questHistory(); }
-  S.loaded = true; S.synced = new Date();
+  S.loaded = true; S.synced = new Date(); S.syncErr = false;
 }
 function applyTable(t, rows){
   rows = rows || [];
@@ -266,13 +275,21 @@ function onLive(t, status){
       var rows = await Promise.all(ts.map(function(x){ return API.load(x); }));
       ts.forEach(function(x, i){ applyTable(x, rows[i]); });
       if (ts.indexOf("entries") !== -1 && typeof questRefresh === "function") await questRefresh();
-      S.synced = new Date(); renderAll(ts);
-    } catch(e){}
+      S.synced = new Date(); S.syncErr = false; renderAll(ts);
+    } catch(e){
+      /* Patch 1.43 (A14): say so and try again, instead of quietly showing old data */
+      ts.forEach(function(x){ reloadQ[x] = true; }); S.syncErr = true; paintSync();
+      clearTimeout(reloadT.retry); reloadT.retry = setTimeout(function(){ onLive(ts[0]); }, 15000);
+    }
   }, 250);
 }
-async function refreshAll(){ try { await loadEverything(); renderAll(); } catch(e){} }
+async function refreshAll(){ try { await loadEverything(); renderAll(); } catch(e){ S.syncErr = true; paintSync(); } }
+/* Patch 1.43 (A7): automatic redraws (live changes, the once-a-minute tick) wait while a status menu has the focus,
+   since redrawing closes an open menu. They run as soon as it loses focus. */
+function listBusy(){ var a = document.activeElement; return !!(a && a.classList && a.classList.contains("status-sel")); }
+function renderSoon(){ if (listBusy()){ S.renderLater = true; return; } S.renderLater = false; render(); }
 function renderAll(ts){
-  if (!ts || ts.some(function(t){ return t !== "suggestions"; })) render();
+  if (!ts || ts.some(function(t){ return t !== "suggestions"; })) renderSoon();
   if (!ts || ts.indexOf("suggestions") !== -1 || ts.indexOf("profiles") !== -1){ if (window.suggChanged) suggChanged(); }
   if (!ts || ts.indexOf("profiles") !== -1) paintMe();
   if ($("#setDialog").open && ts && ts.some(function(t){ return t === "clients" || t === "profiles" || t === "settings"; })) renderSettings(true);
@@ -287,8 +304,8 @@ function hardKeysText(){ return HARD_KEYS.join(" + "); }
 function clock(d){ var h = d.getHours(); return ((h % 12) || 12) + ":" + pad(d.getMinutes()) + (h < 12 ? " AM" : " PM"); }
 function paintSync(){
   var el = $("#syncLine"); if (!el) return;
-  el.classList.toggle("off", !S.live);
-  $("#syncTxt").textContent = (S.live ? "Live. The team’s changes show up on their own." : "Live updates are reconnecting.") + (S.synced ? " Updated " + clock(S.synced) + "." : "");
+  el.classList.toggle("off", !S.live || !!S.syncErr);
+  $("#syncTxt").textContent = (S.syncErr ? "Couldn’t get the team’s latest changes. Trying again." : S.live ? "Live. The team’s changes show up on their own." : "Live updates are reconnecting.") + (S.synced ? " Updated " + clock(S.synced) + "." : "");
 }
 (function(){
   var hr = $("#hardKeys"); if (hr) hr.innerHTML = hardKeysHTML();
@@ -454,7 +471,8 @@ function render(){
   $("#resultN").textContent = anyF ? "Showing " + list.length + " of " + all.length : "";
   if (!all.length){ box.innerHTML = '<div class="empty"><h2>Nothing pending</h2><p>Every BAT result is in. Add an entry when a new one goes missing.</p></div>'; return; }
   if (!list.length){ box.innerHTML = '<div class="empty"><h2>No matches</h2><p>Nothing matches these filters. <button type="button" class="linkish" data-clear>Clear filters</button></p></div>'; return; }
-  var keep = keepNoteDrafts();
+  var keep = keepNoteDrafts(), act = document.activeElement;
+  var evFocus = act && act.matches && act.matches("[data-ev-input]") ? { id: act.dataset.evInput, s: act.selectionStart, e: act.selectionEnd } : null;
   var band = 0, last = null, html = headHTML();
   list.forEach(function(e, i){
     var g = groupKey(e), start = false;
@@ -464,6 +482,7 @@ function render(){
   box.innerHTML = html;
   highlightSearch(box);
   restoreNoteDrafts(keep);
+  if (evFocus){ var ta = $('[data-ev-input="' + evFocus.id + '"]'); if (ta){ ta.focus({ preventScroll: true }); try { ta.setSelectionRange(evFocus.s, evFocus.e); } catch(x){} } }
   /* Headings sit under the header, plus the sticky search bar on wide screens (Patch 1.39; --topH and --barH are measured below). */
   $$(".lh").forEach(function(x){ x.style.top = "calc(var(--topH," + $(".top").offsetHeight + "px) + var(--barH,0px))"; });
 }
@@ -560,11 +579,11 @@ function histHTML(ev){
 }
 function keepNoteDrafts(){
   var k = {}, a = document.activeElement;
-  $$("[data-noteform]").forEach(function(f){ var id = f.dataset.noteform; k[id] = { t: $("#nt-" + id).value, focus: a && a.id === "nt-" + id }; });
+  $$("[data-noteform]").forEach(function(f){ var id = f.dataset.noteform, t = $("#nt-" + id); k[id] = { t: t.value, focus: a === t, s: t.selectionStart, e: t.selectionEnd }; });
   return k;
 }
 function restoreNoteDrafts(k){
-  Object.keys(k).forEach(function(id){ var t = $("#nt-" + id); if (t){ t.value = k[id].t; if (k[id].focus){ t.focus(); t.setSelectionRange(t.value.length, t.value.length); } } });
+  Object.keys(k).forEach(function(id){ var t = $("#nt-" + id); if (t){ t.value = k[id].t; if (k[id].focus){ t.focus({ preventScroll: true }); t.setSelectionRange(k[id].s, k[id].e); } } });
 }
 function paintFilters(){
   var all = liveEntries();
@@ -586,19 +605,29 @@ function paintFilters(){
 async function setStatus(id, st){
   var e = S.entries.find(function(x){ return x.id === id; }); if (!e || e.status === st) return;
   var old = e.status; e.status = st; render();
-  try { await API.update("entries", id, { status: st }); toast("Status changed to " + statusLabel(st)); }
-  catch(err){ e.status = old; render(); toast("Couldn't change the status. " + errMsg(err)); }
+  try { var r = await API.update("entries", id, { status: st }); if (!r) throw new Error("GONE"); toast("Status changed to " + statusLabel(st)); }
+  catch(err){ e.status = old; if (isGone(err)){ toast(GONE_MSG + " The status wasn't changed."); goneReload(); return; } render(); toast("Couldn't change the status. " + errMsg(err)); }
 }
+/* Patch 1.43 (A8): when a teammate already clicked Result In, a change to that entry matches nothing. Say so plainly. */
+var GONE_MSG = "That entry was already removed from the tracker (someone clicked Result In).";
+function isGone(err){ var m = errMsg(err); return m === "GONE" || m === "not found" || /foreign key/i.test(m); }
+function goneReload(){ reloadFor(["entries", "entry_events"]).catch(function(){}); }
+var NOTE_SAVING = new Set();  /* Patch 1.43 (A4): Ctrl+Enter twice saved the note twice */
 async function saveNote(id){
   var t = $("#nt-" + id), body = t.value.trim();
   if (!body){ t.focus(); return; }
+  if (NOTE_SAVING.has(id)) return; NOTE_SAVING.add(id);
   var btn = $('[data-note-save="' + id + '"]'); if (btn){ btn.disabled = true; btn.textContent = "Saving…"; }
   try {
     await API.insert("entry_events", { entry_id: id, kind: "note", body: body.slice(0, 4000) });
     S.openNote.delete(id);
     await reloadFor(["entries", "entry_events"]);
     toast("Note saved");
-  } catch(err){ if (btn){ btn.disabled = false; btn.textContent = "Save Note"; } toast("Couldn't save the note. " + errMsg(err)); }
+  } catch(err){
+    if (btn){ btn.disabled = false; btn.textContent = "Save Note"; }
+    if (isGone(err)){ S.openNote.delete(id); toast(GONE_MSG + " The note wasn't saved."); goneReload(); }
+    else toast("Couldn't save the note. " + errMsg(err));
+  } finally { NOTE_SAVING.delete(id); }
 }
 async function reloadFor(ts){ var rows = await Promise.all(ts.map(function(x){ return API.load(x); })); ts.forEach(function(x, i){ applyTable(x, rows[i]); }); render(); }
 /* Patch 1.3 (Josh): Result In asks first, says plainly that the row goes away for everyone and can't be undone.
@@ -630,8 +659,14 @@ function canEditNotes(){ return S.events.some(function(v){ return "edited_at" in
 async function saveEventEdit(evId){
   var body = String(S.editDraft || "").trim();
   if (!body){ toast("A note can't be empty. Use Remove to delete it."); return; }
-  try { await API.update("entry_events", evId, { body: body }); S.editEv = null; S.editDraft = ""; await reloadFor(["entry_events"]); toast("Note updated"); }
+  if (S.evSaving) return; S.evSaving = true;
+  try {
+    var r = await API.update("entry_events", evId, { body: body });
+    S.editEv = null; S.editDraft = ""; await reloadFor(["entry_events"]);
+    toast(r ? "Note updated" : "That note was already removed, so the edit wasn't saved.");
+  }
   catch(err){ toast("Couldn't update the note. " + errMsg(err)); }
+  finally { S.evSaving = false; }
 }
 async function delEvent(evId){
   try { await API.remove("entry_events", evId); await reloadFor(["entry_events"]); toast("Note removed"); }
@@ -672,6 +707,7 @@ $("#list").addEventListener("change", function(ev){
   var face = s.parentNode.querySelector(".status-face"); if (face){ face.className = "status-face s-" + s.value; face.querySelector(".sf-l").textContent = statusLabel(s.value); }
   setStatus(s.dataset.status, s.value);
 });
+$("#list").addEventListener("focusout", function(ev){ if (S.renderLater && ev.target.classList && ev.target.classList.contains("status-sel")) setTimeout(function(){ if (S.renderLater && !listBusy()){ S.renderLater = false; render(); } }, 0); });
 $("#list").addEventListener("input", function(ev){ if (ev.target.matches("[data-ev-input]")) S.editDraft = ev.target.value; });  /* keeps the edit through live re-renders */
 $("#list").addEventListener("keydown", function(ev){
   if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)){ var f = ev.target.closest("[data-noteform]"); if (f){ ev.preventDefault(); saveNote(f.dataset.noteform); } if (ev.target.matches("[data-ev-input]")){ ev.preventDefault(); saveEventEdit(+ev.target.dataset.evInput); } }
@@ -709,6 +745,7 @@ $("#addBtn").addEventListener("click", function(){ openEntry(null); });
   var view = $("#trackerView");
   view.addEventListener("dragover", function(e){ if (Array.prototype.some.call(e.dataTransfer.types || [], function(t){ return t === "Files"; })) e.preventDefault(); });
   view.addEventListener("drop", function(e){
+    if (e.target.closest && e.target.closest("#questBar, #questTop")) return;  /* 1.43 (A10): Quest's own drop target handles it */
     var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
     if (!f) return; e.preventDefault();
     if (!/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)){ toast("Drop a results PDF to start an entry from it"); return; }
@@ -725,7 +762,7 @@ var FIELDS = [
 function openEntry(id, focus){
   var e = id ? S.entries.find(function(x){ return x.id === id; }) : null;
   if (id && !e) return;
-  ED = { emailWas: e ? emailOf(e) : "", view: "dob", siteMissing: false, id: id, pdf: null, page: 4, pages: 0, full: false, filled: {}, dobPage: 0, dobHow: "", nameOk: e ? e.donor_name : null, nameAsk: null, client: e ? { account: e.client_account, name: e.client_name } : null };
+  ED = { clientOrig: e ? { account: e.client_account || "", name: e.client_name || "" } : null, emailWas: e ? emailOf(e) : "", view: "dob", siteMissing: false, id: id, pdf: null, page: 4, pages: 0, full: false, filled: {}, dobPage: 0, dobHow: "", nameOk: e ? e.donor_name : null, nameAsk: null, client: e ? { account: e.client_account, name: e.client_name } : null };
   var siteOpts = S.sites.slice().sort(function(a, b){ return a.name.localeCompare(b.name); }).map(function(s){ return '<option value="' + esc(s.name) + '">'; }).join("");
   var clOpts = S.clients.map(function(c){ return '<option value="' + esc(c.name + " (" + c.account + ")") + '">'; }).join("");
   var stOpts = STATUSES.map(function(s){ return '<option value="' + s.k + '"' + ((e ? e.status : "new") === s.k ? " selected" : "") + '>' + s.label + '</option>'; }).join("");
@@ -765,6 +802,9 @@ function openEntry(id, focus){
   var d = $("#entryDialog"); if (!d.open) d.showModal();
   if (!id) setTimeout(function(){ ocrWorker().catch(function(){}); }, 800); /* 1.23: get the scan reader ready before a PDF arrives */
   paintClientRes();
+  /* Patch 1.43 (A2): remember what the form started with, so Save sends only what was changed here and a teammate's
+     change to another field (most often the status) isn't undone. The client starts as saved on the entry. */
+  if (e){ ED.start = formRow(); ED.start.client_account = e.client_account || ""; ED.start.client_name = e.client_name || ""; }
   setTimeout(function(){ var f = focus ? document.getElementById(focus) : (e ? null : null); if (f){ f.focus(); f.select && f.select(); } }, 60);
 }
 function fld(id, label, val, ph, note){
@@ -788,6 +828,10 @@ function paintClientRes(){
   var r = resolveClient(inp.value);
   if (r.state === "ok"){ ED.client = { account: r.c.account, name: r.c.name }; out.className = "cl-res ok"; out.innerHTML = "✓ " + esc(r.c.name) + " · " + esc(r.c.account); }
   else if (r.state === "pick"){ ED.client = null; out.className = "cl-res bad"; out.innerHTML = "That name has more than one account. Pick one:<div class=\"cl-pick\">" + r.list.map(function(c){ return '<button type="button" class="btn small" data-pick="' + esc(c.account) + '">' + esc(c.name) + " · " + esc(c.account) + '</button>'; }).join("") + "</div>"; }
+  /* Patch 1.43 (A1): an entry whose account isn't on the client list (removed, or never added) keeps its saved client
+     name. Before, saving any edit blanked it. */
+  else if (r.state === "unknown-acct" && ED.clientOrig && ED.clientOrig.account === r.account && ED.clientOrig.name){ ED.client = { account: r.account, name: ED.clientOrig.name }; out.className = "cl-res"; out.textContent = "Account " + r.account + " isn't on the client list now. The entry keeps " + ED.clientOrig.name + "."; }
+  else if (r.state === "none" && ED.clientOrig && !ED.clientOrig.account && ED.clientOrig.name && norm(inp.value) === norm(ED.clientOrig.name)){ ED.client = { account: "", name: ED.clientOrig.name }; out.className = "cl-res"; out.textContent = "Not on the client list. The entry keeps this name; add the account number if you have it."; }
   else if (r.state === "unknown-acct"){ ED.client = { account: r.account, name: "" }; out.className = "cl-res bad"; out.textContent = "Account " + r.account + " isn't on the client list. It'll save with no client name" + (isAdmin() ? ". Add it under Admin Settings." : ". Ask Josh to add it."); }
   else if (r.state === "none"){ ED.client = null; out.className = "cl-res bad"; out.textContent = "Not on the client list. Try the account number."; }
   else { ED.client = null; out.className = "cl-res"; out.textContent = ""; }
@@ -1324,23 +1368,12 @@ async function paintPreview(){
   if (guessed){ var rb = document.createElement("button"); rb.type = "button"; rb.className = "btn small"; rb.id = "pvRetry"; rb.textContent = "Try Reading Again"; $("#pvHint").appendChild(document.createTextNode(" ")); $("#pvHint").appendChild(rb); }
   $("#pvPrev").disabled = ED.page <= 1; $("#pvNext").disabled = ED.page >= ED.pages;
 }
-async function saveEntry(){
-  var err = $("#edErr"), btn = $("#edSave"); err.hidden = true;
+/* The entry as the form shows it now (no checks). Used to save, and to tell what changed (Patch 1.43, A2). */
+function formRow(){
   var g = function(id){ var el = document.getElementById(id); return el ? el.value.trim() : ""; };
-  var donor = fixName(g("fDonor"));
-  if (!donor){ err.textContent = "Add the donor's name first."; err.hidden = false; $("#fDonor").focus(); return; }
-  askName();
-  if (ED.nameAsk){ err.textContent = "Check the donor's name first. Pick Change or Keep above."; err.hidden = false; var nb = $("[data-name-flip]"); if (nb){ nb.scrollIntoView({ block: "nearest" }); nb.focus(); } return; }
-  var dobRaw = g("fDob"), dob = parseDob(dobRaw);
-  if (dobRaw && !dob){ err.textContent = "The date of birth doesn't look right. Use MM/DD/YYYY."; err.hidden = false; $("#fDob").focus(); return; }
-  paintClientRes();
-  var cl = ED.client || { account: "", name: "" };
-  var r = resolveClient(g("fClientEd"));
-  if (g("fClientEd") && r.state === "pick"){ err.textContent = "Pick which account this client is."; err.hidden = false; return; }
-  if (g("fClientEd") && r.state === "none"){ err.textContent = "That client isn't on the list. Use the account number."; err.hidden = false; $("#fClientEd").focus(); return; }
-  var coll = g("fColl");
+  var coll = g("fColl"), dob = parseDob(g("fDob")), cl = (ED && ED.client) || { account: "", name: "" };
   var row = {
-    donor_name: donor, dob: dob || null, file_number: g("fFile"), specimen_id: g("fSpec").replace(/\s+/g, ""), collected: coll, collected_on: collectedOn(coll),
+    donor_name: fixName(g("fDonor")), dob: dob || null, file_number: g("fFile"), specimen_id: g("fSpec").replace(/\s+/g, ""), collected: coll, collected_on: collectedOn(coll),
     site_name: g("fSiteName"), site_phone: fmtPhone(g("fSitePhone")), site_code: g("fSiteCode").toUpperCase(), collector: titleCase(g("fCollector")),
     client_account: cl.account || "", client_name: cl.name || "", status: g("fStatusEd") || "new"
   };
@@ -1348,32 +1381,71 @@ async function saveEntry(){
      doesn't have the column yet, the save is retried without it. */
   var noDob = !!($("#fNoDob") && $("#fNoDob").checked && !dob);
   if (noDob || S.entries.some(function(x){ return "dob_missing" in x; })) row.dob_missing = noDob;
-  var city = fmtCity(g("fSiteCity")), siteEmail = fmtEmails(g("fSiteEmail")), badE = badEmails(siteEmail);
+  var city = fmtCity(g("fSiteCity"));
+  if (city || S.entries.some(function(x){ return "site_city" in x; })) row.site_city = city;
+  return row;
+}
+/* Patch 1.43 (A3): Escape asks for a second press when something was typed (a stray Escape lost a half-filled form) */
+function edDirty(){
+  if (!ED) return false;
+  var g = function(id){ var el = document.getElementById(id); return el ? el.value.trim() : ""; };
+  if (ED.id) return !!ED.start && (JSON.stringify(formRow()) !== JSON.stringify(ED.start) || fmtEmails(g("fSiteEmail")) !== fmtEmails(ED.emailWas));
+  return !!ED.pdf || $$("#edBody input:not([type=checkbox]):not([type=file]), #edBody textarea").some(function(x){ return x.value.trim(); });
+}
+async function saveEntry(){
+  var ed = ED; if (!ed || ed.saving) return;   /* Patch 1.43 (A4): Ctrl+Enter twice added the entry twice */
+  var err = $("#edErr"), btn = $("#edSave"); err.hidden = true;
+  var g = function(id){ var el = document.getElementById(id); return el ? el.value.trim() : ""; };
+  var donor = fixName(g("fDonor"));
+  if (!donor){ err.textContent = "Add the donor's name first."; err.hidden = false; $("#fDonor").focus(); return; }
+  askName();
+  if (ed.nameAsk){ err.textContent = "Check the donor's name first. Pick Change or Keep above."; err.hidden = false; var nb = $("[data-name-flip]"); if (nb){ nb.scrollIntoView({ block: "nearest" }); nb.focus(); } return; }
+  var dobRaw = g("fDob"), dob = parseDob(dobRaw);
+  if (dobRaw && !dob){ err.textContent = "The date of birth doesn't look right. It needs to be a real date, not in the future, as MM/DD/YYYY."; err.hidden = false; $("#fDob").focus(); return; }
+  var coll = g("fColl");
+  if (/\d{1,2}\/\d{1,2}\/\d{2,4}/.test(coll) && !collectedOn(coll)){ err.textContent = "The collection date isn't a real date. Check the month and day."; err.hidden = false; $("#fColl").focus(); return; }
+  paintClientRes();
+  var r = resolveClient(g("fClientEd"));
+  if (g("fClientEd") && r.state === "pick"){ err.textContent = "Pick which account this client is."; err.hidden = false; return; }
+  if (g("fClientEd") && r.state === "none" && !(ed.client && ed.client.name)){ err.textContent = "That client isn't on the list. Use the account number."; err.hidden = false; $("#fClientEd").focus(); return; }
+  var row = formRow(), city = row.site_city || "", noDob = !!row.dob_missing;
+  var siteEmail = fmtEmails(g("fSiteEmail")), badE = badEmails(siteEmail);
   if (badE.length){ err.textContent = "That doesn’t look like an email address: " + badE.join(", ") + "."; err.hidden = false; $("#fSiteEmail").focus(); return; }
   if (siteEmail && !g("fSiteName")){ err.textContent = "Add the collection site’s name so its email can be remembered."; err.hidden = false; $("#fSiteName").focus(); return; }
-  if (city || S.entries.some(function(x){ return "site_city" in x; })) row.site_city = city;
   var dup = checkDup();
-  if (dup){ err.textContent = "This specimen ID is already on the tracker for " + (dup.donor_name || "another entry") + ". " + (ED.id ? "Check the ID." : "Open that entry instead of adding it again."); err.hidden = false; $("#fSpec").focus(); return; }
-  btn.disabled = true; btn.textContent = "Saving…";
+  if (dup){ err.textContent = "This specimen ID is already on the tracker for " + (dup.donor_name || "another entry") + ". " + (ed.id ? "Check the ID." : "Open that entry instead of adding it again."); err.hidden = false; $("#fSpec").focus(); return; }
+  /* Patch 1.43 (A2): an edit sends only the fields changed in this form */
+  var send = row;
+  if (ed.id){ send = {}; Object.keys(row).forEach(function(k){ if (!ed.start || JSON.stringify(row[k]) !== JSON.stringify(ed.start[k])) send[k] = row[k]; }); }
+  ed.saving = true; btn.disabled = true; btn.textContent = "Saving…";
+  var saved = null, res = { dropped: [] };
   try {
-    var res = await saveTolerant(function(r){ return ED.id ? API.update("entries", ED.id, r) : API.insert("entries", r); }, row), saved = res.saved;
-    var lost = [];
-    if (noDob && res.dropped.indexOf("dob_missing") !== -1) lost.push("No DOB on the CCF (database update sql/06)");
-    if (city && res.dropped.indexOf("site_city") !== -1) lost.push("the city and state (database update sql/07)");
-    if (!ED.id){
-      var note = g("fFirstNote");
-      if (note && saved && saved.id) await API.insert("entry_events", { entry_id: saved.id, kind: "note", body: note.slice(0, 4000) });
-    }
-    await rememberSite(row.site_code, row.site_name, row.site_phone, city, siteEmail, ED.emailWas && !siteEmail);
-    var wasEdit = !!ED.id, sid = saved && saved.id;
-    $("#entryDialog").close();
-    await reloadFor(["entries", "entry_events", "sites"]);
-    var r2 = sid && $('.row[data-id="' + sid + '"]'); if (r2){ r2.classList.add("flash"); r2.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
-    toast((wasEdit ? "Changes saved" : donor + " added to the tracker") + (lost.length ? ". Not saved yet: " + lost.join(" and ") + "." : ""));
+    if (!ed.id || Object.keys(send).length){
+      res = await saveTolerant(function(x){ return ed.id ? API.update("entries", ed.id, x) : API.insert("entries", x); }, send); saved = res.saved;
+      if (ed.id && !saved) throw new Error("GONE");
+    } else saved = S.entries.find(function(x){ return x.id === ed.id; }) || { id: ed.id };
   } catch(e2){
-    btn.disabled = false; btn.textContent = ED.id ? "Save Changes" : "Add to the Tracker";
-    err.textContent = "Couldn't save. " + errMsg(e2); err.hidden = false;
+    ed.saving = false; btn.disabled = false; btn.textContent = ed.id ? "Save Changes" : "Add to the Tracker";
+    err.textContent = isGone(e2) ? GONE_MSG + " Your changes weren't saved." : "Couldn't save. " + errMsg(e2); err.hidden = false;
+    return;
   }
+  /* From here the entry is saved, so the form closes whatever else happens (A5: a failed first note used to leave the
+     form open, and Save again added a second copy). */
+  var lost = [], sid = saved && saved.id, wasEdit = !!ed.id, noteLeft = "";
+  if (noDob && res.dropped.indexOf("dob_missing") !== -1) lost.push("No DOB on the CCF (database update sql/06)");
+  if (city && res.dropped.indexOf("site_city") !== -1) lost.push("the city and state (database update sql/07)");
+  if (!wasEdit){
+    var note = g("fFirstNote");
+    if (note && sid){ try { await API.insert("entry_events", { entry_id: sid, kind: "note", body: note.slice(0, 4000) }); } catch(e3){ noteLeft = note; } }
+  }
+  await rememberSite(row.site_code, row.site_name, row.site_phone, city, siteEmail, ed.emailWas && !siteEmail);
+  if ($("#entryDialog").open && ED === ed) $("#entryDialog").close();
+  if (noteLeft && sid) S.openNote.add(sid);
+  try { await reloadFor(["entries", "entry_events", "sites"]); } catch(e4){}
+  if (noteLeft){ var nt = $("#nt-" + sid); if (nt) nt.value = noteLeft; }
+  var r2 = sid && $('.row[data-id="' + sid + '"]'); if (r2){ r2.classList.add("flash"); r2.scrollIntoView({ block: "nearest", behavior: window.__nofx ? "auto" : "smooth" }); }
+  if (noteLeft) toast(donor + " added, but the first note didn't save. It's waiting in the note box on the row; click Save Note.", null, null, 9000);
+  else toast((wasEdit ? "Changes saved" : donor + " added to the tracker") + (lost.length ? ". Not saved yet: " + lost.join(" and ") + "." : ""));
 }
 $("#entryDialog").addEventListener("click", function(ev){
   var b, d = $("#entryDialog");
@@ -1439,6 +1511,11 @@ $("#entryDialog").addEventListener("keydown", function(ev){ if (ev.key === "Ente
     if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) readPdfInto(f); else toast("That isn't a PDF");
   });
   d.addEventListener("close", function(){ if (!d.open) ED = null; }); /* 1.16: a quick reopen can beat this event */
+  d.addEventListener("cancel", function(e){
+    if (!edDirty()) return;
+    if (ED.escAt && Date.now() - ED.escAt < 4000) return;
+    e.preventDefault(); ED.escAt = Date.now(); toast("Press Escape again to close without saving");
+  });
 })();
 
 /* ---------- header, menu, password, export ---------- */
@@ -1486,14 +1563,22 @@ document.addEventListener("click", async function(e){
   }
   catch(err){ er.textContent = errMsg(err); er.hidden = false; }
 });
-function csvCell(v){ v = String(v == null ? "" : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+/* Patch 1.43 (A11): ID numbers with leading zeros (or longer than Excel keeps) go out as ="00123" so Excel shows them
+   as typed, and a cell that would start a formula (=, @, or + or - before a letter) gets a leading apostrophe. */
+function csvCell(v, isId){
+  v = String(v == null ? "" : v);
+  if (isId && /^\d+$/.test(v) && (v.charAt(0) === "0" || v.length > 15)) return '"=""' + v + '"""';
+  if (/^[=@]/.test(v) || /^[+\-][^\d\s.]/.test(v)) v = "'" + v;
+  return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+}
+var CSV_ID_COLS = [0, 4, 11];  /* File Number, Drug Specimen ID, Client Account # */
 function exportCsv(){
   var head = ["File Number","Donor Name","DOB","Collection Date","Drug Specimen ID","Collection Site Name","Collection Site City/State","Collection Site Phone","Collection Site Email","Collector's Name","Client Name","Client Account #","Status","Last Touched","Notes"];
   var rows = sortEntries(liveEntries()).map(function(e){
     var notes = eventsFor(e.id).filter(function(v){ return v.kind === "note"; }).map(function(v){ return fmtDay(v.created_at) + " (" + (v.author_name || "") + "): " + v.body; }).join("\n");
     return [e.file_number, e.donor_name, e.dob ? showDob(e.dob) : e.dob_missing ? "No DOB on CCF" : "", e.collected, e.specimen_id, siteName(e), cityOf(e), e.site_phone, emailOf(e), e.collector, e.client_name, e.client_account, statusLabel(e.status), fmtStamp(e.touched_at), notes];
   });
-  var csv = [head].concat(rows).map(function(r){ return r.map(csvCell).join(","); }).join("\r\n");
+  var csv = [head].concat(rows).map(function(r, ri){ return r.map(function(v, ci){ return csvCell(v, ri > 0 && CSV_ID_COLS.indexOf(ci) !== -1); }).join(","); }).join("\r\n");
   var a = document.createElement("a"), d = new Date();
   a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }));
   a.download = "BAT Tracker " + d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + ".csv";
@@ -1624,8 +1709,12 @@ $("#setDialog").addEventListener("click", async function(ev){
     return;
   }
   if (ev.target.closest("#agSave")){
-    var am = Math.max(1, +$("#agA").value || 2), rd = Math.max(am, +$("#agR").value || 5), sz = Math.max(0, Math.min(30, Math.round(+$("#agS").value))); if (isNaN(sz)) sz = 2;
-    try { await API.upsert("settings", { key: "aging", value: { amber: am, red: rd, snooze: sz } }, "key"); await reloadFor(["settings"]); renderSettings(); toast("Follow-up timing saved"); } catch(e){ toast("Couldn't save. " + errMsg(e)); }
+    /* Patch 1.43 (A9): an empty box keeps its current number (an empty "Hide after a note for" used to save 0 and turn
+       it off), and numbers stay in range: Needs Follow-Up 1 to 30, Red 1 to 60 and not before Needs Follow-Up, Hide 0 to 30. */
+    var cur = aging(), num = function(id, d){ var v = String($(id).value).trim(), n = Math.round(+v); return v === "" || isNaN(n) ? d : n; };
+    var am0 = num("#agA", cur.amber), rd0 = num("#agR", cur.red), sz0 = num("#agS", cur.snooze);
+    var am = Math.min(30, Math.max(1, am0)), rd = Math.min(60, Math.max(am, rd0)), sz = Math.min(30, Math.max(0, sz0)), moved = am !== am0 || rd !== rd0 || sz !== sz0;
+    try { await API.upsert("settings", { key: "aging", value: { amber: am, red: rd, snooze: sz } }, "key"); await reloadFor(["settings"]); renderSettings(); toast("Follow-up timing saved" + (moved ? ". Numbers out of range were brought into range." : "")); } catch(e){ toast("Couldn't save. " + errMsg(e)); }
   }
 });
 $("#setDialog").addEventListener("input", function(ev){ if (ev.target.id === "clSearch") renderSettings(); });
@@ -1672,7 +1761,9 @@ async function start(session){
   if (needsOwnPassword()) openPw(true);
   if (window.suggInit) suggInit();
   API.subscribe(onLive);
-  setInterval(function(){ if (!document.hidden) render(); }, 60000); /* ages tick over without a reload */
+  setInterval(function(){ if (!document.hidden) renderSoon(); }, 60000); /* ages tick over without a reload */
+  /* Patch 1.43 (A13): a teammate's Quest upload shows up here within 5 minutes (new site names, the list's date) */
+  setInterval(function(){ if (document.hidden || typeof questRefresh !== "function") return; Promise.all([questRefresh(), questHistory()]).then(function(){ renderSoon(); }); }, 5 * 60000);
   document.addEventListener("visibilitychange", function(){ if (!document.hidden) refreshAll(); });
   route();
   checkForUpdate();

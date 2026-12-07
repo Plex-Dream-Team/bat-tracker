@@ -2,6 +2,28 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.43 (Dec 6, 2026)
+
+Josh: "Fix everything" (all 17 Audit 1 findings), and confirmed "Allow new users to sign up" is off in Supabase.
+- A1 `paintClientRes`: with `ED.clientOrig`, an entry whose account isn't on the client list (or has a name but no account) keeps its saved client; the form says so. `saveEntry` no longer blocks "not on the list" when the entry already had that name.
+- A2 `formRow()` (new, shared), `ED.start` in `openEntry`, `saveEntry` sends only changed fields; no change skips the write.
+- A3 `edDirty()` and a `cancel` handler on `#entryDialog`: first Escape on a typed form shows "Press Escape again to close without saving".
+- A4 `ED.saving` guard in `saveEntry`, `NOTE_SAVING` set in `saveNote`, `S.evSaving` in `saveEventEdit`. `saveEntry` also holds its own `ed` reference, so closing the form mid-save can't crash it.
+- A5 once the entry is saved the form always closes; a failed First Note opens the row's note box with the text in it and a 9-second toast.
+- A6 `realDate`, `parseDob` (real, not future, two-digit years 2000s only for donors 14+), `collectedOn` (null for impossible dates); `saveEntry` gives plain messages for both.
+- A7 `renderSoon`/`listBusy` (live changes, 60 s tick, 5 min Quest refresh), focusout on `#list` runs a waiting redraw; `render` restores focus and selection in an edited note; new-note drafts keep their selection too.
+- A8 `isGone`, `GONE_MSG`, `goneReload`: entry update returning nothing (or "not found"/foreign-key errors) says the entry was already removed; used in `saveEntry`, `setStatus`, `saveNote`; `saveEventEdit` says when the note is gone.
+- A9 `#agSave`: empty box keeps its value; limits 1 to 30, Red up to 60 and not below Needs Follow-Up, Hide 0 to 30; toast says when numbers were moved into range.
+- A10 tracker drop handler ignores drops on `#questBar`/`#questTop`.
+- A11 `csvCell(v, isId)`, `CSV_ID_COLS` (File Number, Specimen, Account): leading-zero or 16+ digit IDs go out as ="00123"; cells starting with = or @, or + or - before a letter, get a leading apostrophe.
+- A12 quest.js `questBytes` returns `{files, inner}`; `readQuestFile` takes the date from the zip's name or the inner .xlsx name, and refuses an undated file with a plain message (no more "today in UTC").
+- A13 `questRefresh` builds a fresh map; a 5-minute interval (visible tab only) re-reads Quest names and the latest upload.
+- A14 `onLive` failure: sync line says "Couldn't get the team's latest changes. Trying again." and retries in 15 s; `refreshAll` failure shows it too; cleared on the next success.
+- A15/A17 sql/13-audit-cleanup.sql, applied to the live database as migration `audit_1_cleanup`: EXECUTE revoked from anon/public on every security-definer function (and from signed-in users on trigger-only ones; triggers don't check it), four rules use `(select auth.uid())`, clients/settings admin rule split into add/edit/remove, indexes on entries.created_by, entry_events.author, suggestions.author. Supabase's check afterward: the not-signed-in warnings and performance hints are gone; left are the intended signed-in functions and "unused index" (new).
+- A16 not fixable here: leaked password protection is a Pro-plan Supabase setting (Authentication settings, Password Security).
+- Database check not run: a DO block simulating the admin, a teammate and a signed-out visitor (insert/update/notes/settings, then raise to roll back) made the SQL tool ask Josh to confirm, and it timed out. Next chat: run it once Josh OKs it.
+- Tests: 299 pass. New "Audit 1 fixes (Patch 1.43)" block (A1 to A14). Fixed a weekend-only failure in the 1.36 snooze test (counted back 2 weekdays from a Sunday). tests/audit1-probes.py now shows the fixed behavior.
+
 ## Audit 1 (Dec 6, 2026, no patch, nothing changed in the app)
 
 Josh asked for a thorough bug audit and a list of everything found. Read app.js, api.js, quest.js and the database (policies, functions, triggers, Supabase's own checks, data health); spot-checked sugg.js; ran tests/audit1-probes.py (P-numbers below) against the mock. The PDF reader wasn't re-tested (needs real PDFs, never kept in this public repo). Not fixed yet; Josh decides what to fix.

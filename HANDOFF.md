@@ -1,6 +1,6 @@
 # BAT Tracker Handoff
 
-Snapshot as of Dec 4, 2026. Live version: Patch 1.42 (Dec 4, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History lives in CHANGELOG.md; search it, don't read it up front.
+Snapshot as of Dec 4, 2026. Live version: Patch 1.43 (Dec 6, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History lives in CHANGELOG.md; search it, don't read it up front.
 
 ## Start Here (for the New Chat)
 
@@ -45,6 +45,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 
 | Patch | Date | What |
 |---|---|---|
+| 1.43 | Dec 6, 2026 | Audit 1: all 17 findings fixed (client name kept, only changed fields saved, Escape guard, double-save guard, real dates, database cleanup, and more) |
 | 1.42 | Dec 4, 2026 | Search only covers donor name, file #, specimen ID, site name, client name and account (Josh's picks) |
 | 1.41 | Dec 4, 2026 | Search no longer matches or highlights collector names |
 | 1.40 | Dec 4, 2026 | Quest site list line moved into the green header (bar under the list only under 1121px); note box status menu removed |
@@ -89,11 +90,12 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 | 1.1 | Dec 3, 2026 | Temporary passwords: first sign-in requires choosing your own |
 | 1.0 | Dec 3, 2026 | First version: logins, tracker, PDF autofill, notes log, statuses, follow-up aging, suggestion box, admin settings |
 
-Next patch number: 1.43.
+Next patch number: 1.44.
 
 ## Open Items and Parked Ideas
 
-- Audit 1 (Dec 6, 2026): 17 findings, none fixed yet, waiting on Josh. Full list with causes and fix ideas in CHANGELOG.md under "Audit 1" (A1 to A17); `tests/audit1-probes.py` reproduces A1 to A11. Highest: A1 (editing erases the client name when the account isn't on the client list) and A2 (saving the edit form undoes a teammate's change).
+- Audit 1 (Dec 6, 2026) was fixed in Patch 1.43, except A16 (leaked password protection), which Supabase offers only on the Pro plan; the project's warning stays until then. Not a bug. The remaining Supabase warnings are intended: admin_team, admin_temp_password, is_admin and my_name are callable by signed-in users on purpose (the first two check for the admin; access rules need the last two), and the three new indexes show as "unused" only because they're new.
+- To check after 1.43 (needs Josh's OK for the SQL tool): a role-simulation test that triggers and access rules still work after sql/13 (see CHANGELOG 1.43, "Database check"). The app worked against the mock; sql/13 only removed permissions nobody uses and rewrote four rules the same way.
 - Four imported entries were flagged to Josh on Dec 3 for a check in the app (a collection date that looks like a typo, a specimen ID that may have lost a leading zero, a name that may be reversed and a site name spelling). Details are in the chat, not here, because this repo is public.
 - Possible later: show each site's local time now, to help pick call times. Josh (Dec 3): don't trust the zone in ESP's collected time, "ESP always defaults to central time regardless", so base it on the state in Site City, State. (Both real PDFs seen so far had the right zone, PT for a Chico, CA site and CT for an Illinois site, but go with Josh.) Not built.
 - Possible later: OCR could also read printed DOBs on electronic CCFs and prefill them. Not offered yet; a wrong DOB matters, so it would need a "check this" step.
@@ -123,7 +125,7 @@ Next patch number: 1.43.
 
 - Search bar stays on screen (Patch 1.39, Josh: "i also want this search bar to be accessible from wherever we are on the page"). On screens 700px and wider the filter bar sticks under the green header and the column headings stick under the bar; it gets a soft shadow once it's stuck. Phones scroll normally, because the bar wraps to several rows there and would cover most of the list.
 - Not a Claude artifact (Dec 2 to 3): artifacts need Claude sign-ins to save, and Mayra has no Claude plan. Josh wanted logins that don't depend on Claude accounts, so it's a normal website with Supabase logins.
-- Logins are created by Josh in Supabase (Authentication, Users, Add User, Create New User, Auto Confirm on), with a temporary password. On first sign-in a "Choose Your Own Password" screen opens and can't be closed until they pick one (Patch 1.1, Josh expected the passwords to be temporary). Picking one sets `pw_set` in the login's user metadata. Later changes: name menu, Change Password. Public sign-up is turned off in Supabase.
+- Logins are created by Josh in Supabase (Authentication, Users, Add User, Create New User, Auto Confirm on), with a temporary password. On first sign-in a "Choose Your Own Password" screen opens and can't be closed until they pick one (Patch 1.1, Josh expected the passwords to be temporary). Picking one sets `pw_set` in the login's user metadata. Later changes: name menu, Change Password. Public sign-up is turned off in Supabase (Josh confirmed Dec 6, 2026: "Allow new users to sign up" is off). This matters because every signed-in account can read everything.
 - Quest Site List (Patch 1.28, Josh: Quest emails the whole collection site network weekly; "the best way to easily log and associate all of the collection site codes with the names"). quest.js. Name menu, Quest Site List (shows "Latest: <date>"), opens a dialog with the latest list date, who uploaded it and when, a drop zone for the zip (or the .xlsx), and earlier uploads. Anyone can upload (Josh's choice), so the dialog and a bar under the toolbar (`#questBar`, always shown since Patch 1.30, Josh: "i want the upload box to always be there but with safeguards") make it obvious when this week's list is already in (since Patch 1.40 it lives in the green header as `#questTop`, between the pills and the icons, Josh: "could we move this to the top row instead? make sure all font is easily readable over the green bar". All its text is solid white, 13px or larger, no faded text; the Up to Date tag and the stale Upload button are white with green text, a stale list gets an amber "N Days Old" tag. At 1500px and under the "Uploaded by" line hides (it's in the hover text); at 1280 and under the date, the brand subtitle and "New List" hide. Under 1121px the header is too tight, so `#questTop` hides and the old `#questBar` below the list shows instead; `paintQuestStale` paints both. Before 1.40: the bar sat below the list since Patch 1.31, Josh: under the toolbar it crowded Add Entry): it shows the list date, who uploaded it and when, "Up to date. Only upload when Quest sends a newer one." (amber with "may not be in yet" past 8 days or before the first upload), an Upload New List button and a drop target (both open the dialog and run the upload there), and Details. The same or an older list is refused with who uploaded the current one (`quest_imports.list_date` is unique, so two people uploading at once can't double it). After an upload it lists sites added, removed (with Quest's new code and an "On the tracker" flag) and renamed; the first upload lists Quest's own "Removed from Prior Report" instead. Quest's name for a code wins everywhere a site name shows (Josh's choice; `siteName(e)`), and the import also renames the team's remembered sites by code, filling empty phones and cities, keeping emails. Typing a site code or dropping a PDF fills the name, phone and city from the list ("Site CA188 filled in from Quest's site list"). The list shows "Dropped from Quest's site list <date> (new code X)" and "Temporarily closed: <Quest's message>" under the site name, and the site's hours on hover. Quest's file is confidential (its terms limit it to staff and clients who need it): it lives only in quest_sites and quest_imports, readable only when signed in, and must never go in the repo, the kit or a chat-built SQL file; .gitignore blocks *.zip and CollSite*.
 - Reading Quest's file (`readQuestFile`): unzip with fflate (vendor/fflate.min.js, loaded on demand), then parse the xlsx XML directly. Quest's real file prefixes every tag ("x:sheet", "x:row", matched with getElementsByTagNameNS("*", ...)) and its data cells have no column letters, so cells are placed by position (every row has all 31 cells). Columns are matched by header name (`QUEST_COLS`). The list date comes from the file name (CollSite_Export_YYYYMMDD). The real Dec 3 file: 5,441 sites, 26 removed, 7 temporarily closed, about 3 seconds in the browser.
 - Site emails (Patch 1.27, Josh: "somewhere where we can log email addresses for specific collection sites ... remembered ... even after entries are deleted"): "Site Email" in the entry form next to Site Phone. Stored only on the remembered site (`sites.email`), never on the entry, so it outlives entries like names and codes do. Several allowed, tidied to lowercase and separated by ", " (`fmtEmails`); a bad address or an email without a site name blocks the save. Filled in automatically when the site's name, phone or code comes up; clearing it on an existing entry clears the site's email (`ED.emailWas`). Shown under the phone, one per line with a mail icon, each click-to-copy, wrapping after the "@". Not searched since 1.42; in the CSV as Collection Site Email.
@@ -159,6 +161,12 @@ Next patch number: 1.43.
 - Welcome and reset emails (Patch 1.5): Admin Settings, Team. The app makes a temporary password (Plex-XXXX-XXXX), saves it through the admin-only `admin_temp_password` function, and opens a mailto email in Josh's Outlook. Not sent automatically, because Supabase's free email only reaches Supabase team members and Josh won't pay for SMTP. The password is shown once and never stored.
 - Site flag (Patch 1.5): when the sort isn't Collection Site, sites with more than one pending entry show "N at This Site" under the collector; clicking filters to that site and clears other filters. Josh wanted callers to see when one clinic has several pending.
 - `followUpFrom` (Patch 1.5) now only feeds the Oldest Touched sort, since the colored age counts from collection (1.7).
+
+- The entry form saves only what was changed in it (Patch 1.43, Audit 1 A2): `openEntry` keeps `ED.start` (from `formRow()`, with the client as saved on the entry) and `saveEntry` sends just the fields that differ, so a teammate's change to another field (usually the status) while the form is open isn't undone. If both change the same field, the later save wins. No changes means no database write.
+- An entry whose account isn't on the client list keeps its saved client name when edited (1.43, A1, `ED.clientOrig` in `paintClientRes`). Removing a client from the list really does leave old entries alone now, as its toast says.
+- Escape on Add an Entry / Edit Entry closes at once only when nothing was typed; otherwise it asks for a second Escape within 4 seconds (1.43, A3, `edDirty` and the dialog's `cancel` handler). Close and Cancel still close right away.
+- Automatic redraws (live changes, the 60-second tick, the 5-minute Quest refresh) go through `renderSoon`, which waits while a status menu has the focus (1.43, A7). Direct actions still call `render`. An edited note keeps its cursor through redraws.
+- Dates must be real: no 02/31, no future DOB; two-digit years are 2000s only if the donor would be at least 14 (1.43, A6, `realDate`, `parseDob`, `collectedOn`).
 
 ## The Suggestion Box Workflow
 
@@ -201,6 +209,10 @@ Push to `main`; Pages serves it at https://plex-dream-team.github.io/bat-tracker
 - localStorage: `bat.sort.<user id>` (per person, e.g. `client:desc`; plain `bat.sort` is the pre-1.8 fallback), `bat.sk`, `bat.sugg` (outbox), `bat.drafts`. Supabase keeps the login session.
 
 ## Lessons Learned (Don't Repeat These)
+
+- Supabase's REST update of a row that no longer exists returns no row and no error, so "saved" toasts lied after a teammate's Result In (Audit 1, A8). Check for a null result on entry updates (`isGone`, `GONE_MSG`).
+- A test that counted back 2 weekdays from today failed only on weekends (only 1 business day had passed). Date tests should use the app's own `businessDaysSince` to pick dates.
+- Supabase's SQL tool can pause to ask Josh to confirm a statement (it did for a DO block that writes and then rolls back). If the question goes unanswered, the tool can't be called again in that turn; tell Josh and wait.
 
 - The CSS reset `*{margin:0}` removed the browser's centering of `<dialog>`, so every pop-up sat in the top-left corner (fixed in 1.3 with `dialog{margin:auto}`). Tests now check the boxes are centered.
 

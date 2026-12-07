@@ -29,10 +29,10 @@ async function questBytes(file){
   var isZip = buf[0] === 0x50 && buf[1] === 0x4b;
   if (!isZip) throw new Error("That isn't a zip or Excel file.");
   var files = fflate.unzipSync(buf);
-  if (files["xl/workbook.xml"]) return files;                      /* the .xlsx itself */
+  if (files["xl/workbook.xml"]) return { files: files, inner: "" };   /* the .xlsx itself */
   var inner = Object.keys(files).find(function(n){ return /\.xlsx$/i.test(n) && !/^__MACOSX\//.test(n); });
   if (!inner) throw new Error("No Excel file inside that zip.");
-  return fflate.unzipSync(files[inner]);
+  return { files: fflate.unzipSync(files[inner]), inner: inner };
 }
 function xmlDoc(files, path){ var b = files[path]; return b ? new DOMParser().parseFromString(fflate.strFromU8(b), "application/xml") : null; }
 function colIndex(ref){ var m = /^([A-Z]+)/.exec(ref || ""), n = 0; if (!m) return -1; for (var i = 0; i < m[1].length; i++) n = n * 26 + (m[1].charCodeAt(i) - 64); return n - 1; }
@@ -80,24 +80,29 @@ function rowsToSites(rows){
   }).filter(Boolean);
 }
 async function readQuestFile(file){
-  var files = await questBytes(file);
+  var got = await questBytes(file), files = got.files;
   var sheets = readSheets(files, ["CollSite_Export", "Removed from Prior Report"]);
   var sites = rowsToSites(sheets["CollSite_Export"]);
   if (sites.length < 50) throw new Error("This doesn't look like Quest's collection site list (no CollSite_Export sheet).");
   var removedSheet = rowsToSites(sheets["Removed from Prior Report"]);
-  var m = /(20\d{2})(\d{2})(\d{2})/.exec(file.name || "");
-  var listDate = m ? m[1] + "-" + m[2] + "-" + m[3] : new Date().toISOString().slice(0, 10);
+  /* Patch 1.43 (A12): the list's date comes from the zip's name, or the Excel file's inside it. With neither, it used to
+     be "today" (in UTC, so tomorrow after 4 PM Pacific), which could make that week's real list look older and get refused. */
+  var m = /(20\d{2})(\d{2})(\d{2})/.exec(file.name || "") || /(20\d{2})(\d{2})(\d{2})/.exec(got.inner || "");
+  if (!m) throw new Error("Couldn't tell which week this list is from. Upload the zip from Quest's email without renaming it (its name has the date, like CollSite_Export_20261204_Complete.zip).");
+  var listDate = m[1] + "-" + m[2] + "-" + m[3];
   return { sites: sites, removedSheet: removedSheet, listDate: listDate, fileName: file.name || "" };
 }
 
 /* ---------- loading what's stored ---------- */
+/* Patch 1.43 (A13): builds a fresh lookup each time, so names a teammate's upload changed replace the old ones */
 async function questRefresh(){
   try {
-    var codes = Array.from(new Set(S.entries.map(function(e){ return questKey(e.site_code); }).filter(Boolean)));
+    var codes = Array.from(new Set(S.entries.map(function(e){ return questKey(e.site_code); }).filter(Boolean))), fresh = new Map();
     for (var i = 0; i < codes.length; i += 150){
       var rows = await API.query("quest_sites", { inCol: "code", inVals: codes.slice(i, i + 150) });
-      rows.forEach(function(r){ QUEST.byCode.set(r.code, r); });
+      rows.forEach(function(r){ fresh.set(r.code, r); });
     }
+    QUEST.byCode = fresh;
   } catch(e){ /* the table may not exist yet; the tracker works without it */ }
 }
 async function questHistory(){
