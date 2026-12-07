@@ -23,6 +23,7 @@ Josh: "Fix everything" (all 17 Audit 1 findings), and confirmed "Allow new users
 - A16 not fixable here: leaked password protection is a Pro-plan Supabase setting (Authentication settings, Password Security).
 - Database check not run: a DO block simulating the admin, a teammate and a signed-out visitor (insert/update/notes/settings, then raise to roll back) made the SQL tool ask Josh to confirm, and it timed out. Next chat: run it once Josh OKs it.
 - Tests: 299 pass. New "Audit 1 fixes (Patch 1.43)" block (A1 to A14). Fixed a weekend-only failure in the 1.36 snooze test (counted back 2 weekdays from a Sunday). tests/audit1-probes.py now shows the fixed behavior.
+Usage: about 830k weighted tokens, 15 steps (chat total 2.9M, which also covers 1.41, 1.42 and the audit; the audit itself was about 1.2M). Mostly the size of this long chat being re-read on every step.
 
 ## Audit 1 (Dec 6, 2026, no patch, nothing changed in the app)
 
