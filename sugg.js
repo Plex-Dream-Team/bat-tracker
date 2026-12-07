@@ -192,7 +192,7 @@ function suggSubmit(root, p, page){
     if (document.activeElement && document.activeElement.blur && document.activeElement.closest && document.activeElement.closest("[data-sroot]") && /TEXTAREA|INPUT/.test(document.activeElement.tagName)) document.activeElement.blur();
     renderDrafts();
     var msg = failed ? "Saved, but " + failed + " screenshot" + (failed > 1 ? "s" : "") + " didn’t upload." : bug ? "Bug reported. Thanks for catching it." : "Added to the suggestion box";
-    if (p === "sq") showSqSent(msg, bug); else toast(msg);
+    if (p === "sq") showSqSent(msg, bug, failed); else toast(msg);
     return true;
   });
 }
@@ -389,7 +389,7 @@ function openSuggSheet(){
     '<div class="sheet-head"><h2 id="sugTitle">Suggestion Box</h2><button type="button" class="btn ghost" data-sheet-close>Close</button></div>' +
     '<div id="sqBar">' + suggBar() + '</div>' +
     '<div id="sqOpen" class="sq-open"' + (sheetList ? "" : " hidden") + '>' + sheetOpenHTML() + '</div>' +
-    '<div id="sqSent" class="sq-sent" hidden></div><div id="sqForm">' +
+    '<div id="sqSent" class="sq-sent" hidden aria-live="polite"></div><div id="sqForm">' +
     '<div data-drafts="sq"></div>' +
     '<p class="hint">' + (isAdmin() ? "Jot it down now. Have Claude review the box whenever you’re ready." : "Jot it down now. The Admin will see it and will send it to Claude.") + '</p>' +
     suggForm("sq", sheetFrom) +
@@ -400,20 +400,29 @@ function openSuggSheet(){
   if (d.showModal) d.showModal(); else d.setAttribute("open", "");
   if (!isTouch()) setTimeout(function(){ var t = $(suggKind === "bug" ? "#sq-bug" : "#sq-text"); if (t) t.focus(); }, 50);
 }
-/* Patch 1.12 (Josh): after sending from the sheet, swap the form for a short confirmation with Add Another and
-   Close, instead of a toast over an empty form. Close is the only way out of the sheet (no backdrop click, no Escape). */
-function showSqSent(msg, bug){
+/* Patch 1.12 (Josh): after sending from the sheet, the form steps aside for a confirmation, instead of a toast over an
+   empty form. Patch 1.44: same wording and look as Steady's (spec v1.3), with Submit Another and Close. */
+function showSqSent(msg, bug, failed){
   var box = $("#sqSent"), form = $("#sqForm"); if (!box || !form){ toast(msg); return; }
-  box.innerHTML = '<div class="sq-sent-in" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.5 3 3 6-6.5"/></svg>' +
-    '<div><b>' + esc(msg) + '</b><span>' + (bug ? "Want to report something else, or are you done?" : "Got another idea, or are you done?") + '</span></div></div>' +
-    '<div class="row-btns"><button type="button" class="btn primary" data-sq-again>Add Another</button><button type="button" class="btn ghost" data-sheet-close>Close</button></div>';
-  form.hidden = true; box.hidden = false;
+  box.innerHTML = '<div class="sq-sent-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>' +
+    '<p class="sq-sent-msg">' + (bug ? "Bug reported. Thanks for catching it." : "Added to the suggestion box") + '</p>' +
+    (failed ? '<p class="sq-sent-warn">' + failed + ' screenshot' + (failed > 1 ? "s" : "") + ' didn’t upload.</p>' : '') +
+    '<p class="hint sq-sent-sub">It’s in the box for Claude’s next review.</p>' +
+    '<div class="row-btns sq-sent-btns"><button type="button" class="btn primary" data-sq-again>Submit Another</button><button type="button" class="btn ghost" data-sheet-close>Close</button></div>';
+  form.hidden = true; box.hidden = false; $("#sugDialog").scrollTop = 0;
   if (!isTouch()) setTimeout(function(){ var a = $("[data-sq-again]"); if (a) a.focus(); }, 30);
 }
 function sqAgain(){
   var box = $("#sqSent"), form = $("#sqForm"); if (!box || !form) return;
   box.hidden = true; box.innerHTML = ""; form.hidden = false;
-  if (!isTouch()) setTimeout(function(){ var t = $(suggKind === "bug" ? "#sq-bug" : "#sq-text"); if (t) t.focus(); }, 30);
+  var t = $(suggKind === "bug" ? "#sq-bug" : "#sq-text"); if (t) t.focus();
+}
+/* Patch 1.44 (Josh, from Steady): a click outside the sheet, or Escape, shakes the Close button instead of closing it. */
+function sqNudge(){
+  var d = $("#sugDialog"), c = $(".sheet-head [data-sheet-close]", d); if (!c) return;
+  if (c.getBoundingClientRect().top < d.getBoundingClientRect().top) d.scrollTop = 0;
+  c.classList.remove("sq-nudge"); void c.offsetWidth; c.classList.add("sq-nudge");
+  clearTimeout(c._sqN); c._sqN = setTimeout(function(){ c.classList.remove("sq-nudge"); }, 700);
 }
 function closeSuggSheet(){ var d = $("#sugDialog"); if (d.open) d.close ? d.close() : d.removeAttribute("open"); }
 function renderSuggestPage(){
@@ -536,6 +545,16 @@ document.addEventListener("drop", function(ev){
   var d = $("#sugDialog");
   /* Patch 1.12 (Josh): only the Close button closes the sheet, so John and Mayra don't lose it by clicking beside it. */
   d.addEventListener("cancel", function(e){ e.preventDefault(); });
+  d.addEventListener("click", function(e){
+    if (e.target !== d) return;
+    var r = d.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) sqNudge();
+  });
+  /* Blocking "cancel" isn't enough: Chrome lets a second Escape in a row close a dialog without asking. Stop the key itself. */
+  document.addEventListener("keydown", function(e){
+    if (e.key !== "Escape" || e.isComposing || !d.open || $$("dialog[open]").some(function(x){ return x !== d; })) return;
+    e.preventDefault(); if (!e.repeat) sqNudge();
+  });
   d.addEventListener("close", function(){
     clearTimeout(draftT);
     var kept = saveDraft("sq"); clearForm("sq");

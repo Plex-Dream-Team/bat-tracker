@@ -331,12 +331,18 @@ dialog.wide{width:min(1120px, calc(100vw - 32px))}
 .sheet-in{padding:16px 18px 18px;display:flex;flex-direction:column;gap:12px}
 #sqForm{display:flex;flex-direction:column;gap:12px}
 #sqForm[hidden],.sq-sent[hidden]{display:none}
-.sq-sent{display:flex;flex-direction:column;gap:14px;padding:6px 0 2px;animation:sentIn .25s ease-out}
-.sq-sent-in{display:flex;gap:12px;align-items:flex-start;background:var(--tint);border-radius:12px;padding:14px 16px}
-.sq-sent-in svg{flex:none;width:26px;height:26px;fill:none;stroke:var(--green-strong);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.sq-sent-in b{display:block;font-size:15.5px;font-weight:600;color:var(--ink)}
-.sq-sent-in span{display:block;margin-top:2px;font-size:14px;color:var(--muted)}
-@keyframes sentIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.sq-sent{text-align:center;padding:26px 6px 8px;animation:sentIn .32s cubic-bezier(.2,.8,.3,1)}
+.sq-sent-ic{width:56px;height:56px;margin:0 auto 14px;border-radius:50%;display:grid;place-items:center;background:var(--tint-2);color:var(--green-strong)}
+.sq-sent-ic svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24;stroke-dashoffset:24;animation:sentTick .4s .12s ease-out forwards}
+.sq-sent-msg{margin:0 0 4px;font-weight:700;font-size:17px}
+.sq-sent-warn{margin:6px 0 0;font-size:14.5px;color:var(--warn)}
+.sq-sent-sub{margin:4px 0 20px}
+.sq-sent-btns{justify-content:center}
+.sq-nudge{animation:sqNudge .42s ease;box-shadow:0 0 0 3px color-mix(in srgb, var(--green) 35%, transparent)}
+@keyframes sentIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes sentTick{to{stroke-dashoffset:0}}
+@keyframes sqNudge{0%,100%{transform:none}20%{transform:translateX(-4px)}40%{transform:translateX(4px)}60%{transform:translateX(-3px)}80%{transform:translateX(2px)}}
+@media (prefers-reduced-motion:reduce){.sq-sent-ic svg{stroke-dashoffset:0}}
 .sheet-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .sheet-head h2{font-family:var(--font-display);font-size:20px;font-weight:600}
 .row-btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -619,12 +625,12 @@ details.pz[open] summary{margin-bottom:8px}
 
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button type="button" id="toastAct" hidden></button></div>
 
-<script src="config.js?v=1.43"></script>
+<script src="config.js?v=1.44"></script>
 <script src="vendor/supabase.js"></script>
 <script src="vendor/pdf.min.js"></script>
-<script src="api.js?v=1.43"></script>
-<script src="app.js?v=1.43"></script>
-<script src="quest.js?v=1.43"></script>
-<script src="sugg.js?v=1.43"></script>
+<script src="api.js?v=1.44"></script>
+<script src="app.js?v=1.44"></script>
+<script src="quest.js?v=1.44"></script>
+<script src="sugg.js?v=1.44"></script>
 </body>
 </html>

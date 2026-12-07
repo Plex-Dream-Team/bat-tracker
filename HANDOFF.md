@@ -1,6 +1,6 @@
 # BAT Tracker Handoff
 
-Snapshot as of Dec 4, 2026. Live version: Patch 1.43 (Dec 6, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History lives in CHANGELOG.md; search it, don't read it up front.
+Snapshot as of Dec 6, 2026. Live version: Patch 1.44 (Dec 6, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History lives in CHANGELOG.md; search it, don't read it up front.
 
 ## Start Here (for the New Chat)
 
@@ -26,7 +26,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 2. Add a CHANGELOG.md entry at the top (what, why in Josh's words, code names, tests).
 3. Update the parts of this file that describe how things work now.
 4. Run the tests, commit, push to `main`. GitHub Pages republishes in a minute or two. Open tabs update themselves within about 5 to 15 minutes (Patch 1.13); Josh doesn't need to refresh.
-5. Database changes go in a new numbered file in `sql/` (next is `13-...sql`), written to be safe to run twice. Apply it with the connector's `apply_migration` and say so at the top of the file. If the connector refuses (its safety check can block changes to donor rows), leave it unapplied, say so in the file, and tell Josh he can paste it into Supabase, SQL Editor, and click Run.
+5. Database changes go in a new numbered file in `sql/` (next is `14-...sql`), written to be safe to run twice. Apply it with the connector's `apply_migration` and say so at the top of the file. If the connector refuses (its safety check can block changes to donor rows), leave it unapplied, say so in the file, and tell Josh he can paste it into Supabase, SQL Editor, and click Run.
 6. Mark suggestion items done with `update public.suggestions set status = 'done', done_note = '...' where id = '...'` through the connector (as the database owner, so the admin-only rule doesn't block it). Fall back to `done <id>: <note>` lines for Paste Done Notes if that fails (Josh, Dec 3, 2026: "i don't want you to ask for permission to mark items as done. i just want you to do it once they are done." Standing approval, so don't ask. The safety check refused it once on Dec 3 before he'd said so in the chat; if it refuses, retry once citing this standing approval, then give him the done lines).
 7. Send Josh a zip of the repo (`git archive -o bat-tracker-devkit.zip HEAD`) with SendUserFile, and give patch notes.
 
@@ -45,6 +45,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 
 | Patch | Date | What |
 |---|---|---|
+| 1.44 | Dec 6, 2026 | Suggestion sheet matches Steady: Submit Another, centered confirmation, Close shakes on an outside click or Escape; repeated Escape can no longer close it |
 | 1.43 | Dec 6, 2026 | Audit 1: all 17 findings fixed (client name kept, only changed fields saved, Escape guard, double-save guard, real dates, database cleanup, and more) |
 | 1.42 | Dec 4, 2026 | Search only covers donor name, file #, specimen ID, site name, client name and account (Josh's picks) |
 | 1.41 | Dec 4, 2026 | Search no longer matches or highlights collector names |
@@ -54,43 +55,10 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 | 1.37 | Dec 4, 2026 | Header pills are clickable: pending shows all, need follow-up turns on that filter |
 | 1.36 | Dec 4, 2026 | A note takes an entry out of Needs Follow-Up for 2 business days (adjustable), with a "Back in…" date |
 | 1.35 | Dec 4, 2026 | New status: Follow Up |
-| 1.34 | Dec 4, 2026 | Statuses wrap instead of being cut off; edit your own notes (switches on once sql/11 is applied) |
-| 1.33 | Dec 4, 2026 | New status list (Emailed Request, Faxed Request, Escalated to Quest, Results Incoming Fax/Email; Requested removed); History shows notes only |
-| 1.32 | Dec 4, 2026 | Collector's name read off the CCF (Step 4) when the PDF text doesn't have it |
-| 1.31 | Dec 4, 2026 | Quest bar moved below the list; 2-page pending results: donor and date from page 1, CCF on page 2; real donor details scrubbed from examples |
-| 1.30 | Dec 4, 2026 | Quest upload bar always on the main page, with the current list, who uploaded it, Upload New List and drop target |
-| 1.29 | Dec 4, 2026 | Fix: Quest upload failed on removed sites with no hours ("null value in column hours"); retry after an interrupted first upload counts as first |
-| 1.28 | Dec 4, 2026 | Quest Site List: upload Quest's weekly zip; codes fill in names, phones, cities; added/removed/renamed shown; closures and hours |
-| 1.27 | Dec 4, 2026 | Site Email field, remembered per site (survives removed entries), shown under the phone |
-| 1.26 | Dec 4, 2026 | Search highlights exactly what matched; says when the match is in an older note |
-| 1.25 | Dec 4, 2026 | Result In button says "Removes Entry" under the label, with a hover note |
-| 1.24 | Dec 3, 2026 | DOB backups by landmarks: the Evening/Daytime Phone row, then just below the collection date |
-| 1.23 | Dec 3, 2026 | DOB reader: fuzzy "Date of Birth" match, re-reads at other sizes, 2-minute load, reason plus Try Reading Again on failure; version in the name menu |
-| 1.22 | Dec 3, 2026 | DOB reader tolerates small misreads ("ofBith"); fixed the non-DOT Forensic CCF |
-| 1.21 | Dec 3, 2026 | Removed the refresh icon from the Ctrl + F5 strip (looked clickable) |
-| 1.20 | Dec 3, 2026 | History leaves out "added the entry"; Refresh button replaced by a clear Ctrl + F5 instruction |
-| 1.19 | Dec 3, 2026 | Reads the site's city and state from the CCF's Collection Site Address when it isn't remembered |
-| 1.18 | Dec 3, 2026 | Reads scanned CCFs (OCR) to find the DOB on paper and electronic forms; form no longer waits on it |
-| 1.17 | Dec 3, 2026 | Site City, State field; remembered per site and shown under the site name |
-| 1.16 | Dec 3, 2026 | Duplicate specimen IDs flagged in red under the field and blocked from saving |
-| 1.15 | Dec 3, 2026 | DOB zoom finds the form on scans (fixed on Josh's real PDF); skips the lab's grayed copy; name question also for comma names |
-| 1.14 | Dec 3, 2026 | Refresh also switches to a waiting new version |
-| 1.13 | Dec 3, 2026 | Open tabs find new versions on their own and update when nobody is busy; no more Ctrl+F5 |
-| 1.12 | Dec 3, 2026 | Age count green until 5 business days, then red; suggestion sheet closes only from Close; Add Another or Close after sending |
-| 1.11 | Dec 3, 2026 | Asks before saving a name that looks last name first; finds the CCF on page 4 or 5, or marks "No DOB on CCF" |
-| 1.10 | Dec 3, 2026 | Script links carry the version so browsers load new code on a normal refresh |
-| 1.9 | Dec 3, 2026 | "Added by Mayra C" until someone works an entry, then "Touched by Josh G" |
-| 1.8 | Dec 3, 2026 | Click column headers to sort (A to Z, then Z to A), saved per person; Live line with Refresh |
-| 1.7 | Dec 3, 2026 | Colored age counts business days since collection (no weekends or federal holidays), shown under the collection date |
-| 1.6 | Dec 3, 2026 | Page 4 zooms to just the Date of Birth line; slashes go in as you type a DOB |
-| 1.5 | Dec 3, 2026 | Site flag "N at This Site"; teammates edit only their own suggestions; welcome email and reset password; aging can't start before the collection date |
-| 1.4 | Dec 3, 2026 | Moved to the Plex Dream Team GitHub organization; new address |
-| 1.3 | Dec 3, 2026 | Result In asks for confirmation (can't be undone); pop-up boxes centered |
-| 1.2 | Dec 3, 2026 | Plexus Global logo on the sign-in card; emblem in the header and browser tab |
-| 1.1 | Dec 3, 2026 | Temporary passwords: first sign-in requires choosing your own |
-| 1.0 | Dec 3, 2026 | First version: logins, tracker, PDF autofill, notes log, statuses, follow-up aging, suggestion box, admin settings |
 
-Next patch number: 1.44.
+Older patches: the table at the end of CHANGELOG.md.
+
+Next patch number: 1.45.
 
 ## Open Items and Parked Ideas
 
@@ -170,7 +138,7 @@ Next patch number: 1.44.
 
 ## The Suggestion Box Workflow
 
-Suggestion Box: spec v1.2 (suggestion-box skill). Ported from Task Hub Patch 1.21, Steady parity on strings and the sheet bar.
+Suggestion Box: spec v1.3 (suggestion-box skill; brought up to it in Patch 1.44). Ported from Task Hub Patch 1.21, Steady parity on strings and the sheet bar.
 
 Deliberate differences for this app:
 - Storage is Supabase table `suggestions` with an outbox in localStorage (`bat.sugg`); screenshots go to private bucket `suggestion-shots` and show through one-hour signed links.
@@ -181,8 +149,8 @@ Deliberate differences for this app:
 - Claude reads and marks items done through the Supabase connector. Paste Done Notes (`done <id>: <note>` lines) stays as the fallback.
 - Screenshots still can't be opened from a chat (the connector has no storage access); ask Josh to attach any that matter.
 - No swipe-to-close on phones (desktop tool).
-- The sheet closes only from its Close buttons: no click outside, no Escape (Patch 1.12, Josh worried John and Mayra would lose it by clicking beside it). The `cancel` event is blocked and the backdrop click handler is gone.
-- After sending from the sheet, the form is swapped for a confirmation ("Added to the suggestion box" or "Bug reported. Thanks for catching it.", plus "Got another idea, or are you done?") with Add Another and Close (`showSqSent`, `sqAgain`, `#sqSent`, `#sqForm`), instead of a toast over an empty form (Patch 1.12, Josh). The full Suggestion Box page still uses the toast and keeps the form.
+- The sheet closes only from its Close buttons or See Everything in the Box, on phones too (Patch 1.12, Josh worried John and Mayra would lose it by clicking beside it; Steady allows tap-outside on phones). Since 1.44 a click outside or Escape shakes the top Close button with a green ring (`sqNudge`, `.sq-nudge`, cleared after 0.7 s), like Steady. Josh: fine "as long as clicking outside still doesn't close it".
+- After sending from the sheet, the form (`#sqForm`) is swapped for Steady's confirmation (`showSqSent`, `#sqSent`): round check, message, "It's in the box for Claude's next review.", Submit Another (`sqAgain`) and Close. The full Suggestion Box page still uses the toast and keeps the form.
 
 ## Publishing
 
@@ -190,7 +158,7 @@ Push to `main`; Pages serves it at https://plex-dream-team.github.io/bat-tracker
 
 ## Testing
 
-`python3 tests/run-tests.py` (273 checks as of 1.42, 258 with SAMPLE_PDF; the PDF run waits for the reader and prints how the DOB was found and how long it took) serves the repo locally and runs the real app against `tests/mock-api.js` (has quest_sites and quest_imports, `query` and `upsertMany`; set `window.__MOCK__.noDobCol = true` or `missingCols = ['entries.site_city']` to act like a migration hasn't run), an in-memory database that copies the triggers (name stamps, status log, admin-only rules). It checks layout at 1920, 1366, 1024 and 440 wide (no sideways scrolling), sign-in, banding, notes and stamps, status changes, filters, Result In and Undo, template paste, ambiguous clients, duplicate specimen IDs, PDF autofill (with SAMPLE_PDF), the suggestion box for admin and teammate, toasts above sheets, and admin settings. Screenshots go to `tests/out/`; look at them. tests/make_test_pdfs.py makes made-up custody forms in tests/out/ (form-text, form-scan, form-p5, form-scan-p5, form-none, and from 1.15 form-gray; laid out like the real MRO copy) (needs reportlab and pdftoppm, both in the cloud session) for the page 4 zoom checks. The SQL was also run against PGlite (Postgres in WASM) with stand-ins for Supabase's auth and storage schemas.
+`python3 tests/run-tests.py` (302 checks as of 1.44, 258 with SAMPLE_PDF; the PDF run waits for the reader and prints how the DOB was found and how long it took) serves the repo locally and runs the real app against `tests/mock-api.js` (has quest_sites and quest_imports, `query` and `upsertMany`; set `window.__MOCK__.noDobCol = true` or `missingCols = ['entries.site_city']` to act like a migration hasn't run), an in-memory database that copies the triggers (name stamps, status log, admin-only rules). It checks layout at 1920, 1366, 1024 and 440 wide (no sideways scrolling), sign-in, banding, notes and stamps, status changes, filters, Result In and Undo, template paste, ambiguous clients, duplicate specimen IDs, PDF autofill (with SAMPLE_PDF), the suggestion box for admin and teammate, toasts above sheets, and admin settings. Screenshots go to `tests/out/`; look at them. tests/make_test_pdfs.py makes made-up custody forms in tests/out/ (form-text, form-scan, form-p5, form-scan-p5, form-none, and from 1.15 form-gray; laid out like the real MRO copy) (needs reportlab and pdftoppm, both in the cloud session) for the page 4 zoom checks. The SQL was also run against PGlite (Postgres in WASM) with stand-ins for Supabase's auth and storage schemas.
 
 ## Admin Tasks (Josh, in Supabase)
 
@@ -202,7 +170,7 @@ Push to `main`; Pages serves it at https://plex-dream-team.github.io/bat-tracker
 
 - Tables (sql/01-schema.sql): `profiles` (display_name, is_admin), `clients` (account, name), `quest_sites` (09: Quest's whole list by code, removed_on for dropped sites; signed-in read, insert, update; no delete) and `quest_imports` (09: one row per uploaded list, unique list_date, imported_by_name stamped by trigger), `sites` (code, name, phone, city from 07, email from 08; no link to entries, so removing an entry never removes its site; every signed-in user can write), `entries` (one row per missing result; dob is a date, dob_missing a yes/no from 06, collected is the text as shown plus collected_on for sorting; status; touched_at and touched_by_name), `entry_events` (note, status or created; author_name stamped by trigger), `suggestions`, `settings` (key "aging"). RLS on all; anon has no access. Realtime publication on all seven.
 - api.js: the only file that talks to Supabase. `API.loadAll`, `load`, `insert`, `update(table, id, patch, key)`, `upsert`, `remove`, `rpc(fn, args)`, `subscribe`, `storage.*`, `auth.*`.
-- Database functions for the admin: `admin_team()` and `admin_temp_password(target, pw)` (sql/03). Migrations so far: 01 to 12 applied (12 by Claude through the connector, first try) (Josh ran 04 to 06 and 11 in the SQL Editor; Claude applied 07 to 10 through the connector). For 11 the connector's approval question timed out twice before Josh ran it himself on Dec 4. Next file is `13-...sql`. Tests swap in `window.__BAT_API__`.
+- Database functions for the admin: `admin_team()` and `admin_temp_password(target, pw)` (sql/03). Migrations so far: 01 to 13 applied (13 by Claude, Dec 6) (12 by Claude through the connector, first try) (Josh ran 04 to 06 and 11 in the SQL Editor; Claude applied 07 to 10 through the connector). For 11 the connector's approval question timed out twice before Josh ran it himself on Dec 4. Next file is `14-...sql`. Tests swap in `window.__BAT_API__`.
 - app.js: state `S` (entries, events, clients, sites, filters `S.f`), `render()` and `rowHTML()` for the list, `SORTS`, `sortEntries`, `headHTML` (clickable headers), `loadMySort`/`saveMySort`, `groupKey` (banding), `paintSync` (Live line), `HARD_KEYS`/`hardKeysHTML` (Ctrl + F5 strip), `ageLevel` ("green" or "red"), `needsFollowUp` and `businessDaysSince`, `openEntry` and `saveEntry` (the entry dialog), `parseTemplate` (paste), `parseResultPdf`, `pdfLines`, `paintPreview`, `findDobPage`, `ocrWorker` (`OCR_STATE`), `ocrQueued`, `editDistIn`, `findDobLabel`, `anchorDobBox` (`DOB_COLS`), `ocrDobBox` (`OCR_AREA`), `scanInfo` (`DOB_IN_FORM`) and `dobBox` (`page._dobHow`: text, read or guess) (PDF; `ED.dobPage`, `ED.dobHow`), `reversedName`, `askName` (`ED.nameOk`, `ED.nameAsk`) and the name lists, `parseDob` and `dobAutoSlash` (DOB), `resolveClient`, `fixName`, `titleCase`, `fmtPhone`, `resultIn` and `confirmResultIn` (confirm, then delete), `collectionAge`, `holidaysFor`, `businessDaysBetween` (aging), `followUpFrom` (Oldest Touched sort), `siteMoreHTML` and `showSite` (site flag), `renderSettings` (admin), `teamRowHTML`, `openWelcome`, `createWelcome` and `welcomeEmail` (Team tab emails), `checkDup` and `specKey` (duplicates), `siteName` (Quest name wins), `fmtCity`, `cityOf` (falls back to Quest's city), `emailOf`, `fmtEmails`, `badEmails`, `siteFromCcf` (name and city in one read; `siteCityFromCcf` wraps it), `siteNameFromLines`, `siteCityFromLines`, `siteBox` (the Site Box zoom), the sticky-bar measurer after the fDue listener (sets `--topH` and `--barH` on the page root, toggles `.bar.stuck`), `ocrRead` (shared reader, cached per page and area), `saveTolerant` and `rememberSite(code, name, phone, city)`, `exportCsv`, live updates via `onLive` (reloads changed tables after 250 ms).
 - sugg.js: the suggestion box (see the skill), plus `reviewText`, `applyDoneNotes`, `openMarkDone`, `ASSETS` (storage shim), `shotSrc` (signed links).
 - Updates (app.js, after the Refresh code): `UPD`, `checkForUpdate`, `updateBusy`, `tryUpdate`, `doReload` (tests replace it to count reloads), `paintUpdate`, `#updLine`/`#updNow` in index.html, `version.json` at the repo root. sessionStorage `bat.updTried`.
@@ -210,6 +178,7 @@ Push to `main`; Pages serves it at https://plex-dream-team.github.io/bat-tracker
 
 ## Lessons Learned (Don't Repeat These)
 
+- Blocking a dialog's `cancel` event doesn't stop Escape for good: Chrome closes the dialog after a few Escapes in a row with no click between them (from 1.12 to 1.43 the suggestion sheet could be closed this way; nothing was lost, it went to Drafts). Stop the Escape keydown itself, as sugg.js does since 1.44. The forced Choose Your Own Password screen (`#auxDialog`, `PW_FORCED`) still relies on `cancel` alone, so it likely has the same hole. Not checked or changed yet.
 - Supabase's REST update of a row that no longer exists returns no row and no error, so "saved" toasts lied after a teammate's Result In (Audit 1, A8). Check for a null result on entry updates (`isGone`, `GONE_MSG`).
 - A test that counted back 2 weekdays from today failed only on weekends (only 1 business day had passed). Date tests should use the app's own `businessDaysSince` to pick dates.
 - Supabase's SQL tool can pause to ask Josh to confirm a statement (it did for a DO block that writes and then rolls back). If the question goes unanswered, the tool can't be called again in that turn; tell Josh and wait.

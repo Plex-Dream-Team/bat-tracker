@@ -2,6 +2,16 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.44 (Dec 6, 2026)
+
+Josh: "I'd like for it to say submit another ... Let's match that. We could try what Steadies does, giving the close button a little shake so it doesn't feel broken, as long as clicking outside still doesn't close it".
+- sugg.js `showSqSent(msg, bug, failed)`: Steady 1.50's confirmation, same wording and layout (centered round check that draws itself, message, "N screenshots didn't upload." when some failed, "It's in the box for Claude's next review.", Submit Another, Close). Replaces the 1.12 box with "Got another idea, or are you done?" and Add Another. `#sqSent` is `aria-live="polite"`. Submit Another puts the cursor in the box, on phones too (spec v1.3).
+- `sqNudge()` and `.sq-nudge`/`@keyframes sqNudge` (copied from Steady): a click outside the sheet or Escape shakes the top Close button with a green ring. Scrolls the sheet up first if Close is out of view.
+- Bug found while testing: several Escapes in a row closed the sheet, because Chrome stops honoring a blocked `cancel`. The document keydown handler in sugg.js now stops Escape while the sheet is the only dialog open.
+- Kit: suggestion box now at spec v1.3; patches older than the newest 10 moved from HANDOFF's table to the end of this file; sql numbering note corrected (13 is applied, next is 14).
+- Tests: 302 pass. New checks for the wording, the shake on outside click and Escape, no shake on an inside click, four Escapes and four outside clicks in a row, and the cursor after Submit Another.
+- Usage: about 385k weighted tokens, 10 steps (chat total 475k, growth 68k). The catch-up reading was taken early, so some catching up is counted in the patch.
+
 ## Patch 1.43 (Dec 6, 2026)
 
 Josh: "Fix everything" (all 17 Audit 1 findings), and confirmed "Allow new users to sign up" is off in Supabase.
@@ -570,3 +580,45 @@ Import: the 13 entries from the SharePoint sheet came in through a private SQL f
 Tests: tests/run-tests.py, 53 checks passing with the sample PDF (49 without). SQL checked with pglast and run against PGlite with stand-ins for auth and storage: re-runnable, seeds 13 entries and 68 clients, stamps names even when the page sends a forged one, blocks teammates from client edits, admin flags and Mark Done, blocks anonymous access, and deleting an entry removes its log.
 
 Tried and dropped: a Claude artifact (needs Claude accounts), and Cloudflare Pages to keep the code private (couldn't confirm it's free with a private repo; Josh chose free and public).
+
+## Older Patches at a Glance
+
+Moved from HANDOFF.md in Patch 1.44, word for word.
+
+| Patch | Date | What |
+|---|---|---|
+| 1.34 | Dec 4, 2026 | Statuses wrap instead of being cut off; edit your own notes (switches on once sql/11 is applied) |
+| 1.33 | Dec 4, 2026 | New status list (Emailed Request, Faxed Request, Escalated to Quest, Results Incoming Fax/Email; Requested removed); History shows notes only |
+| 1.32 | Dec 4, 2026 | Collector's name read off the CCF (Step 4) when the PDF text doesn't have it |
+| 1.31 | Dec 4, 2026 | Quest bar moved below the list; 2-page pending results: donor and date from page 1, CCF on page 2; real donor details scrubbed from examples |
+| 1.30 | Dec 4, 2026 | Quest upload bar always on the main page, with the current list, who uploaded it, Upload New List and drop target |
+| 1.29 | Dec 4, 2026 | Fix: Quest upload failed on removed sites with no hours ("null value in column hours"); retry after an interrupted first upload counts as first |
+| 1.28 | Dec 4, 2026 | Quest Site List: upload Quest's weekly zip; codes fill in names, phones, cities; added/removed/renamed shown; closures and hours |
+| 1.27 | Dec 4, 2026 | Site Email field, remembered per site (survives removed entries), shown under the phone |
+| 1.26 | Dec 4, 2026 | Search highlights exactly what matched; says when the match is in an older note |
+| 1.25 | Dec 4, 2026 | Result In button says "Removes Entry" under the label, with a hover note |
+| 1.24 | Dec 3, 2026 | DOB backups by landmarks: the Evening/Daytime Phone row, then just below the collection date |
+| 1.23 | Dec 3, 2026 | DOB reader: fuzzy "Date of Birth" match, re-reads at other sizes, 2-minute load, reason plus Try Reading Again on failure; version in the name menu |
+| 1.22 | Dec 3, 2026 | DOB reader tolerates small misreads ("ofBith"); fixed the non-DOT Forensic CCF |
+| 1.21 | Dec 3, 2026 | Removed the refresh icon from the Ctrl + F5 strip (looked clickable) |
+| 1.20 | Dec 3, 2026 | History leaves out "added the entry"; Refresh button replaced by a clear Ctrl + F5 instruction |
+| 1.19 | Dec 3, 2026 | Reads the site's city and state from the CCF's Collection Site Address when it isn't remembered |
+| 1.18 | Dec 3, 2026 | Reads scanned CCFs (OCR) to find the DOB on paper and electronic forms; form no longer waits on it |
+| 1.17 | Dec 3, 2026 | Site City, State field; remembered per site and shown under the site name |
+| 1.16 | Dec 3, 2026 | Duplicate specimen IDs flagged in red under the field and blocked from saving |
+| 1.15 | Dec 3, 2026 | DOB zoom finds the form on scans (fixed on Josh's real PDF); skips the lab's grayed copy; name question also for comma names |
+| 1.14 | Dec 3, 2026 | Refresh also switches to a waiting new version |
+| 1.13 | Dec 3, 2026 | Open tabs find new versions on their own and update when nobody is busy; no more Ctrl+F5 |
+| 1.12 | Dec 3, 2026 | Age count green until 5 business days, then red; suggestion sheet closes only from Close; Add Another or Close after sending |
+| 1.11 | Dec 3, 2026 | Asks before saving a name that looks last name first; finds the CCF on page 4 or 5, or marks "No DOB on CCF" |
+| 1.10 | Dec 3, 2026 | Script links carry the version so browsers load new code on a normal refresh |
+| 1.9 | Dec 3, 2026 | "Added by Mayra C" until someone works an entry, then "Touched by Josh G" |
+| 1.8 | Dec 3, 2026 | Click column headers to sort (A to Z, then Z to A), saved per person; Live line with Refresh |
+| 1.7 | Dec 3, 2026 | Colored age counts business days since collection (no weekends or federal holidays), shown under the collection date |
+| 1.6 | Dec 3, 2026 | Page 4 zooms to just the Date of Birth line; slashes go in as you type a DOB |
+| 1.5 | Dec 3, 2026 | Site flag "N at This Site"; teammates edit only their own suggestions; welcome email and reset password; aging can't start before the collection date |
+| 1.4 | Dec 3, 2026 | Moved to the Plex Dream Team GitHub organization; new address |
+| 1.3 | Dec 3, 2026 | Result In asks for confirmation (can't be undone); pop-up boxes centered |
+| 1.2 | Dec 3, 2026 | Plexus Global logo on the sign-in card; emblem in the header and browser tab |
+| 1.1 | Dec 3, 2026 | Temporary passwords: first sign-in requires choosing your own |
+| 1.0 | Dec 3, 2026 | First version: logins, tracker, PDF autofill, notes log, statuses, follow-up aging, suggestion box, admin settings |
