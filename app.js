@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.46";
+var APP_BUILD = "1.47";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -403,13 +403,18 @@ function snoozedUntil(e){
   return d;
 }
 function needsFollowUp(e){ return collectionAge(e) >= aging().amber && !snoozedUntil(e); }
+/* Patch 1.47: Quest's Primary ID is usually the state and driver's license number. Social Security numbers don't belong on
+   the tracker (Josh, Dec 3: no SSNs), so an ID shaped like one (9 digits, with or without dashes) keeps only its last four. */
+var SSN_RE = /^\d{3}-?\d{2}-?\d{4}$/;
+function tidyPid(v){ v = String(v || "").replace(/\s+/g, "").toUpperCase(); return SSN_RE.test(v) ? v.slice(-4) : v; }
 function searchHit(e, q){
   if (!q) return true;
   /* Patch 1.42 (Josh picked these): donor name, file number, specimen ID, site name, client name and account only.
+     Patch 1.47 (Josh): and the Primary ID.
      Dropped: DOB, "No DOB on CCF", collected date, site city, phone and email, notes (and the collector in 1.41).
      Each searched field is marked .sq in rowHTML so highlightSearch marks only these. */
-  var hay = [e.donor_name, e.file_number, e.specimen_id, siteName(e), e.client_name, e.client_account].join(" ").toLowerCase();
-  return q.toLowerCase().split(/\s+/).every(function(w){ return hay.indexOf(w) !== -1; });
+  var pid = e.primary_id || "", hay = [e.donor_name, e.file_number, e.specimen_id, pid, pid.replace(/-/g, ""), siteName(e), e.client_name, e.client_account].join(" ").toLowerCase();
+  return q.toLowerCase().split(/\s+/).every(function(w){ return hay.indexOf(w) !== -1 || (SSN_RE.test(w) && pid === w.slice(-4)); });
 }
 function filtered(){
   var f = S.f;
@@ -470,6 +475,7 @@ function showSite(k){
 }
 var EDIT_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg>';
 function render(){
+  paintClearSearch();
   if (!S.loaded) return;
   var keep = keepNoteDrafts();
   paintFilters(); paintSync();
@@ -485,7 +491,7 @@ function render(){
   S.siteN = new Map(); all.forEach(function(e){ var k = norm(siteName(e)); if (k) S.siteN.set(k, (S.siteN.get(k) || 0) + 1); });
   var list = sortEntries(filtered()), box = $("#list");
   var anyF = S.f.q || S.f.client || S.f.site || S.f.status || S.f.due;
-  $("#fClear").hidden = !anyF;
+  $("#fClear").hidden = !(S.f.client || S.f.site || S.f.status || S.f.due);  /* 1.47: a search alone has Clear Search */
   $("#resultN").textContent = anyF ? "Showing " + list.length + " of " + all.length : "";
   if (!all.length){ box.innerHTML = '<div class="empty"><h2>Nothing pending</h2><p>Every BAT result is in. Add an entry when a new one goes missing.</p></div>'; return; }
   if (!list.length){ box.innerHTML = '<div class="empty"><h2>No matches</h2><p>Nothing matches these filters. <button type="button" class="linkish" data-clear>Clear filters</button></p></div>'; return; }
@@ -545,7 +551,8 @@ function rowHTML(e, cls){
   return '<div class="cols row' + cls + '" data-id="' + e.id + '">' +
     '<div class="c" data-l="Donor"><div class="main sq">' + (esc(e.donor_name) || '<span class="note-empty">No name</span>') + '</div>' +
       '<div class="sub">' + (e.dob ? 'DOB <b class="copyable mono" data-copy="' + esc(showDob(e.dob)) + '" title="Click to copy">' + esc(showDob(e.dob)) + '</b>' : e.dob_missing ? '<button type="button" class="missing quiet" data-edit="' + e.id + '" data-focus="fDob" title="The CCF in the results PDF had no date of birth. Click to add one.">No DOB on CCF</button>' : '<button type="button" class="missing" data-edit="' + e.id + '" data-focus="fDob">Add DOB</button>') + '</div>' +
-      '<div class="sub">' + (e.file_number ? 'File # <b class="copyable mono sq" data-copy="' + esc(e.file_number) + '" title="Click to copy">' + esc(e.file_number) + '</b>' : '<button type="button" class="missing" data-edit="' + e.id + '" data-focus="fFile">Add File #</button>') + '</div></div>' +
+      '<div class="sub">' + (e.file_number ? 'File # <b class="copyable mono sq" data-copy="' + esc(e.file_number) + '" title="Click to copy">' + esc(e.file_number) + '</b>' : '<button type="button" class="missing" data-edit="' + e.id + '" data-focus="fFile">Add File #</button>') + '</div>' +
+      (e.primary_id ? '<div class="sub">ID <b class="copyable mono sq" data-copy="' + esc(e.primary_id) + '" title="Primary ID from the results. Click to copy">' + esc(e.primary_id) + '</b></div>' : "") + '</div>' +
     '<div class="c" data-l="Collected"><div class="main mono when" style="font-weight:500;font-size:14.5px">' + (esc(e.collected) || "—") + '</div>' +
       (e.specimen_id ? '<div class="sub">Specimen <b class="copyable mono sq" data-copy="' + esc(e.specimen_id) + '" title="Click to copy">' + esc(e.specimen_id) + '</b></div>' : '<div class="sub warnline">No specimen ID</div>') +
       '<span class="age ' + lvl + '" title="Business days since ' + (e.collected_on ? "collection" : "it was added") + ' (weekends and federal holidays don’t count)">' + ageTxt + '</span>' +
@@ -743,7 +750,10 @@ $("#list").addEventListener("keydown", function(ev){
   if (ev.key === "Escape"){ var g = ev.target.closest("[data-noteform]"); if (g){ closeNote(g.dataset.noteform); render(); } }
 });
 var qT = null;
-$("#fSearch").addEventListener("input", function(){ clearTimeout(qT); var v = this.value; qT = setTimeout(function(){ S.f.q = v; render(); }, 120); });
+/* Patch 1.47 (Josh): Clear Search under the search box, shown while it has text. Clears only the search; other filters stay. */
+function paintClearSearch(){ var on = !!$("#fSearch").value; $("#qClear").hidden = !on; $(".bar").classList.toggle("has-q", on); }
+$("#qClear").addEventListener("click", function(){ clearTimeout(qT); $("#fSearch").value = ""; S.f.q = ""; render(); $("#fSearch").focus(); });
+$("#fSearch").addEventListener("input", function(){ paintClearSearch(); clearTimeout(qT); var v = this.value; qT = setTimeout(function(){ S.f.q = v; render(); }, 120); });
 $("#fClient").addEventListener("change", function(){ S.f.client = this.value; render(); });
 $("#fSite").addEventListener("change", function(){ S.f.site = this.value; render(); });
 $("#fStatus").addEventListener("change", function(){ S.f.status = this.value; render(); });
@@ -791,7 +801,7 @@ $("#addBtn").addEventListener("click", function(){ openEntry(null); });
 /* ---------- entry dialog ---------- */
 var ED = null; /* {id, pdf, page, pages, full, filled:{}} */
 var FIELDS = [
-  ["fDonor", "donor_name"], ["fDob", "dob"], ["fFile", "file_number"], ["fSpec", "specimen_id"], ["fColl", "collected"],
+  ["fDonor", "donor_name"], ["fDob", "dob"], ["fFile", "file_number"], ["fPid", "primary_id"], ["fSpec", "specimen_id"], ["fColl", "collected"],
   ["fSiteName", "site_name"], ["fSitePhone", "site_phone"], ["fSiteCode", "site_code"], ["fCollector", "collector"]
 ];
 function openEntry(id, focus){
@@ -811,10 +821,11 @@ function openEntry(id, focus){
         '<label class="sr" for="edPaste">Paste details</label><textarea id="edPaste" placeholder="Donor Name: Last, First&#10;Account Number: 11140231&#10;Collected: 09/18/2026 11:42 AM PT&#10;Specimen ID: 7956539377&#10;site: Med Plus Central Coast&#10;collector: Eddie Navarro&#10;phone: 805-614-9000"></textarea>' +
         '<div class="row-btns"><button type="button" class="btn small" id="edPasteGo">Fill In From This</button><span class="hint" style="font-size:13px">"Last, First" names are flipped for you.</span></div></div></details>' +
       '<div class="fg">' +
-        fld("fDonor", "Donor Name", e && e.donor_name, "First Last") +
+        '<div class="fld full"><label class="lbl" for="fDonor">Donor Name</label><input id="fDonor" autocomplete="off" value="' + esc(e ? e.donor_name : "") + '" placeholder="First Last"></div>' +
+        '<div class="fld full" id="nameAsk" hidden></div>' +
         '<div class="fld"><label class="lbl" for="fDob">Date of Birth</label><input id="fDob" autocomplete="off" value="' + esc(e ? showDob(e.dob) : "") + '" placeholder="' + (e && e.dob_missing && !e.dob ? "Not on the CCF" : "MM/DD/YYYY") + '">' +
           '<label class="chk"><input type="checkbox" id="fNoDob"' + (e && e.dob_missing && !e.dob ? " checked" : "") + '> No DOB on the CCF</label></div>' +
-        '<div class="fld full" id="nameAsk" hidden></div>' +
+        '<div class="fld"><label class="lbl" for="fPid">Primary ID <span class="opt">Optional</span></label><input id="fPid" autocomplete="off" value="' + esc(e ? e.primary_id : "") + '" placeholder="CAD1234567"><span class="s" id="pidHint" aria-live="polite"></span></div>' +
         fld("fFile", "File Number", e && e.file_number, "From GDM", "Optional") +
         '<div class="fld"><label class="lbl" for="fSpec">Drug Specimen ID</label><input id="fSpec" autocomplete="off" value="' + esc(e ? e.specimen_id : "") + '" placeholder="CF12345678"><div id="specWarn" aria-live="polite"></div></div>' +
         fld("fColl", "Collected", e && e.collected, "11/30/2026 9:01 AM PT") +
@@ -877,10 +888,17 @@ function setClientInput(account, name){
   var f = inp.closest(".fld"); if (f) f.classList.add("filled");
   paintClientRes();
 }
+/* Tidies the Primary ID box, and says so when only the last four of a Social Security number are kept */
+function trimPid(){
+  var el = $("#fPid"), h = $("#pidHint"); if (!el) return;
+  var raw = el.value.replace(/\s+/g, ""), v = tidyPid(raw), cut = SSN_RE.test(raw);
+  el.value = v; if (h) h.textContent = cut ? "That looked like a Social Security number, so only the last four are kept." : "";
+}
 function fillFields(o){
   if (o.donor){ setField("fDonor", fixName(o.donor)); askName(); }
   if (o.dob){ var dd = parseDob(o.dob); setField("fDob", dd ? showDob(dd) : o.dob); }
   if (o.file) setField("fFile", o.file);
+  if (o.pid){ setField("fPid", o.pid); trimPid(); }
   if (o.specimen) setField("fSpec", o.specimen.replace(/\s+/g, ""));
   if (o.collected) setField("fColl", o.collected);
   if (o.collector) setField("fCollector", titleCase(o.collector));
@@ -901,7 +919,7 @@ function parseTemplate(txt){
   var o = {}, map = [
     [/^donor\s*name/i, "donor"], [/^(account\s*(number|#)?|acct)/i, "account"], [/^client(\s*name)?/i, "client"], [/^collected/i, "collected"],
     [/^(drug\s*)?specimen\s*id/i, "specimen"], [/^(coll(ection)?\s*site\s*ph#?|site\s*phone|phone)/i, "phone"], [/^(collection\s*site\s*code|site\s*code)/i, "code"],
-    [/^(collection\s*site(\s*name)?|site)/i, "site"], [/^collector'?s?\s*name|^collector/i, "collector"], [/^(dob|date\s*of\s*birth)/i, "dob"], [/^file\s*(number|#)/i, "file"], [/^passport/i, "skip"]
+    [/^(collection\s*site(\s*name)?|site)/i, "site"], [/^collector'?s?\s*name|^collector/i, "collector"], [/^(dob|date\s*of\s*birth)/i, "dob"], [/^file\s*(number|#)/i, "file"], [/^primary\s*id/i, "pid"], [/^passport/i, "skip"]
   ];
   String(txt || "").split(/\r?\n/).forEach(function(line){
     line = cleanText(line); if (!line) return;
@@ -977,6 +995,9 @@ function parseResultPdf(p1, p2){
      from page 1's table row under "Primary ID / Donor Name / ... / Collected" ("Last, First" ... "MM/DD/YYYY PT"). */
   var hi = p1.findIndex(function(L){ return L.some(function(s){ return /^Donor Name$/i.test(s); }) && L.some(function(s){ return /^Collected$/i.test(s); }); });
   var row1 = hi !== -1 ? (p1.slice(hi + 1).find(function(L){ return L.length >= 3; }) || []) : [];
+  /* Patch 1.47: the Primary ID is the first column of that table, on finished and pending results alike */
+  var id1 = hi !== -1 && /^Primary ID$/i.test(p1[hi][0]) ? String(row1[0] || "").replace(/\s+/g, "") : "";
+  o.pid = /^[A-Za-z0-9*\-]{3,30}$/.test(id1) && /\d/.test(id1) ? id1 : "";
   if (!o.donor){
     o.donor = row1.find(function(s){ return /^[A-Za-z'\- .]+,\s*[A-Za-z'\- .]+$/.test(s); }) || "";
     if (!o.donor) p1.some(function(L){ var n = L.find(function(s){ return /^[A-Z'\- ]+,\s*[A-Z'\- ]+$/.test(s); }); if (n){ o.donor = n; return true; } return false; });
@@ -987,11 +1008,11 @@ function parseResultPdf(p1, p2){
 }
 /* Patch 1.46 (Audit 2, B5): dropping a second PDF for a different donor puts the form back to how it was before the first
    one, so the first donor's birth date, site, city, phone or collector can't end up on the second entry. */
-var PDF_FIELDS = ["fDonor", "fDob", "fFile", "fSpec", "fColl", "fClientEd", "fSiteName", "fSiteCity", "fSitePhone", "fSiteEmail", "fCollector", "fSiteCode"];
+var PDF_FIELDS = ["fDonor", "fDob", "fPid", "fFile", "fSpec", "fColl", "fClientEd", "fSiteName", "fSiteCity", "fSitePhone", "fSiteEmail", "fCollector", "fSiteCode"];
 function pdfSnap(){ var o = { nameOk: ED.nameOk, noDob: $("#fNoDob").checked }; PDF_FIELDS.forEach(function(id){ o[id] = document.getElementById(id).value; }); return o; }
 function pdfUndo(o){
   PDF_FIELDS.forEach(function(id){ var el = document.getElementById(id), f = el.closest(".fld"); el.value = o[id]; if (f) f.classList.remove("filled"); });
-  $("#fNoDob").checked = o.noDob; $("#fDob").placeholder = o.noDob ? "Not on the CCF" : "MM/DD/YYYY";
+  $("#pidHint").textContent = ""; $("#fNoDob").checked = o.noDob; $("#fDob").placeholder = o.noDob ? "Not on the CCF" : "MM/DD/YYYY";
   $("#fCollector").placeholder = ""; $("#fSiteName").placeholder = ""; $("#fSiteCity").placeholder = "Elk Grove Village, IL";
   ED.nameOk = o.nameOk; $("#edErr").hidden = true; askName(); paintClientRes(); checkDup();
 }
@@ -1443,6 +1464,8 @@ function formRow(){
   if (noDob || S.entries.some(function(x){ return "dob_missing" in x; })) row.dob_missing = noDob;
   var city = fmtCity(g("fSiteCity"));
   if (city || S.entries.some(function(x){ return "site_city" in x; })) row.site_city = city;
+  var pid = tidyPid(g("fPid"));
+  if (pid || S.entries.some(function(x){ return "primary_id" in x; })) row.primary_id = pid;
   return row;
 }
 /* Patch 1.43 (A3): Escape asks for a second press when something was typed (a stray Escape lost a half-filled form) */
@@ -1494,6 +1517,7 @@ async function saveEntry(){
   var lost = [], sid = saved && saved.id, wasEdit = !!ed.id, noteLeft = "";
   if (noDob && res.dropped.indexOf("dob_missing") !== -1) lost.push("No DOB on the CCF (database update sql/06)");
   if (city && res.dropped.indexOf("site_city") !== -1) lost.push("the city and state (database update sql/07)");
+  if (row.primary_id && res.dropped.indexOf("primary_id") !== -1) lost.push("the Primary ID (database update sql/14)");
   if (!wasEdit){
     var note = g("fFirstNote");
     if (note && sid){ try { await API.insert("entry_events", { entry_id: sid, kind: "note", body: note.slice(0, 4000) }); } catch(e3){ noteLeft = note; } }
@@ -1526,7 +1550,7 @@ $("#entryDialog").addEventListener("click", function(ev){
   if (ev.target.closest("#pvPrev")){ if (ED.page > 1){ ED.page--; paintPreview(); } return; }
   if (ev.target.closest("#pvNext")){ if (ED.page < ED.pages){ ED.page++; paintPreview(); } return; }
 });
-$("#entryDialog").addEventListener("change", function(ev){ if (ev.target.id === "fNoDob"){ var di = $("#fDob"); if (di){ if (ev.target.checked) di.value = ""; di.placeholder = ev.target.checked ? "Not on the CCF" : "MM/DD/YYYY"; } } if (ev.target.id === "edFile" && ev.target.files[0]){ readPdfInto(ev.target.files[0]); ev.target.value = ""; } });
+$("#entryDialog").addEventListener("change", function(ev){ if (ev.target.id === "fPid") trimPid(); if (ev.target.id === "fNoDob"){ var di = $("#fDob"); if (di){ if (ev.target.checked) di.value = ""; di.placeholder = ev.target.checked ? "Not on the CCF" : "MM/DD/YYYY"; } } if (ev.target.id === "edFile" && ev.target.files[0]){ readPdfInto(ev.target.files[0]); ev.target.value = ""; } });
 /* Patch 1.6: slashes go in as you type a date of birth (04271983 -> 04/27/1983). Backspace is left alone. */
 function dobAutoSlash(el, ev){
   if (ev.inputType && ev.inputType.indexOf("delete") === 0) return;
@@ -1634,12 +1658,12 @@ function csvCell(v, isId){
   if (/^[=@]/.test(v) || /^[+\-][^\d\s.]/.test(v)) v = "'" + v;
   return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 }
-var CSV_ID_COLS = [0, 4, 11];  /* File Number, Drug Specimen ID, Client Account # */
+var CSV_ID_COLS = [0, 3, 5, 12];  /* File Number, Primary ID, Drug Specimen ID, Client Account # */
 function exportCsv(){
-  var head = ["File Number","Donor Name","DOB","Collection Date","Drug Specimen ID","Collection Site Name","Collection Site City/State","Collection Site Phone","Collection Site Email","Collector's Name","Client Name","Client Account #","Status","Last Touched","Notes"];
+  var head = ["File Number","Donor Name","DOB","Primary ID","Collection Date","Drug Specimen ID","Collection Site Name","Collection Site City/State","Collection Site Phone","Collection Site Email","Collector's Name","Client Name","Client Account #","Status","Last Touched","Notes"];
   var rows = sortEntries(liveEntries()).map(function(e){
     var notes = eventsFor(e.id).filter(function(v){ return v.kind === "note"; }).map(function(v){ return fmtDay(v.created_at) + " (" + (v.author_name || "") + "): " + v.body; }).join("\n");
-    return [e.file_number, e.donor_name, e.dob ? showDob(e.dob) : e.dob_missing ? "No DOB on CCF" : "", e.collected, e.specimen_id, siteName(e), cityOf(e), phoneOf(e), emailOf(e), e.collector, e.client_name, e.client_account, statusLabel(e.status), fmtStamp(e.touched_at), notes];
+    return [e.file_number, e.donor_name, e.dob ? showDob(e.dob) : e.dob_missing ? "No DOB on CCF" : "", e.primary_id || "", e.collected, e.specimen_id, siteName(e), cityOf(e), phoneOf(e), emailOf(e), e.collector, e.client_name, e.client_account, statusLabel(e.status), fmtStamp(e.touched_at), notes];
   });
   var csv = [head].concat(rows).map(function(r, ri){ return r.map(function(v, ci){ return csvCell(v, ri > 0 && CSV_ID_COLS.indexOf(ci) !== -1); }).join(","); }).join("\r\n");
   var a = document.createElement("a"), d = new Date();

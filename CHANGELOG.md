@@ -2,6 +2,20 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.47 (Dec 7, 2026)
+
+Josh: "when documents are uploaded, is the Primary ID field being captured? If not, i want it captured so it can be searchable in the search bar" and "can we add some sort of 'clear search' button underneath the search bar". It wasn't captured; the "Primary ID" heading was only a landmark for finding the donor's name.
+- `parseResultPdf` returns `pid`: the first cell of the row under page 1's "Primary ID / Donor Name / ..." header. It must have a digit and no comma, so a blank ID doesn't pick up the name. Josh's screenshot confirmed the table is on finished results too.
+- Form: Donor Name now takes the full width, the backwards-name question sits right under it, and Date of Birth and Primary ID share the next row. `PDF_FIELDS` includes `fPid`, so a second donor's PDF clears the first one's ID. Paste understands "Primary ID: ...".
+- List: "ID <value>" under File #, click to copy, highlighted when searched. No "Add ID" prompt on entries without one. CSV: Primary ID column after DOB (`CSV_ID_COLS` moved to match).
+- Social Security guard: `SSN_RE`, `tidyPid`, `trimPid`. Claude's choice, based on Josh's "no SSNs" when the tracker was planned.
+- Clear Search: `#qClear`, `.search-w`, `paintClearSearch`. `.bar.has-q` lines controls up with the top of the search box so they don't move.
+- Database: sql/14-primary-id.sql adds `entries.primary_id`. Without it, saves still work and the message says the Primary ID wasn't kept.
+- Tests: tests/patch147.py (30 checks), 361 in all.
+- The connector refused sql/14 until Josh said "yes add the column" in the chat; the code was held until the column existed, so nobody saw "not saved yet" messages.
+
+Usage: about 770k weighted tokens, 14 steps, before publishing (chat total 1.16M, which also covers the handoff trim).
+
 ## Kit Update (Dec 6, 2026, after 1.46, no patch number)
 
 Handoff trim. HANDOFF.md had grown past the 10,000-token limit, and every new chat reads all of it. Josh: "Yes do that, as long as the app won't be impacted in any way." No app file changed. Long write-ups became short current ones; the originals are word for word under Feature Notes near the end of this file. The full old handoff is also kept as HANDOFF-archive.md for a few chats; delete it once nothing has turned up missing. Corrected while trimming: the old status list (New, Left Voicemail, Requested, Escalate) and the note about tests for Undo, both long gone from the app.
@@ -789,6 +803,7 @@ Moved from HANDOFF.md in Patch 1.44, word for word.
 
 | Patch | Date | What |
 |---|---|---|
+| 1.37 | Dec 4, 2026 | Header pills are clickable: pending shows all, need follow-up turns on that filter |
 | 1.36 | Dec 4, 2026 | A note takes an entry out of Needs Follow-Up for 2 business days (adjustable), with a "Back in…" date |
 | 1.35 | Dec 4, 2026 | New status: Follow Up |
 | 1.34 | Dec 4, 2026 | Statuses wrap instead of being cut off; edit your own notes (switches on once sql/11 is applied) |

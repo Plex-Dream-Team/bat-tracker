@@ -139,7 +139,16 @@ select{cursor:pointer}
   .bar.stuck{box-shadow:0 6px 14px -10px rgba(0,0,0,.25)}
   #list .lh{top:calc(var(--topH,60px) + var(--barH,0px))}
 }
-.search{position:relative;flex:1 1 216px;max-width:300px}
+.search-w{flex:1 1 216px;max-width:300px;min-width:0}
+.search{position:relative;display:block}
+/* Patch 1.47: Clear Search sits under the box; the other controls stay level with the box while it shows */
+.bar.has-q{align-items:flex-start}
+.q-clear{display:inline-flex;align-items:center;gap:5px;margin-top:6px;min-height:28px;padding:3px 11px 3px 8px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--green-strong);font:inherit;font-size:13px;font-weight:600;cursor:pointer;animation:qIn .16s ease-out}
+.q-clear[hidden]{display:none}
+.q-clear:hover{background:var(--tint)}
+.q-clear svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+@keyframes qIn{from{opacity:0;transform:translateY(-3px)}}
+@media (prefers-reduced-motion:reduce){.q-clear{animation:none}}
 .search input{width:100%;padding-left:34px}
 .search svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:16px;height:16px;fill:none;stroke:var(--muted);stroke-width:1.8;stroke-linecap:round}
 .bar select{max-width:185px;width:auto}
@@ -147,7 +156,7 @@ select{cursor:pointer}
 .toggle[aria-pressed="true"]{background:var(--danger-tint);border-color:color-mix(in srgb, var(--danger) 40%, var(--line));color:var(--danger)}
 .toggle .n{font-weight:600}
 .bar .sp{flex:1 1 0}
-.clear-f{border:0;background:none;color:var(--green-strong);font-weight:500;cursor:pointer;padding:6px 4px;text-decoration:underline}
+.clear-f{min-height:38px;border:0;background:none;color:var(--green-strong);font-weight:500;cursor:pointer;padding:6px 4px;text-decoration:underline}
 .result-n{font-size:14px;color:var(--muted);margin:0}
 .sub-bar{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;justify-content:space-between;margin:-2px 0 10px}
 .sync{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin:0 0 0 auto;text-align:right}
@@ -319,7 +328,7 @@ mark.hit{background:#fde68a;color:inherit;border-radius:3px;padding:0 1px;box-sh
   .me-btn span.nm{display:none}
   .me-btn{padding:0 6px}
   .bar select{max-width:none;flex:1 1 45%}
-  .search{max-width:none;flex-basis:100%}
+  .search-w{max-width:none;flex-basis:100%}
 }
 
 /* ---------- dialogs ---------- */
@@ -592,7 +601,8 @@ details.pz[open] summary{margin-bottom:8px}
   <main class="wrap" id="trackerView">
     <div id="offline" class="offline" hidden>Live updates are reconnecting. Changes still save; other people's changes show up when it reconnects. If this doesn't clear in a minute, press <b data-hard-text>Ctrl + F5</b>.</div>
     <div class="bar" role="search">
-      <label class="search"><span class="sr">Search</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input type="search" id="fSearch" placeholder="Name, ID, site, client" title="Searches donor name, file number, specimen ID, site name, client name and account number"></label>
+      <div class="search-w"><label class="search"><span class="sr">Search</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input type="search" id="fSearch" placeholder="Name, ID, site, client" title="Searches donor name, file number, Primary ID, specimen ID, site name, client name and account number"></label>
+        <button type="button" class="q-clear" id="qClear" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Clear Search</button></div>
       <label class="sr" for="fClient">Client</label><select id="fClient"></select>
       <label class="sr" for="fSite">Collection site</label><select id="fSite"></select>
       <label class="sr" for="fStatus">Status</label><select id="fStatus"></select>
@@ -625,12 +635,12 @@ details.pz[open] summary{margin-bottom:8px}
 
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button type="button" id="toastAct" hidden></button></div>
 
-<script src="config.js?v=1.46"></script>
+<script src="config.js?v=1.47"></script>
 <script src="vendor/supabase.js"></script>
 <script src="vendor/pdf.min.js"></script>
-<script src="api.js?v=1.46"></script>
-<script src="app.js?v=1.46"></script>
-<script src="quest.js?v=1.46"></script>
-<script src="sugg.js?v=1.46"></script>
+<script src="api.js?v=1.47"></script>
+<script src="app.js?v=1.47"></script>
+<script src="quest.js?v=1.47"></script>
+<script src="sugg.js?v=1.47"></script>
 </body>
 </html>

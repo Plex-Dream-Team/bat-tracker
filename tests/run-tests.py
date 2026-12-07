@@ -52,6 +52,10 @@ def toast_visible(p):
 with sync_playwright() as pw:
     b = pw.chromium.launch()
 
+    if os.environ.get("ONLY") == "patch147":
+        sys.path.insert(0, os.path.join(ROOT, "tests")); import patch147; patch147.run(b, page_for, check, OUT)
+        print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
+
     if os.environ.get("ONLY") == "audit2":
         sys.path.insert(0, os.path.join(ROOT, "tests")); import audit2; audit2.run(b, page_for, check, OUT)
         print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
@@ -935,6 +939,7 @@ with sync_playwright() as pw:
     p.context.close()
 
     sys.path.insert(0, os.path.join(ROOT, "tests")); import audit2; audit2.run(b, page_for, check, OUT)
+    import patch147; patch147.run(b, page_for, check, OUT)
     b.close()
 
 httpd.shutdown()

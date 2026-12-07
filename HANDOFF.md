@@ -1,6 +1,6 @@
 # BAT Tracker Handoff
 
-Snapshot as of Dec 6, 2026. Live version: Patch 1.46 (Dec 6, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
+Snapshot as of Dec 7, 2026. Live version: Patch 1.47 (Dec 7, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
 
 ## Start Here (for the New Chat)
 
@@ -26,7 +26,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 2. Add a CHANGELOG.md entry at the top (what, why in Josh's words, code names, tests).
 3. Update the parts of this file that describe how things work now.
 4. Run the tests, commit, push to `main`. GitHub Pages republishes in a minute or two. Open tabs update themselves within about 5 to 15 minutes (Patch 1.13); Josh doesn't need to refresh.
-5. Database changes go in a new numbered file in `sql/` (next is `14-...sql`), written to be safe to run twice. Apply it with the connector's `apply_migration` and say so at the top of the file. If the connector refuses (its safety check can block changes to donor rows), leave it unapplied, say so in the file, and tell Josh he can paste it into Supabase, SQL Editor, and click Run.
+5. Database changes go in a new numbered file in `sql/` (next is `15-...sql`), written to be safe to run twice. Apply it with the connector's `apply_migration` and say so at the top of the file. If the connector refuses (its safety check can block changes to donor rows), leave it unapplied, say so in the file, and tell Josh he can paste it into Supabase, SQL Editor, and click Run.
 6. Mark suggestion items done with `update public.suggestions set status = 'done', done_note = '...' where id = '...'` through the connector. Josh's standing approval (Dec 3, 2026): "i don't want you to ask for permission to mark items as done. i just want you to do it once they are done." If the safety check refuses, retry once citing that, then give him `done <id>: <note>` lines for Paste Done Notes.
 7. Send Josh a zip of the repo (`git archive -o bat-tracker-devkit.zip HEAD`) with SendUserFile, and give patch notes.
 
@@ -45,6 +45,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 
 | Patch | Date | What |
 |---|---|---|
+| 1.47 | Dec 7, 2026 | Primary ID read from the results PDF, saved, shown and searchable; Clear Search button under the search box |
 | 1.46 | Dec 6, 2026 | Audit 2: 12 fixes (live connection restarts itself, second PDF no longer keeps the first donor's details, half-typed notes survive filters, and more) |
 | 1.45 | Dec 6, 2026 | Fix: repeated Escape could skip the Choose Your Own Password screen on first sign-in |
 | 1.44 | Dec 6, 2026 | Suggestion sheet matches Steady: Submit Another, centered confirmation, Close shakes on an outside click or Escape; repeated Escape can no longer close it |
@@ -54,11 +55,10 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 | 1.40 | Dec 4, 2026 | Quest site list line moved into the green header (bar under the list only under 1121px); note box status menu removed |
 | 1.39 | Dec 4, 2026 | Site name read from the CCF too; Site Box zoom when it can't be read (handwritten); a ZIP no longer fills Site Code; search bar and column headings stay on screen while scrolling (700px and wider) |
 | 1.38 | Dec 4, 2026 | Active header pill filled in with a check; Clear Filters pill when any filter is on |
-| 1.37 | Dec 4, 2026 | Header pills are clickable: pending shows all, need follow-up turns on that filter |
 
 Older patches: the table at the end of CHANGELOG.md.
 
-Next patch number: 1.47.
+Next patch number: 1.48.
 
 ## Open Items and Parked Ideas
 
@@ -82,7 +82,7 @@ Next patch number: 1.47.
 - Placeholder text should be a real example, not a label.
 - Never display private details. Don't push big new features; park them in Open Items.
 - Work documents use the Plexus colors.
-- The repo is PUBLIC. Never write real donor details (names, DOBs, specimen IDs, file numbers, collector names) from Josh's PDFs, screenshots or the tracker's data into anything committed: code, comments, tests, HANDOFF, CHANGELOG, commit messages. Use made-up examples. It has slipped before (Patches 1.31 and 1.32), and the GitHub history was reset because of it on Dec 4 with Josh's OK; he chose not to send GitHub support a purge request, so don't bring it up again. Before every commit, grep `git diff --cached` for each name, DOB and ID you've seen in Josh's files or screenshots this chat (the built-in FIRST_NAMES/SURNAMES lists will match common names, which is fine). Quest's site list is confidential too (see Quest Site List).
+- The repo is PUBLIC. Never write real donor details (names, DOBs, Primary IDs, specimen IDs, file numbers, collector names) from Josh's PDFs, screenshots or the tracker's data into anything committed: code, comments, tests, HANDOFF, CHANGELOG, commit messages. Use made-up examples. It has slipped before (Patches 1.31 and 1.32), and the GitHub history was reset because of it on Dec 4 with Josh's OK; he chose not to send GitHub support a purge request, so don't bring it up again. Before every commit, grep `git diff --cached` for each name, DOB and ID you've seen in Josh's files or screenshots this chat (the built-in FIRST_NAMES/SURNAMES lists will match common names, which is fine). Quest's site list is confidential too (see Quest Site List).
 - Database changes: apply them through the connector yourself. If refused, try up to 3 times before handing Josh SQL for the SQL Editor; he wants the effort first (Dec 3, 2026). sql/07 went through on the first try once he'd said so in the chat.
 - Everything must fit on screen with no sideways scrolling, and notes must wrap and be easy to read (Dec 3, 2026).
 
@@ -94,7 +94,9 @@ Next patch number: 1.47.
 - Quest Site List (1.28, quest.js; Quest emails its whole site network weekly). Anyone can upload the zip or .xlsx from the name menu, the green header (`#questTop`) or, under 1121px, the bar below the list (`#questBar`); `paintQuestStale` paints both. The upload spot is always shown "but with safeguards" (Josh, 1.30): the same or an older list is refused and names who uploaded the current one (`quest_imports.list_date` is unique), and past 8 days it turns amber. Header text there is solid white, 13px or larger (Josh: "easily readable over the green bar"). Quest's name for a code wins everywhere a site name shows (Josh's choice, `siteName(e)`); an import also renames remembered sites by code and fills empty phones and cities, keeping emails. Typing a site code or dropping a PDF fills name, phone and city. Dropped and temporarily closed sites are flagged under the site name. Quest's file is confidential (staff and clients who need it): it lives only in quest_sites and quest_imports and must never go in the repo, the kit or a chat-built SQL file; .gitignore blocks *.zip and CollSite*. The Dec 3 list is in (5,467 sites including 26 removed). (full notes: Quest Site List)
 - Reading Quest's file (`readQuestFile`): unzip with fflate, then parse the xlsx XML directly. Quest prefixes every tag ("x:row") and leaves out column letters, so cells go by position and columns by header name (`QUEST_COLS`). The list date comes from the file name (CollSite_Export_YYYYMMDD).
 - Site emails (1.27): stored only on the remembered site (`sites.email`), never on the entry, because Josh wanted them "remembered ... even after entries are deleted". Several allowed (`fmtEmails`); a bad address, or an email without a site name, blocks the save. Clearing it on an existing entry clears the site's email (`ED.emailWas`). In the CSV, not searched. (full notes: Site Emails)
-- Search covers exactly six fields Josh picked (1.42): donor name, file number, specimen ID, site name (Quest's name), client name and client account. Not DOB, dates, city, phone, email, collector or notes. To add one back, add it to `searchHit` and add `sq` to the element that shows it in `rowHTML`. (full notes: Search)
+- Search covers exactly seven fields Josh picked (1.42, 1.47): donor name, file number, Primary ID, specimen ID, site name (Quest's name), client name and client account. Not DOB, dates, city, phone, email, collector or notes. To add one back, add it to `searchHit` and add `sq` to the element that shows it in `rowHTML`. (full notes: Search)
+- Clear Search (1.47, Josh): `#qClear` under the search box, shown while it has text (`paintClearSearch`). It clears only the search; other filters stay. The toolbar's Clear Filters (`#fClear`) shows only when a filter other than the search is on, because it pushed Add Entry to a second line at 1366; the header pill still shows for any filter.
+- Primary ID (1.47, Josh wanted it captured "so it can be searchable"): the first column of the Result Detail table on page 1, on finished and pending results. Usually the state plus the driver's license number, so treat it as donor data: never in the repo. `parseResultPdf` returns `pid`; it's `entries.primary_id` (sql/14), `fPid` in the form, "ID ..." under File # in the list, and a CSV column. An ID shaped like a Social Security number (9 digits, dashes or not) keeps only its last four (`tidyPid`, `SSN_RE`, `trimPid`), because Josh said no SSNs on the tracker; searching the full number still finds it. Entries added before 1.47 have none until someone opens Edit and drops the PDF again or types it.
 - Matches are highlighted in yellow (`highlightSearch`, `mark.hit`) only inside `.sq` elements, skipping buttons (1.26: Josh had to hunt for what matched).
 - The Result In button carries a small "Removes Entry" line (`.got-l`, 1.25, Josh: it "also serves as a way to delete"). There is no Undo.
 - Statuses (1.33, 1.35): New, Left Voicemail, Follow Up (`follow_up`, purple), Emailed Request (`emailed`), Faxed Request (`faxed`), Escalated to Quest (`escalate`), Results Incoming (Fax) (`incoming_fax`), Results Incoming (Email) (`incoming_email`). No "Received": once the result is in, the entry is deleted. Adding one needs a migration (the database check allows only these keys), `STATUSES` in app.js and a `.status-sel.s-<key>` color. The status shows as a wrapping pill (`.status-face`) with the real `<select>` invisible on top (`.status-sel`), because a native dropdown can't wrap and cut off long labels. (full notes: Statuses)
@@ -157,9 +159,9 @@ Push to `main`; Pages serves it at https://plex-dream-team.github.io/bat-tracker
 
 ## Testing
 
-`python3 tests/run-tests.py` serves the repo locally and runs the real app against `tests/mock-api.js`, an in-memory database that copies the triggers and admin-only rules (331 checks as of 1.46). Screenshots go to `tests/out/`; look at them.
+`python3 tests/run-tests.py` serves the repo locally and runs the real app against `tests/mock-api.js`, an in-memory database that copies the triggers and admin-only rules (361 checks as of 1.47). Screenshots go to `tests/out/`; look at them.
 
-- `ONLY=audit2` runs just tests/audit2.py (about 30 seconds).
+- `ONLY=audit2` runs just tests/audit2.py (about 30 seconds); `ONLY=patch147` just the Primary ID and Clear Search checks.
 - `SAMPLE_PDF=<path>` adds the PDF autofill checks and prints how the DOB was found and how long it took.
 - `python3 tests/live-reconnect.py <repo> drop|close|refuse 60` checks the live connection with the real Supabase library against a fake server. Run it after touching `API.subscribe`, `onLive` or `liveWatch`.
 - `window.__MOCK__.noDobCol = true` or `missingCols = ['entries.site_city']` acts like a migration hasn't run.
@@ -178,7 +180,7 @@ The SQL was also run against PGlite (Postgres in WASM) with stand-ins for Supaba
 
 - Tables (sql/01-schema.sql): `profiles` (display_name, is_admin), `clients` (account, name), `quest_sites` (09: Quest's whole list by code, removed_on for dropped sites; signed-in read, insert, update; no delete) and `quest_imports` (09: one row per uploaded list, unique list_date, imported_by_name stamped by trigger), `sites` (code, name, phone, city from 07, email from 08; no link to entries, so removing an entry never removes its site; every signed-in user can write), `entries` (one row per missing result; dob is a date, dob_missing a yes/no from 06, collected is the text as shown plus collected_on for sorting; status; touched_at and touched_by_name), `entry_events` (note, status or created; author_name stamped by trigger), `suggestions`, `settings` (key "aging"). RLS on all; anon has no access. Realtime publication on all seven.
 - api.js: the only file that talks to Supabase. `API.loadAll`, `load`, `insert`, `update(table, id, patch, key)`, `upsert`, `remove`, `rpc(fn, args)`, `subscribe`, `storage.*`, `auth.*`.
-- Database functions for the admin: `admin_team()` and `admin_temp_password(target, pw)` (sql/03). Migrations 01 to 13 are applied; next file is `14-...sql`. Tests swap in `window.__BAT_API__`.
+- Database functions for the admin: `admin_team()` and `admin_temp_password(target, pw)` (sql/03). Migrations 01 to 14 are applied; next file is `15-...sql`. Tests swap in `window.__BAT_API__`.
 - app.js, by area (state is `S`: entries, events, clients, sites, filters `S.f`):
   - List: `render`, `renderSoon`, `rowHTML`, `SORTS`, `sortEntries`, `headHTML`, `loadMySort`/`saveMySort`, `groupKey` (banding), `siteMoreHTML` and `showSite` (site flag), `exportCsv`. The sticky-bar measurer after the fDue listener sets `--topH` and `--barH` and toggles `.bar.stuck`.
   - Aging: `collectionAge`, `businessDaysSince`, `businessDaysBetween`, `holidaysFor`, `ageLevel` ("green" or "red"), `needsFollowUp`, `followUpFrom` (Oldest Touched sort only).
