@@ -52,6 +52,10 @@ def toast_visible(p):
 with sync_playwright() as pw:
     b = pw.chromium.launch()
 
+    if os.environ.get("ONLY") == "audit2":
+        sys.path.insert(0, os.path.join(ROOT, "tests")); import audit2; audit2.run(b, page_for, check, OUT)
+        print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
+
     print("New versions load without a hard refresh (Patch 1.10)")
     import re as _re
     _html = open(os.path.join(ROOT, "index.html")).read(); _build = _re.search(r'APP_BUILD = "([^"]+)"', open(os.path.join(ROOT, "app.js")).read()).group(1)
@@ -929,6 +933,8 @@ with sync_playwright() as pw:
     p.screenshot(path=os.path.join(OUT, "welcome-email-440.png"))
     check("no page errors on the phone team tab", not errs, errs)
     p.context.close()
+
+    sys.path.insert(0, os.path.join(ROOT, "tests")); import audit2; audit2.run(b, page_for, check, OUT)
     b.close()
 
 httpd.shutdown()

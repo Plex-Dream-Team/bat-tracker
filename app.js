@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.45";
+var APP_BUILD = "1.46";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -27,7 +27,7 @@ function statusLabel(k){ var s = STATUSES.find(function(x){ return x.k === k; })
 
 var S = {
   me: null, session: null, profiles: [], clients: [], sites: [], settings: {}, entries: [], events: [], sugg: new Map(),
-  pendingDel: new Set(), openHist: new Set(), openNote: new Set(), editEv: null, editDraft: "", loaded: false, live: true,
+  pendingDel: new Set(), openHist: new Set(), openNote: new Set(), noteDraft: {}, editEv: null, editDraft: "", loaded: false, live: true,
   f: { q: "", client: "", site: "", status: "", due: false, sort: lsGet("bat.sort", "site"), dir: "asc" }
 };
 function isAdmin(){ return !!(S.me && S.me.is_admin); }
@@ -223,6 +223,7 @@ function cityOf(e){ if (e.site_city) return e.site_city; var s = (e.site_code ||
    shown under the phone. Several can be kept, separated by commas. */
 /* Patch 1.28: Quest's name for the site code wins wherever a site name is shown (Josh, Dec 4) */
 function siteName(e){ var q = typeof questOf === "function" ? questOf(e.site_code) : null; return (q && q.name) || e.site_name || ""; }
+function phoneOf(e){ var q = !e.site_phone && typeof questOf === "function" ? questOf(e.site_code) : null; return e.site_phone || (q && q.phone ? fmtPhone(q.phone) : ""); }
 function emailOf(e){ var s = (e.site_code || e.site_phone || e.site_name) ? siteFor(e.site_code, e.site_phone, e.site_name) : null; return (s && s.email) || ""; }
 function fmtEmails(s){ return String(s || "").split(/[\s,;]+/).map(function(x){ return x.trim().toLowerCase().replace(/^mailto:/, ""); }).filter(Boolean).join(", "); }
 function badEmails(s){ return fmtEmails(s).split(", ").filter(function(x){ return x && !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(x); }); }
@@ -246,11 +247,12 @@ async function rememberSite(code, name, phone, city, email, clearEmail){
 }
 
 /* ---------- loading and live updates ---------- */
+/* Patch 1.46 (Audit 2, B11): a slower, older load can't replace what a newer one brought in */
+var LOAD_N = 0, LOADED_N = {};
+function applyLoaded(t, rows, n){ if ((LOADED_N[t] || 0) > n) return; LOADED_N[t] = n; applyTable(t, rows); }
 async function loadEverything(){
-  var d = await API.loadAll();
-  applyTable("profiles", d.profiles); applyTable("clients", d.clients); applyTable("sites", d.sites);
-  applyTable("settings", d.settings); applyTable("entries", d.entries); applyTable("entry_events", d.entry_events);
-  applyTable("suggestions", d.suggestions);
+  var n = ++LOAD_N, d = await API.loadAll();
+  ["profiles", "clients", "sites", "settings", "entries", "entry_events", "suggestions"].forEach(function(t){ applyLoaded(t, d[t], n); });
   if (typeof questRefresh === "function"){ await questRefresh(); questHistory(); }
   S.loaded = true; S.synced = new Date(); S.syncErr = false;
 }
@@ -265,28 +267,40 @@ function applyTable(t, rows){
   else if (t === "suggestions"){ var m = new Map(); rows.forEach(function(r){ m.set(r.id, suggFromRow(r)); }); S.sugg = m; }
 }
 var reloadT = {}, reloadQ = {};
+var RETRY_MS = 15000;
+/* Patch 1.46 (B2): the line says "Trying again", so every failed refresh really does */
+function syncFailed(){ S.syncErr = true; paintSync(); clearTimeout(reloadT.full); reloadT.full = setTimeout(refreshAll, RETRY_MS); }
 function onLive(t, status){
-  if (t === "__status"){ S.live = status === "SUBSCRIBED"; $("#offline").hidden = S.live || !S.loaded; paintSync(); if (S.live && S.loaded) refreshAll(); return; }
+  if (t === "__status"){ S.live = status === "SUBSCRIBED"; if (S.live) S.downAt = 0; else if (!S.downAt) S.downAt = Date.now(); $("#offline").hidden = S.live || !S.loaded; paintSync(); if (S.live && S.loaded) refreshAll(); return; }
   reloadQ[t] = true;
   clearTimeout(reloadT.all);
   reloadT.all = setTimeout(async function(){
-    var ts = Object.keys(reloadQ); reloadQ = {};
+    var ts = Object.keys(reloadQ), n = ++LOAD_N; reloadQ = {};
     try {
       var rows = await Promise.all(ts.map(function(x){ return API.load(x); }));
-      ts.forEach(function(x, i){ applyTable(x, rows[i]); });
+      ts.forEach(function(x, i){ applyLoaded(x, rows[i], n); });
       if (ts.indexOf("entries") !== -1 && typeof questRefresh === "function") await questRefresh();
       S.synced = new Date(); S.syncErr = false; renderAll(ts);
     } catch(e){
       /* Patch 1.43 (A14): say so and try again, instead of quietly showing old data */
       ts.forEach(function(x){ reloadQ[x] = true; }); S.syncErr = true; paintSync();
-      clearTimeout(reloadT.retry); reloadT.retry = setTimeout(function(){ onLive(ts[0]); }, 15000);
+      clearTimeout(reloadT.retry); reloadT.retry = setTimeout(function(){ onLive(ts[0]); }, RETRY_MS);
     }
   }, 250);
 }
-async function refreshAll(){ try { await loadEverything(); renderAll(); } catch(e){ S.syncErr = true; paintSync(); } }
+async function refreshAll(){ clearTimeout(reloadT.full); try { await loadEverything(); renderAll(); paintSync(); } catch(e){ syncFailed(); } }
+/* Patch 1.46 (B1): if the live connection has been down for 20 seconds, start a new one, and refresh the list meanwhile,
+   so a tab left open overnight (or a network that blocks live connections) still shows the team's changes. */
+function liveWatch(){
+  if (S.live || !S.loaded || !S.downAt || document.hidden || Date.now() - S.downAt < 20000) return;
+  S.downAt = Date.now(); API.subscribe(onLive); refreshAll();
+}
+setInterval(liveWatch, 5000);
+window.addEventListener("online", function(){ if (S.loaded && !S.live && S.downAt){ S.downAt = 1; liveWatch(); } });
 /* Patch 1.43 (A7): automatic redraws (live changes, the once-a-minute tick) wait while a status menu has the focus,
    since redrawing closes an open menu. They run as soon as it loses focus. */
-function listBusy(){ var a = document.activeElement; return !!(a && a.classList && a.classList.contains("status-sel")); }
+/* 1.46 (B8): only while someone is there. A menu left with the focus used to freeze the list until it was clicked away. */
+function listBusy(){ var a = document.activeElement; return !!(a && a.classList && a.classList.contains("status-sel")) && Date.now() - UPD.last < 60000; }
 function renderSoon(){ if (listBusy()){ S.renderLater = true; return; } S.renderLater = false; render(); }
 function renderAll(ts){
   if (!ts || ts.some(function(t){ return t !== "suggestions"; })) renderSoon();
@@ -334,8 +348,11 @@ async function checkForUpdate(){
 }
 function updateBusy(){
   if (document.querySelector("dialog[open]")) return true;
+  /* 1.46 (B8): the cursor sitting in the search box or a filter counts for 10 minutes, not forever */
   var a = document.activeElement;
-  if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
+  if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && Date.now() - UPD.last < 10 * 60000) return true;
+  if (S.entries.some(function(e){ return S.openNote.has(e.id) && (S.noteDraft[e.id] || "").trim(); })) return true;   /* a note whose row is filtered out */
+  if (S.editEv && S.events.some(function(v){ return v.id === S.editEv; })) return true;
   return Array.prototype.some.call(document.querySelectorAll("textarea"), function(t){ return t.value.trim() && t.offsetParent; });
 }
 function tryUpdate(){
@@ -454,6 +471,7 @@ function showSite(k){
 var EDIT_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg>';
 function render(){
   if (!S.loaded) return;
+  var keep = keepNoteDrafts();
   paintFilters(); paintSync();
   var all = liveEntries(), due = all.filter(needsFollowUp).length;
   /* Patch 1.37 (Josh): the header counts are buttons. Pending shows everything; need follow-up turns on that filter.
@@ -471,7 +489,7 @@ function render(){
   $("#resultN").textContent = anyF ? "Showing " + list.length + " of " + all.length : "";
   if (!all.length){ box.innerHTML = '<div class="empty"><h2>Nothing pending</h2><p>Every BAT result is in. Add an entry when a new one goes missing.</p></div>'; return; }
   if (!list.length){ box.innerHTML = '<div class="empty"><h2>No matches</h2><p>Nothing matches these filters. <button type="button" class="linkish" data-clear>Clear filters</button></p></div>'; return; }
-  var keep = keepNoteDrafts(), act = document.activeElement;
+  var act = document.activeElement;
   var evFocus = act && act.matches && act.matches("[data-ev-input]") ? { id: act.dataset.evInput, s: act.selectionStart, e: act.selectionEnd } : null;
   var band = 0, last = null, html = headHTML();
   list.forEach(function(e, i){
@@ -520,7 +538,7 @@ function rowHTML(e, cls){
               : "Not followed up yet";
   var ageTxt = bd === 0 ? (e.collected_on ? "Collected today" : "Added today") : bd + " business day" + (bd === 1 ? "" : "s");
   var histOpen = S.openHist.has(e.id), noteOpen = S.openNote.has(e.id);
-  var qOf = typeof questOf === "function" ? questOf(e.site_code) : null, sitePhone = e.site_phone || (qOf && qOf.phone ? fmtPhone(qOf.phone) : "");
+  var qOf = typeof questOf === "function" ? questOf(e.site_code) : null, sitePhone = phoneOf(e);
   /* Patch 1.20 (Josh): History is for notes and status changes only; who added the entry already shows under Status */
   var hist = ev.filter(function(v){ return v.kind === "note"; });  /* 1.33 (Josh): History shows notes only, no status changes */
   var opts = STATUSES.map(function(s){ return '<option value="' + s.k + '"' + (s.k === e.status ? " selected" : "") + '>' + s.label + '</option>'; }).join("");
@@ -558,7 +576,7 @@ function rowHTML(e, cls){
    the status pill in the Status column is the one place to change it. */
 function noteFormHTML(e){
   return '<div class="add-note" data-noteform="' + e.id + '"><label class="sr" for="nt-' + e.id + '">New note</label>' +
-    '<textarea id="nt-' + e.id + '" placeholder="Called and left a voicemail for the front desk"></textarea>' +
+    '<textarea id="nt-' + e.id + '" placeholder="Called and left a voicemail for the front desk">' + esc(S.noteDraft[e.id] || "") + '</textarea>' +
     '<div class="an-row">' +
     '<button type="button" class="btn primary small" data-note-save="' + e.id + '">Save Note</button><button type="button" class="btn ghost small" data-note-cancel="' + e.id + '">Cancel</button></div>' +
     '<span class="kbd-hint">' + (/Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘" : "Ctrl") + '+Enter saves. Your name and the time are added for you.</span></div>';
@@ -577,11 +595,14 @@ function histHTML(ev){
       (own ? '<button type="button" class="ev-x" data-ev-edit="' + v.id + '">Edit</button>' : "") + (canDel ? '<button type="button" class="ev-x" data-ev-del="' + v.id + '">Remove</button>' : "") + '</div></div>';
   }).join("") + '</div>';
 }
+/* Patch 1.46 (B3): drafts also go in S.noteDraft, so a half-typed note comes back after its row leaves the list for a
+   while (a search, a filter, or a teammate's note moving it out of Needs Follow-Up). Cancel and Save clear it. */
 function keepNoteDrafts(){
   var k = {}, a = document.activeElement;
-  $$("[data-noteform]").forEach(function(f){ var id = f.dataset.noteform, t = $("#nt-" + id); k[id] = { t: t.value, focus: a === t, s: t.selectionStart, e: t.selectionEnd }; });
+  $$("[data-noteform]").forEach(function(f){ var id = f.dataset.noteform, t = $("#nt-" + id); if (S.openNote.has(id)) S.noteDraft[id] = t.value; k[id] = { t: t.value, focus: a === t, s: t.selectionStart, e: t.selectionEnd }; });
   return k;
 }
+function closeNote(id){ S.openNote.delete(id); delete S.noteDraft[id]; }
 function restoreNoteDrafts(k){
   Object.keys(k).forEach(function(id){ var t = $("#nt-" + id); if (t){ t.value = k[id].t; if (k[id].focus){ t.focus({ preventScroll: true }); t.setSelectionRange(k[id].s, k[id].e); } } });
 }
@@ -620,16 +641,23 @@ async function saveNote(id){
   var btn = $('[data-note-save="' + id + '"]'); if (btn){ btn.disabled = true; btn.textContent = "Saving…"; }
   try {
     await API.insert("entry_events", { entry_id: id, kind: "note", body: body.slice(0, 4000) });
-    S.openNote.delete(id);
+    closeNote(id);
     await reloadFor(["entries", "entry_events"]);
     toast("Note saved");
   } catch(err){
     if (btn){ btn.disabled = false; btn.textContent = "Save Note"; }
-    if (isGone(err)){ S.openNote.delete(id); toast(GONE_MSG + " The note wasn't saved."); goneReload(); }
+    if (isGone(err)){ closeNote(id); toast(GONE_MSG + " The note wasn't saved."); goneReload(); }
     else toast("Couldn't save the note. " + errMsg(err));
   } finally { NOTE_SAVING.delete(id); }
 }
-async function reloadFor(ts){ var rows = await Promise.all(ts.map(function(x){ return API.load(x); })); ts.forEach(function(x, i){ applyTable(x, rows[i]); }); render(); }
+/* Patch 1.46 (B4): runs after a save that worked, so a failed refresh here retries on its own instead of making the save
+   look like it failed (people would save the same note twice). */
+async function reloadFor(ts){
+  var n = ++LOAD_N;
+  try { var rows = await Promise.all(ts.map(function(x){ return API.load(x); })); ts.forEach(function(x, i){ applyLoaded(x, rows[i], n); }); }
+  catch(e){ syncFailed(); }
+  render();
+}
 /* Patch 1.3 (Josh): Result In asks first, says plainly that the row goes away for everyone and can't be undone.
    Cancel has the focus, so a stray Enter doesn't delete anything. No Undo afterward, to match what the box says. */
 function resultIn(id){
@@ -686,7 +714,7 @@ $("#list").addEventListener("click", function(ev){
   if ((b = ev.target.closest("[data-site]"))){ showSite(b.dataset.site); return; }
   if ((b = ev.target.closest("[data-got]"))){ resultIn(b.dataset.got); return; }
   if ((b = ev.target.closest("[data-note]"))){ var id = b.dataset.note; S.openNote.add(id); render(); var t = $("#nt-" + id); if (t) t.focus(); return; }
-  if ((b = ev.target.closest("[data-note-cancel]"))){ S.openNote.delete(b.dataset.noteCancel); render(); return; }
+  if ((b = ev.target.closest("[data-note-cancel]"))){ closeNote(b.dataset.noteCancel); render(); return; }
   if ((b = ev.target.closest("[data-note-save]"))){ saveNote(b.dataset.noteSave); return; }
   if ((b = ev.target.closest("[data-hist]"))){ var h = b.dataset.hist; if (S.openHist.has(h)) S.openHist.delete(h); else S.openHist.add(h); render(); return; }
   if ((b = ev.target.closest("[data-ev-edit]"))){
@@ -712,7 +740,7 @@ $("#list").addEventListener("input", function(ev){ if (ev.target.matches("[data-
 $("#list").addEventListener("keydown", function(ev){
   if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)){ var f = ev.target.closest("[data-noteform]"); if (f){ ev.preventDefault(); saveNote(f.dataset.noteform); } if (ev.target.matches("[data-ev-input]")){ ev.preventDefault(); saveEventEdit(+ev.target.dataset.evInput); } }
   if (ev.key === "Escape" && ev.target.matches("[data-ev-input]")){ S.editEv = null; S.editDraft = ""; render(); }
-  if (ev.key === "Escape"){ var g = ev.target.closest("[data-noteform]"); if (g){ S.openNote.delete(g.dataset.noteform); render(); } }
+  if (ev.key === "Escape"){ var g = ev.target.closest("[data-noteform]"); if (g){ closeNote(g.dataset.noteform); render(); } }
 });
 var qT = null;
 $("#fSearch").addEventListener("input", function(){ clearTimeout(qT); var v = this.value; qT = setTimeout(function(){ S.f.q = v; render(); }, 120); });
@@ -752,6 +780,13 @@ $("#addBtn").addEventListener("click", function(){ openEntry(null); });
     openEntry(null); readPdfInto(f);
   });
 })();
+
+/* Patch 1.46 (B12): a file dropped anywhere that doesn't take files used to open in place of the tracker. Listens on
+   window so the places that do take files answer first. */
+["dragover", "drop"].forEach(function(t){ window.addEventListener(t, function(e){
+  if (e.defaultPrevented || !e.dataTransfer || !Array.prototype.some.call(e.dataTransfer.types || [], function(x){ return x === "Files"; })) return;
+  e.preventDefault(); e.dataTransfer.dropEffect = "none";
+}); });
 
 /* ---------- entry dialog ---------- */
 var ED = null; /* {id, pdf, page, pages, full, filled:{}} */
@@ -950,17 +985,36 @@ function parseResultPdf(p1, p2){
   if (o.phone) o.phone = o.phone.replace(/[^\d]/g, "");
   return o;
 }
+/* Patch 1.46 (Audit 2, B5): dropping a second PDF for a different donor puts the form back to how it was before the first
+   one, so the first donor's birth date, site, city, phone or collector can't end up on the second entry. */
+var PDF_FIELDS = ["fDonor", "fDob", "fFile", "fSpec", "fColl", "fClientEd", "fSiteName", "fSiteCity", "fSitePhone", "fSiteEmail", "fCollector", "fSiteCode"];
+function pdfSnap(){ var o = { nameOk: ED.nameOk, noDob: $("#fNoDob").checked }; PDF_FIELDS.forEach(function(id){ o[id] = document.getElementById(id).value; }); return o; }
+function pdfUndo(o){
+  PDF_FIELDS.forEach(function(id){ var el = document.getElementById(id), f = el.closest(".fld"); el.value = o[id]; if (f) f.classList.remove("filled"); });
+  $("#fNoDob").checked = o.noDob; $("#fDob").placeholder = o.noDob ? "Not on the CCF" : "MM/DD/YYYY";
+  $("#fCollector").placeholder = ""; $("#fSiteName").placeholder = ""; $("#fSiteCity").placeholder = "Elk Grove Village, IL";
+  ED.nameOk = o.nameOk; $("#edErr").hidden = true; askName(); paintClientRes(); checkDup();
+}
 async function readPdfInto(file){
   if (!window.pdfjsLib){ toast("The PDF reader didn't load. Refresh and try again."); return; }
+  /* 1.46 (B6): stop if the form closed or another PDF was dropped while this one was being read, and put the old picture
+     away at once so the first donor's birth date never sits next to the second donor's name */
+  var ed = ED, n = ed.readN = (ed.readN || 0) + 1, stale = function(){ return ED !== ed || ed.readN !== n; }, was = ed.pdf;
+  ed.pdf = null; $("#edPrev").hidden = true; $("#edGrid").classList.add("no-prev");
   $("#edDropT").textContent = "Reading " + file.name + "…";
   try {
     var pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
     var p1 = await pdfLines(pdf, 1), p2 = pdf.numPages > 1 ? await pdfLines(pdf, 2) : [];
-    var o = parseResultPdf(p1, p2);
+    if (stale()) return;
+    var o = parseResultPdf(p1, p2), key = specKey(o.specimen) || norm(o.donor);
+    if (!ed.snap) ed.snap = pdfSnap(); else if (!key || key !== ed.pdfKey) pdfUndo(ed.snap);
+    ed.pdfKey = key; ed.view = "dob"; ed.siteMissing = false; was = null;
     var got = ["donor", "collected", "specimen", "account", "phone", "collector"].filter(function(k){ return o[k]; }).length;
     fillFields(o);
     var qs = o.code && typeof questFillForm === "function" ? await questFillForm(o.code) : null;
+    if (stale()) return;
     var dp = await findDobPage(pdf);
+    if (stale()) return;
     if (dp.how === "scan" || dp.how === "form") ocrWorker().catch(function(){});
     ED.pdf = pdf; ED.pages = pdf.numPages; ED.dobPage = dp.page; ED.dobHow = dp.how; ED.full = false;
     ED.page = dp.page || pdf.numPages;
@@ -996,6 +1050,8 @@ async function readPdfInto(file){
     var dob = $("#fDob"); if (dob && !dob.value && dp.page) dob.focus();
     else if ($("#fSiteName") && !$("#fSiteName").value) $("#fSiteName").focus();
   } catch(err){
+    if (stale()) return;
+    if (was){ ed.pdf = was; $("#edGrid").classList.remove("no-prev"); $("#edPrev").hidden = false; paintPreview(); }
     $("#edDropT").textContent = "Couldn't read that PDF"; $("#edDropS").textContent = errMsg(err);
   }
 }
@@ -1331,16 +1387,20 @@ async function dobBox(page){
 }
 async function paintPreview(){
   if (!ED || !ED.pdf) return;
-  var page = await ED.pdf.getPage(ED.page), vp0 = page.getViewport({ scale: 1 });
+  var ed = ED, pdf = ed.pdf, pn = ed.paintN = (ed.paintN || 0) + 1, stale = function(){ return ED !== ed || ed.pdf !== pdf || ed.paintN !== pn; };   /* 1.46 (B6) */
+  var page = await pdf.getPage(ed.page), vp0 = page.getViewport({ scale: 1 });
+  if (stale()) return;
   var c = $("#pvCanvas"); if (!c) return;
   var onDob = !!ED.dobPage && ED.page === ED.dobPage, zoom = !ED.full && onDob, vp, w, h, siteV = zoom && ED.view === "site";
   if (siteV){
-    var sb = await siteBox(page), sw = sb.x1 - sb.x0, sh = sb.y1 - sb.y0, ss = Math.min(6, 1600 / sw);
+    var sb = await siteBox(page); if (stale()) return;
+    var sw = sb.x1 - sb.x0, sh = sb.y1 - sb.y0, ss = Math.min(6, 1600 / sw);
     vp = page.getViewport({ scale: ss, offsetX: -sb.x0 * ss, offsetY: -sb.y0 * ss });
     w = Math.ceil(sw * ss); h = Math.ceil(sh * ss);
   } else if (zoom){
     if (page._dobBox === undefined && $("#pvHint")) $("#pvHint").textContent = OCR_STATE === "ready" ? "Reading the CCF to find the date of birth…" : "Loading the scan reader to find the date of birth. The first time on a computer this can take up to a minute…";
-    var bx = await dobBox(page), bw = bx.x1 - bx.x0, bh = bx.y1 - bx.y0, sc = Math.min(8, 1600 / bw);
+    var bx = await dobBox(page); if (stale()) return;
+    var bw = bx.x1 - bx.x0, bh = bx.y1 - bx.y0, sc = Math.min(8, 1600 / bw);
     vp = page.getViewport({ scale: sc, offsetX: -bx.x0 * sc, offsetY: -bx.y0 * sc });
     w = Math.ceil(bw * sc); h = Math.ceil(bh * sc);
   } else {
@@ -1350,7 +1410,7 @@ async function paintPreview(){
   var off = document.createElement("canvas"); off.width = w; off.height = h;
   var ctx = off.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
   await page.render({ canvasContext: ctx, viewport: vp }).promise;
-  c = $("#pvCanvas"); if (!c) return;
+  c = $("#pvCanvas"); if (!c || stale()) return;
   c.width = w; c.height = h; c.getContext("2d").drawImage(off, 0, 0);
   $("#pvBox").classList.toggle("dob", zoom);
   $("#pvOf").textContent = ED.page + " of " + ED.pages;
@@ -1438,9 +1498,12 @@ async function saveEntry(){
     var note = g("fFirstNote");
     if (note && sid){ try { await API.insert("entry_events", { entry_id: sid, kind: "note", body: note.slice(0, 4000) }); } catch(e3){ noteLeft = note; } }
   }
-  await rememberSite(row.site_code, row.site_name, row.site_phone, city, siteEmail, ed.emailWas && !siteEmail);
+  /* Patch 1.46 (B7): an edit only teaches the remembered site what was changed here, so saving a file number can't put
+     an older city or email back over a teammate's */
+  var siteNew = !wasEdit || ["site_name", "site_code", "site_phone"].some(function(k){ return k in send; }), mailNew = siteEmail !== fmtEmails(ed.emailWas);
+  if (siteNew || mailNew || "site_city" in send) await rememberSite(row.site_code, row.site_name, row.site_phone, siteNew || "site_city" in send ? city : "", siteNew || mailNew ? siteEmail : "", mailNew && ed.emailWas && !siteEmail);
   if ($("#entryDialog").open && ED === ed) $("#entryDialog").close();
-  if (noteLeft && sid) S.openNote.add(sid);
+  if (noteLeft && sid){ S.openNote.add(sid); S.noteDraft[sid] = noteLeft; }
   try { await reloadFor(["entries", "entry_events", "sites"]); } catch(e4){}
   if (noteLeft){ var nt = $("#nt-" + sid); if (nt) nt.value = noteLeft; }
   var r2 = sid && $('.row[data-id="' + sid + '"]'); if (r2){ r2.classList.add("flash"); r2.scrollIntoView({ block: "nearest", behavior: window.__nofx ? "auto" : "smooth" }); }
@@ -1576,7 +1639,7 @@ function exportCsv(){
   var head = ["File Number","Donor Name","DOB","Collection Date","Drug Specimen ID","Collection Site Name","Collection Site City/State","Collection Site Phone","Collection Site Email","Collector's Name","Client Name","Client Account #","Status","Last Touched","Notes"];
   var rows = sortEntries(liveEntries()).map(function(e){
     var notes = eventsFor(e.id).filter(function(v){ return v.kind === "note"; }).map(function(v){ return fmtDay(v.created_at) + " (" + (v.author_name || "") + "): " + v.body; }).join("\n");
-    return [e.file_number, e.donor_name, e.dob ? showDob(e.dob) : e.dob_missing ? "No DOB on CCF" : "", e.collected, e.specimen_id, siteName(e), cityOf(e), e.site_phone, emailOf(e), e.collector, e.client_name, e.client_account, statusLabel(e.status), fmtStamp(e.touched_at), notes];
+    return [e.file_number, e.donor_name, e.dob ? showDob(e.dob) : e.dob_missing ? "No DOB on CCF" : "", e.collected, e.specimen_id, siteName(e), cityOf(e), phoneOf(e), emailOf(e), e.collector, e.client_name, e.client_account, statusLabel(e.status), fmtStamp(e.touched_at), notes];
   });
   var csv = [head].concat(rows).map(function(r, ri){ return r.map(function(v, ci){ return csvCell(v, ri > 0 && CSV_ID_COLS.indexOf(ci) !== -1); }).join(","); }).join("\r\n");
   var a = document.createElement("a"), d = new Date();

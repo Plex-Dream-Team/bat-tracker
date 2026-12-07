@@ -8,11 +8,13 @@
   });
   var TABLES = ["profiles", "clients", "sites", "settings", "entries", "entry_events", "suggestions"];
   var ORDER = { entry_events: "created_at", suggestions: "created", entries: "created_at", clients: "name", sites: "name", profiles: "display_name", settings: "key" };
+  var KEY = { clients: "account", settings: "key" };
+  var liveCh = null, liveN = 0;
   function fail(r){ if (r.error) throw r.error; return r.data; }
   async function loadTable(t){
     var all = [], from = 0, size = 1000;
     for (;;){
-      var r = await sb.from(t).select("*").order(ORDER[t] || "id", { ascending: true }).range(from, from + size - 1);
+      var r = await sb.from(t).select("*").order(ORDER[t] || "id", { ascending: true }).order(KEY[t] || "id", { ascending: true }).range(from, from + size - 1);
       var rows = fail(r) || []; all = all.concat(rows);
       if (rows.length < size) return all;
       from += size;
@@ -53,11 +55,17 @@
     },
     upsertMany: async function(t, rows, onConflict){ fail(await sb.from(t).upsert(rows, { onConflict: onConflict })); },
     rpc: async function(fn, args){ return fail(await sb.rpc(fn, args || {})); },
-    subscribe: function(onTable){
-      var ch = sb.channel("bat-live");
-      TABLES.forEach(function(t){ ch.on("postgres_changes", { event: "*", schema: "public", table: t }, function(){ onTable(t); }); });
-      ch.subscribe(function(status){ onTable("__status", status); });
-      return ch;
+    /* Patch 1.46 (Audit 2, B1): safe to call again to restart a stuck connection. The library rejoins after an ordinary
+       drop, but never after the server closes the channel or refuses one rejoin (an expired sign-in after a night asleep).
+       The old channel is dropped, the current sign-in is handed over, and a new channel takes its place. */
+    subscribe: async function(onTable){
+      var n = ++liveN, old = liveCh; liveCh = null;
+      if (old){ try { await sb.removeChannel(old); } catch(e){} }
+      try { var s = (await sb.auth.getSession()).data.session; if (s) sb.realtime.setAuth(s.access_token); } catch(e){}
+      if (n !== liveN) return;
+      var ch = liveCh = sb.channel("bat-live-" + n);
+      TABLES.forEach(function(t){ ch.on("postgres_changes", { event: "*", schema: "public", table: t }, function(){ if (ch === liveCh) onTable(t); }); });
+      ch.subscribe(function(status){ if (ch === liveCh) onTable("__status", status); });
     },
     storage: {
       upload: async function(path, file){ fail(await sb.storage.from("suggestion-shots").upload(path, file, { contentType: file.type || "image/png", upsert: false })); return path; },

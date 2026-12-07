@@ -2,6 +2,25 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.46 (Dec 6, 2026)
+
+Audit 2. Josh: "Can you do one more bug audit just to make sure everything is good before Monday so we can hit the ground running?" Each bug was reproduced on 1.45 with a test first, then fixed, except where noted.
+- B1 live updates could die for good: after an ordinary drop the library reconnects (2 s), but not after the server closes the channel or refuses a rejoin, so a tab left open overnight could sit on "reconnecting" until Ctrl + F5. Now `liveWatch` restarts it after 20 s (`S.downAt`) and refreshes the list meanwhile; `API.subscribe` drops the old channel, hands over the current sign-in and ignores the old channel's messages. Measured with the real library: back in 21 s. Josh was offered this on Dec 3 and it wasn't built then.
+- B2 a failed full refresh said "Trying again" and didn't. `syncFailed` retries every 15 s (`RETRY_MS`).
+- B3 a half-typed note was lost if its row left the list (search, filter, a teammate's note). `S.noteDraft`, `closeNote`.
+- B4 a note or setting that saved was reported as failed if only the refresh after it failed, inviting a second copy. `reloadFor` no longer throws.
+- B5 a second PDF for a different donor kept the first donor's DOB, file number, site name, city, phone or collector wherever the second PDF didn't have them, and could teach the remembered site the wrong name. `ED.snap`, `pdfSnap`, `pdfUndo`, `ED.pdfKey`.
+- B6 a slow first PDF could paint its date of birth over the second PDF's preview; closing the form mid-read threw a hidden error; a slow Quest lookup could fill the wrong form. `stale()` in `readPdfInto` and `paintPreview`, the old picture is put away at once, guard in `questFillForm`.
+- B7 saving any edit pushed the form's site city and email back onto the remembered site, undoing a teammate's newer one. An edit now passes on only what changed.
+- B8 the cursor left in the search box or a filter blocked automatic updates forever, and a status menu left with the focus froze the list. Limits of 10 minutes and 1 minute.
+- B9 a network hiccup made the tracker forget the current Quest list ("not uploaded yet"), and an upload then would have treated it as the first list. `questHistory(strict)`. The 5,467-site comparison read had no fixed order across pages (found by reading, not reproduced); it's now ordered by code, as are the other big reads (`KEY` in api.js).
+- B10 the CSV left out the phone when the list was showing Quest's. `phoneOf`.
+- B11 a slow, older refresh could briefly put back what a newer save replaced. `applyLoaded`, `LOAD_N`.
+- B12 a file dropped on the header or another spot that doesn't take files could open in place of the tracker. Window-level guard. (Only the fixed version was tested.)
+- Live database checked with counts only, no donor details read: 18 entries, 37 history lines, 16 sites, 68 clients, 5,467 Quest sites; no duplicate specimen IDs, missing or future collection dates, unknown clients, duplicate site codes or phones, or orphaned notes. Every table has access rules on. Supabase's warnings are the known ones (see Open Items). No database changes in this patch.
+- Tests: 331 pass. New tests/audit2.py (26 checks) and tests/live-reconnect.py.
+- Usage: about 820k weighted tokens, 13 steps (chat total 1.5M, growth 204k). Most of it was reading the main code in full, which an audit needs.
+
 ## Patch 1.45 (Dec 6, 2026)
 
 Found while building 1.44; Josh: "Yes, fix it."
@@ -596,6 +615,7 @@ Moved from HANDOFF.md in Patch 1.44, word for word.
 
 | Patch | Date | What |
 |---|---|---|
+| 1.36 | Dec 4, 2026 | A note takes an entry out of Needs Follow-Up for 2 business days (adjustable), with a "Back in…" date |
 | 1.35 | Dec 4, 2026 | New status: Follow Up |
 | 1.34 | Dec 4, 2026 | Statuses wrap instead of being cut off; edit your own notes (switches on once sql/11 is applied) |
 | 1.33 | Dec 4, 2026 | New status list (Emailed Request, Faxed Request, Escalated to Quest, Results Incoming Fax/Email; Requested removed); History shows notes only |

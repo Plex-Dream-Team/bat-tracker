@@ -105,9 +105,10 @@ async function questRefresh(){
     QUEST.byCode = fresh;
   } catch(e){ /* the table may not exist yet; the tracker works without it */ }
 }
-async function questHistory(){
+/* Patch 1.46 (B9): a network hiccup keeps the list already shown; an upload (strict) stops instead of guessing */
+async function questHistory(strict){
   try { QUEST.history = await API.query("quest_imports", { order: "list_date", desc: true, limit: 6 }); QUEST.latest = QUEST.history[0] || null; QUEST.loadedHist = true; }
-  catch(e){ QUEST.history = []; QUEST.latest = null; }
+  catch(e){ if (strict) throw e; }
   paintQuestStale();
   return QUEST.latest;
 }
@@ -119,7 +120,8 @@ async function questLookup(code){
 }
 /* Fills the entry form from Quest's list. Quest's name wins; phone and city only fill empty boxes. */
 async function questFillForm(code){
-  var q = await questLookup(code); if (!q || !ED) return null;
+  var ed = ED, q = await questLookup(code);
+  if (!q || !ED || ED !== ed || questKey($("#fSiteCode").value) !== questKey(code)) return null;   /* 1.46 (B6): the form moved on */
   var nm = $("#fSiteName"), ph = $("#fSitePhone"), ct = $("#fSiteCity");
   if (nm && q.name && nm.value !== q.name) setField("fSiteName", q.name);
   if (ph && !ph.value && q.phone) setField("fSitePhone", fmtPhone(q.phone));
@@ -131,14 +133,14 @@ async function questFillForm(code){
 async function importQuest(file, say){
   say("Reading " + file.name + "…");
   var data = await readQuestFile(file);
-  var latest = await questHistory();
+  var latest = await questHistory(true);
   if (latest && latest.list_date >= data.listDate){
     var same = latest.list_date === data.listDate;
     return { skipped: true, msg: same ? "This list (" + fmtListDate(data.listDate) + ") was already uploaded by " + (latest.imported_by_name || "a teammate") + " on " + fmtStamp(latest.imported_at) + ". Nothing to do."
       : "This list (" + fmtListDate(data.listDate) + ") is older than the one already uploaded (" + fmtListDate(latest.list_date) + ", by " + (latest.imported_by_name || "a teammate") + "). Nothing was changed." };
   }
   say("Comparing with the current list…");
-  var cur = await API.query("quest_sites", { cols: "code,name,city,state,removed_on" });
+  var cur = await API.query("quest_sites", { cols: "code,name,city,state,removed_on", order: "code" });
   var curMap = new Map(cur.map(function(r){ return [r.code, r]; })), newMap = new Map(data.sites.map(function(s){ return [s.code, s]; }));
   /* 1.29: it's the first import until one has finished (an interrupted first try left sites behind but no record) */
   var first = !latest, added = [], removed = [], renamed = [];

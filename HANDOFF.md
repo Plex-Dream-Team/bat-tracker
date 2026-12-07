@@ -1,6 +1,6 @@
 # BAT Tracker Handoff
 
-Snapshot as of Dec 6, 2026. Live version: Patch 1.45 (Dec 6, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History lives in CHANGELOG.md; search it, don't read it up front.
+Snapshot as of Dec 6, 2026. Live version: Patch 1.46 (Dec 6, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History lives in CHANGELOG.md; search it, don't read it up front.
 
 ## Start Here (for the New Chat)
 
@@ -45,6 +45,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 
 | Patch | Date | What |
 |---|---|---|
+| 1.46 | Dec 6, 2026 | Audit 2: 12 fixes (live connection restarts itself, second PDF no longer keeps the first donor's details, half-typed notes survive filters, and more) |
 | 1.45 | Dec 6, 2026 | Fix: repeated Escape could skip the Choose Your Own Password screen on first sign-in |
 | 1.44 | Dec 6, 2026 | Suggestion sheet matches Steady: Submit Another, centered confirmation, Close shakes on an outside click or Escape; repeated Escape can no longer close it |
 | 1.43 | Dec 6, 2026 | Audit 1: all 17 findings fixed (client name kept, only changed fields saved, Escape guard, double-save guard, real dates, database cleanup, and more) |
@@ -54,11 +55,10 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 | 1.39 | Dec 4, 2026 | Site name read from the CCF too; Site Box zoom when it can't be read (handwritten); a ZIP no longer fills Site Code; search bar and column headings stay on screen while scrolling (700px and wider) |
 | 1.38 | Dec 4, 2026 | Active header pill filled in with a check; Clear Filters pill when any filter is on |
 | 1.37 | Dec 4, 2026 | Header pills are clickable: pending shows all, need follow-up turns on that filter |
-| 1.36 | Dec 4, 2026 | A note takes an entry out of Needs Follow-Up for 2 business days (adjustable), with a "Back in…" date |
 
 Older patches: the table at the end of CHANGELOG.md.
 
-Next patch number: 1.46.
+Next patch number: 1.47.
 
 ## Open Items and Parked Ideas
 
@@ -111,7 +111,7 @@ Next patch number: 1.46.
 - Default sort is by collection site, with the background alternating at each new site (Josh's Excel formula did this so callers ask a clinic about every pending donor at once). Sorting by client alternates per client. Other sorts don't band.
 - Sorting (Patch 1.8): every column header sorts, first click A to Z (oldest first for dates), second Z to A. Each person's sort is saved on their own computer under their login (`bat.sort.<user id>`), so Josh's and Mayra's never collide; only entries are shared. The Sort dropdown stays for narrow screens.
 - Self-updating (Patch 1.13, Josh: having to press Ctrl+F5 to see updates "is not ideal"): the tracker stays open all day, so tabs kept old code after a push. Now it reads `version.json` with no caching at start, every 5 minutes and when the tab comes back into view. If the build differs, a green line under the toolbar says "A new version of the tracker is ready. It'll switch over on its own when you're not busy." with Update Now. It reloads by itself when the tab is in the background or untouched for a minute, and only if no pop-up is open, no box has the cursor and no textarea holds unsent text. It loads `index.html?u=<build>` so the browser can't reuse its saved page, then removes `?u=` from the address. `sessionStorage` `bat.updTried` stops a reload loop if the host is still serving the old files: after one try per build it waits for Update Now. Tabs on 1.12 or older don't have this, so everyone needed one last Ctrl+F5 to get 1.13. The Refresh button (1.8, made to apply updates in 1.14) was removed in Patch 1.20: Josh found Ctrl + F5 the surest way and wanted that "indicated very clearly". A green strip under the toolbar (`#hardRefresh`) says "Want to be sure you're on the latest? Press [Ctrl] + [F5] to reload the newest version and everyone's latest changes. Updates also arrive on their own." with key caps (`HARD_KEYS`; Mac shows Cmd + Shift + R). No icon: a refresh icon there looked clickable (Josh, Patch 1.21), so keep the strip plain text. The update line and the reconnecting banner point to Ctrl + F5 too. Automatic updates still run.
-- Live data: entries update for everyone through Supabase realtime. The line under the toolbar shows Live (green) or reconnecting (amber) and when it last updated. When the connection drops (sleep, Wi-Fi or VPN blip, long background tab), saves still work and it reconnects and reloads on its own; the amber banner says to press Ctrl + F5 if it doesn't clear. Possible later (offered Dec 3, not built): restart the connection automatically after about 30 seconds stuck.
+- Live data: entries update for everyone through Supabase realtime. The line under the toolbar shows Live (green) or reconnecting (amber) and when it last updated. When the connection drops (sleep, Wi-Fi or VPN blip, long background tab), saves still work and it reconnects and reloads on its own; the amber banner says to press Ctrl + F5 if it doesn't clear. Since Patch 1.46 a connection down for 20 seconds is restarted (`liveWatch`, every 5 seconds while the tab is visible, and when the computer comes back online), with a full refresh each time, so the list stays current even where live connections are blocked. `API.subscribe` is safe to call again. Every failed refresh retries after `RETRY_MS` (`syncFailed`).
 - Layout (Dec 3): related fields stack in one cell (donor with DOB and File #; collected with specimen; site with phone and collector; client with account; status with who touched it and the age). Below 1120px wide each entry becomes a card. Never scroll sideways.
 - Duplicates (Patch 1.16, Josh: the specimen ID "is always a unique identifier"): `checkDup` compares `specKey` (uppercase, no spaces or dashes, no leading zeros) against every other entry as the ID is typed, pasted or read from a PDF. A match shows a red box under Drug Specimen ID naming the donor and collection date, with Open That One (new entries only), and the entry can't be saved, new or edited. Before 1.16 the warning sat above the Add button and a second click added it anyway.
 - File Number is typed by hand; it comes from GDM and is in no document.
@@ -134,6 +134,9 @@ Next patch number: 1.46.
 - An entry whose account isn't on the client list keeps its saved client name when edited (1.43, A1, `ED.clientOrig` in `paintClientRes`). Removing a client from the list really does leave old entries alone now, as its toast says.
 - Escape on Add an Entry / Edit Entry closes at once only when nothing was typed; otherwise it asks for a second Escape within 4 seconds (1.43, A3, `edDirty` and the dialog's `cancel` handler). Close and Cancel still close right away.
 - Automatic redraws (live changes, the 60-second tick, the 5-minute Quest refresh) go through `renderSoon`, which waits while a status menu has the focus (1.43, A7). Direct actions still call `render`. An edited note keeps its cursor through redraws.
+- A second PDF dropped in the same form (Patch 1.46): if its specimen ID (or donor) differs from the first PDF's, the form goes back to how it was before the first PDF (`ED.snap`, `pdfSnap`, `pdfUndo`), then fills from the new one. Things typed after the first PDF, like the DOB and file number, belong to the first donor and are cleared. The same PDF again keeps them. Things typed before the first PDF are kept.
+- Half-typed notes live in `S.noteDraft` (Patch 1.46) and come back if the row leaves the list and returns. Cancel, Escape and Save clear them (`closeNote`). They also hold off automatic updates.
+- Idle limits (Patch 1.46): a focused status menu holds redraws for 1 minute, the cursor in the search box or a filter holds updates for 10 minutes. Unsent note text and open pop-ups hold updates without a limit.
 - Dates must be real: no 02/31, no future DOB; two-digit years are 2000s only if the donor would be at least 14 (1.43, A6, `realDate`, `parseDob`, `collectedOn`).
 
 ## The Suggestion Box Workflow
@@ -158,7 +161,7 @@ Push to `main`; Pages serves it at https://plex-dream-team.github.io/bat-tracker
 
 ## Testing
 
-`python3 tests/run-tests.py` (305 checks as of 1.45, 258 with SAMPLE_PDF; the PDF run waits for the reader and prints how the DOB was found and how long it took) serves the repo locally and runs the real app against `tests/mock-api.js` (has quest_sites and quest_imports, `query` and `upsertMany`; set `window.__MOCK__.noDobCol = true` or `missingCols = ['entries.site_city']` to act like a migration hasn't run), an in-memory database that copies the triggers (name stamps, status log, admin-only rules). It checks layout at 1920, 1366, 1024 and 440 wide (no sideways scrolling), sign-in, banding, notes and stamps, status changes, filters, Result In and Undo, template paste, ambiguous clients, duplicate specimen IDs, PDF autofill (with SAMPLE_PDF), the suggestion box for admin and teammate, toasts above sheets, and admin settings. Screenshots go to `tests/out/`; look at them. tests/make_test_pdfs.py makes made-up custody forms in tests/out/ (form-text, form-scan, form-p5, form-scan-p5, form-none, and from 1.15 form-gray; laid out like the real MRO copy) (needs reportlab and pdftoppm, both in the cloud session) for the page 4 zoom checks. The SQL was also run against PGlite (Postgres in WASM) with stand-ins for Supabase's auth and storage schemas.
+`python3 tests/run-tests.py` (331 checks as of 1.46, including tests/audit2.py; `ONLY=audit2` runs just those in about 30 seconds. `python3 tests/live-reconnect.py <repo> drop|close|refuse 60` checks the live connection with the real Supabase library against a fake server; run it after touching `API.subscribe`, `onLive` or `liveWatch`. Older count: 258 with SAMPLE_PDF; the PDF run waits for the reader and prints how the DOB was found and how long it took) serves the repo locally and runs the real app against `tests/mock-api.js` (has quest_sites and quest_imports, `query` and `upsertMany`; set `window.__MOCK__.noDobCol = true` or `missingCols = ['entries.site_city']` to act like a migration hasn't run), an in-memory database that copies the triggers (name stamps, status log, admin-only rules). It checks layout at 1920, 1366, 1024 and 440 wide (no sideways scrolling), sign-in, banding, notes and stamps, status changes, filters, Result In and Undo, template paste, ambiguous clients, duplicate specimen IDs, PDF autofill (with SAMPLE_PDF), the suggestion box for admin and teammate, toasts above sheets, and admin settings. Screenshots go to `tests/out/`; look at them. tests/make_test_pdfs.py makes made-up custody forms in tests/out/ (form-text, form-scan, form-p5, form-scan-p5, form-none, and from 1.15 form-gray; laid out like the real MRO copy) (needs reportlab and pdftoppm, both in the cloud session) for the page 4 zoom checks. The SQL was also run against PGlite (Postgres in WASM) with stand-ins for Supabase's auth and storage schemas.
 
 ## Admin Tasks (Josh, in Supabase)
 
@@ -178,6 +181,10 @@ Push to `main`; Pages serves it at https://plex-dream-team.github.io/bat-tracker
 
 ## Lessons Learned (Don't Repeat These)
 
+- supabase-js 2.45.4 rejoins a live channel after an ordinary drop, but never after the server closes it or refuses one rejoin (likely with an expired sign-in after the computer sleeps). Confirmed with a fake server in Audit 2. Don't assume the library recovers; `liveWatch` handles it.
+- Anything in the entry form that waits (reading a PDF, OCR, a Quest lookup) must check it's still the same form and the same PDF afterward (`stale()`), or the first donor's details can land on the second.
+- `reloadFor` runs after a save that worked, so it never throws; a failed refresh there once made a saved note look unsaved.
+- Reading more than 1,000 rows in pages needs a fixed, unique order, or rows can be skipped or repeated.
 - Blocking a dialog's `cancel` event doesn't stop Escape for good: Chrome closes the dialog after a few Escapes in a row with no click between them (from 1.12 to 1.43 the suggestion sheet could be closed this way; nothing was lost, it went to Drafts). Stop the Escape keydown itself, as sugg.js does since 1.44. The forced Choose Your Own Password screen (`#auxDialog`, `PW_FORCED`) had the same hole until 1.45; it now stops the key and reopens itself if the browser closes it any other way. A test that presses Escape once misses this; press it six times.
 - Supabase's REST update of a row that no longer exists returns no row and no error, so "saved" toasts lied after a teammate's Result In (Audit 1, A8). Check for a null result on entry updates (`isGone`, `GONE_MSG`).
 - A test that counted back 2 weekdays from today failed only on weekends (only 1 business day had passed). Date tests should use the app's own `businessDaysSince` to pick dates.
