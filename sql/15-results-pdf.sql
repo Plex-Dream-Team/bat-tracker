@@ -1,5 +1,6 @@
 -- Patch 1.48: keeps the uploaded results PDF with its entry, so it can be opened again until the entry is removed.
 -- Adds one empty text column and a private storage bucket (PDF only, 25 MB each). Changes no existing data. Safe to run twice.
+-- Applied by Claude through the Supabase connector on Dec 7, 2026 (after Josh approved in the chat).
 -- File names are "<entry id>.<random>.pdf", never a donor's name.
 -- Only signed-in people can read or add files. A file still linked to an entry can't be deleted; once the entry is removed
 -- (or has a newer PDF), any signed-in person's tracker can delete it.

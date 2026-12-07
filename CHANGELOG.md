@@ -2,6 +2,10 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Kit Update (Dec 7, 2026, after 1.48, no patch number)
+
+sql/15 applied, which turns on the results PDF feature from 1.48 (no code change). Josh asked whether PDFs would stay in Supabase after an entry is removed (they don't: deletes are permanent and Supabase's database backups don't include stored files), then said: "as long as it gets fully deleted once the entry is removed, i'm okay with it being temporarily stored in supabase. please add the pdf storage".
+
 ## Patch 1.48 (Dec 7, 2026)
 
 Josh: "can we make it so clicking on the donor name brings up the edit screen? also can we make it so the uploaded document can be accessed from the entry in case we need to reference it again? it should still be deleted once the entry is removed" and "can we move this bar up to the top? the cancel button can be renamed cancel/close and can replace the close button".
