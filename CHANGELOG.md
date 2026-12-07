@@ -2,6 +2,15 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.45 (Dec 6, 2026)
+
+Found while building 1.44; Josh: "Yes, fix it."
+- The first sign-in screen, Choose Your Own Password, closed after a few Escapes in a row (Chrome stops honoring a blocked `cancel`), so someone could keep using the temporary password until their next sign-in or reload. Confirmed with a test on 1.44 before the fix.
+- app.js, next to the `#auxDialog` handlers: a document keydown handler stops Escape while `PW_FORCED`; a `close` handler reopens the screen (typed text kept) if the browser closes it any other way. `#pwSave` sets `PW_FORCED = false` before closing, so saving still works. The ordinary Change Password box and other pop-ups still close with Escape.
+- Admin Settings, Team shows "Has a temporary password" for anyone who never picked their own.
+- Tests: 305 pass. New: six Escapes in a row, a forced close, and Change Password still closing with Escape.
+- Usage: about 210k weighted tokens, 6 steps (chat total 685k, growth 84k).
+
 ## Patch 1.44 (Dec 6, 2026)
 
 Josh: "I'd like for it to say submit another ... Let's match that. We could try what Steadies does, giving the close button a little shake so it doesn't feel broken, as long as clicking outside still doesn't close it".
@@ -587,6 +596,7 @@ Moved from HANDOFF.md in Patch 1.44, word for word.
 
 | Patch | Date | What |
 |---|---|---|
+| 1.35 | Dec 4, 2026 | New status: Follow Up |
 | 1.34 | Dec 4, 2026 | Statuses wrap instead of being cut off; edit your own notes (switches on once sql/11 is applied) |
 | 1.33 | Dec 4, 2026 | New status list (Emailed Request, Faxed Request, Escalated to Quest, Results Incoming Fax/Email; Requested removed); History shows notes only |
 | 1.32 | Dec 4, 2026 | Collector's name read off the CCF (Step 4) when the PDF text doesn't have it |

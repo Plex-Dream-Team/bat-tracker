@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.44";
+var APP_BUILD = "1.45";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -1734,6 +1734,10 @@ $("#setDialog").addEventListener("change", async function(ev){
 document.addEventListener("click", function(e){ if (e.target.closest("[data-aux-close]")){ var d = $("#auxDialog"); if (d.open) d.close(); } });
 $("#auxDialog").addEventListener("click", function(e){ if (e.target === $("#auxDialog") && !PW_FORCED) $("#auxDialog").close(); });
 $("#auxDialog").addEventListener("cancel", function(e){ if (PW_FORCED) e.preventDefault(); });
+/* Patch 1.45: blocking "cancel" isn't enough, Chrome lets repeated Escapes close a dialog anyway. While someone still has
+   to choose their own password, stop the key itself, and if the browser closes the screen some other way, put it back. */
+document.addEventListener("keydown", function(e){ if (e.key === "Escape" && PW_FORCED && $("#auxDialog").open) e.preventDefault(); });
+$("#auxDialog").addEventListener("close", function(){ if (PW_FORCED && !this.open){ this.showModal(); var f = $("#pw1"); if (f) f.focus(); } });
 
 /* ---------- sign in and start ---------- */
 $("#loginForm").addEventListener("submit", async function(e){
