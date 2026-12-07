@@ -21,7 +21,7 @@
   var LOGIN = { "u-josh": true, "u-mayra": true, "u-john": false };  /* has picked their own password */
   function addEntry(o, ageDays){
     var e = Object.assign({ id: "e" + (T.entries.length + 1), file_number:"", donor_name:"", dob:null, collected:"", collected_on:null, specimen_id:"", site_code:"", site_name:"", site_phone:"",
-      collector:"", client_account:"", client_name:"", status:"new", dob_missing:false, site_city:"", primary_id:"", created_at: iso(now - ageDays * day), created_by:null, touched_at: iso(now - ageDays * day), touched_by_name:"" }, o);
+      collector:"", client_account:"", client_name:"", status:"new", dob_missing:false, site_city:"", primary_id:"", doc_path:"", created_at: iso(now - ageDays * day), created_by:null, touched_at: iso(now - ageDays * day), touched_by_name:"" }, o);
     T.entries.push(e); return e;
   }
   var a = addEntry({ donor_name:"Pat Example", dob:"1980-02-03", file_number:"600001", collected:"11/02/2026 9:00 AM PT", collected_on:"2026-11-02", specimen_id:"1000001", site_name:"Sample Health Clinic", site_phone:"555-201-0000", collector:"Alex Collector", client_account:"11140231", client_name:"COUNTY OF SANTA BARBARA", status:"voicemail" }, 9);
@@ -43,7 +43,7 @@
     notify("entry_events"); notify("entries");
     return e;
   }
-  window.__MOCK__ = { T: T, setMe: function(id){ ME.id = id; }, noDobCol: false };  /* noDobCol: act like sql/06 hasn't run */
+  window.__MOCK__ = { docs: {}, T: T, setMe: function(id){ ME.id = id; }, noDobCol: false };  /* noDobCol: act like sql/06 hasn't run */
   function colCheck(t, row){
     if (t === "entries" && window.__MOCK__.noDobCol && row && "dob_missing" in row) throw new Error("Could not find the 'dob_missing' column of 'entries' in the schema cache");
     (window.__MOCK__.missingCols || []).forEach(function(tc){ var p = tc.split("."); if (p[0] === t && row && p[1] in row) throw new Error("Could not find the '" + p[1] + "' column of '" + t + "' in the schema cache"); });
@@ -65,6 +65,7 @@
       colCheck(t, row);
       var r = clone(row);
       if (t === "entries"){
+        if (!T.entries.length || T.entries.some(function(x){ return "doc_path" in x; })) r = Object.assign({ doc_path: "" }, r);  /* like the real database, a new row comes back with every column */
         r = Object.assign({ id: "e" + Date.now() + Math.floor(Math.random() * 1000), created_at: new Date().toISOString(), touched_at: new Date().toISOString(), touched_by_name: myName(), created_by: ME.id, dob:null, dob_missing:false }, r);
         T.entries.push(r); addEvent({ entry_id: r.id, kind:"created", body:"Added the entry" });
       } else if (t === "sites"){ r.id = r.id || "s" + Date.now(); T.sites.push(r); }
@@ -128,6 +129,13 @@
       throw new Error("unknown function " + fn);
     },
     subscribe: function(fn){ listeners.push(fn); setTimeout(function(){ fn("__status", "SUBSCRIBED"); }, 0); return {}; },
+    /* copies sql/15: adding needs a live entry, and a file an entry links to can't be deleted */
+    docs: {
+      upload: async function(name, file){ var M = window.__MOCK__; if (M.docDelay) await new Promise(function(r){ setTimeout(r, M.docDelay); }); if (M.docFail) throw new Error("Failed to fetch"); if (!T.entries.some(function(e){ return e.id === name.split(".")[0]; })) throw new Error("new row violates row-level security policy"); M.docs[name] = { file: file, created_at: new Date().toISOString() }; },
+      download: async function(name){ var d = window.__MOCK__.docs[name]; if (!d) throw new Error("Object not found"); return d.file; },
+      list: async function(q){ return Object.keys(window.__MOCK__.docs).filter(function(n){ return !q || n.indexOf(q) !== -1; }).map(function(n){ return { name: n, created_at: window.__MOCK__.docs[n].created_at }; }); },
+      remove: async function(names){ var M = window.__MOCK__; if (M.docDelFail) throw new Error("Failed to fetch"); names.forEach(function(n){ if (T.entries.some(function(e){ return e.doc_path === n; })) throw new Error("The file wasn't deleted"); delete M.docs[n]; }); }
+    },
     storage: {
       upload: async function(path){ return path; },
       remove: async function(){},

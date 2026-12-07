@@ -2,6 +2,18 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.48 (Dec 7, 2026)
+
+Josh: "can we make it so clicking on the donor name brings up the edit screen? also can we make it so the uploaded document can be accessed from the entry in case we need to reference it again? it should still be deleted once the entry is removed" and "can we move this bar up to the top? the cancel button can be renamed cancel/close and can replace the close button".
+- Donor name: `.name-edit` in `rowHTML`, click or Enter. A drag-select over the name doesn't open it.
+- Form: the Save bar moved from the bottom into a sticky header (`.ed-head`) with one Cancel/Close; the error line moved with it. `scroll-padding` on the dialog keeps a focused box from hiding behind it.
+- Results PDF: `API.docs` (api.js), `keepDoc`, `dropDocs`, `sweepDocs`, `openDoc`, `docsOn`, `DOC_MAX` (25 MB), `ED.file`, `DOC_SVG`; sql/15-results-pdf.sql adds `entries.doc_path`, the private `result-pdfs` bucket and its rules. This reverses the original "never uploaded" design, at Josh's request. Considered and dropped: signed links (anyone with the link could open it until it expired); file names with the donor's name.
+- Found by a test: the upload started before the "Changes saved" message, which covered a quick failure's warning. It now starts last.
+- The connector refused sql/15 pending Josh's OK, so the feature checks for `doc_path` and stays off until it's there (old wording, no uploads, no warnings).
+- Tests: tests/patch148.py (40 checks), 401 in all. The storage rules themselves are only copied in the mock; check with a real PDF once sql/15 is in.
+
+Usage: about 700k weighted tokens, 14 steps, before publishing (chat total 1.86M, which also covers the handoff trim and 1.47).
+
 ## Patch 1.47 (Dec 7, 2026)
 
 Josh: "when documents are uploaded, is the Primary ID field being captured? If not, i want it captured so it can be searchable in the search bar" and "can we add some sort of 'clear search' button underneath the search bar". It wasn't captured; the "Primary ID" heading was only a landmark for finding the donor's name.
@@ -803,6 +815,7 @@ Moved from HANDOFF.md in Patch 1.44, word for word.
 
 | Patch | Date | What |
 |---|---|---|
+| 1.38 | Dec 4, 2026 | Active header pill filled in with a check; Clear Filters pill when any filter is on |
 | 1.37 | Dec 4, 2026 | Header pills are clickable: pending shows all, need follow-up turns on that filter |
 | 1.36 | Dec 4, 2026 | A note takes an entry out of Needs Follow-Up for 2 business days (adjustable), with a "Back in…" date |
 | 1.35 | Dec 4, 2026 | New status: Follow Up |

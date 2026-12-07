@@ -67,6 +67,20 @@
       TABLES.forEach(function(t){ ch.on("postgres_changes", { event: "*", schema: "public", table: t }, function(){ if (ch === liveCh) onTable(t); }); });
       ch.subscribe(function(status){ if (ch === liveCh) onTable("__status", status); });
     },
+    /* Patch 1.48: the results PDF kept with each entry (private bucket, sql/15) */
+    docs: {
+      upload: async function(name, file){ fail(await sb.storage.from("result-pdfs").upload(name, file, { contentType: "application/pdf", upsert: false })); },
+      download: async function(name){ return fail(await sb.storage.from("result-pdfs").download(name)); },
+      list: async function(search){
+        var all = [], size = 1000;
+        for (;;){
+          var rows = fail(await sb.storage.from("result-pdfs").list("", { limit: size, offset: all.length, search: search || undefined, sortBy: { column: "name", order: "asc" } })) || [];
+          all = all.concat(rows); if (rows.length < size) return all;
+        }
+      },
+      /* Storage says nothing when a rule blocks a delete; it just returns fewer files */
+      remove: async function(names){ var r = fail(await sb.storage.from("result-pdfs").remove(names)) || []; if (r.length < names.length) throw new Error("The file wasn't deleted"); }
+    },
     storage: {
       upload: async function(path, file){ fail(await sb.storage.from("suggestion-shots").upload(path, file, { contentType: file.type || "image/png", upsert: false })); return path; },
       remove: async function(paths){ fail(await sb.storage.from("suggestion-shots").remove(paths)); },

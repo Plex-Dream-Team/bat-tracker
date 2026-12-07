@@ -1,6 +1,6 @@
 # BAT Tracker Handoff
 
-Snapshot as of Dec 7, 2026. Live version: Patch 1.47 (Dec 7, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
+Snapshot as of Dec 7, 2026. Live version: Patch 1.48 (Dec 7, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
 
 ## Start Here (for the New Chat)
 
@@ -26,7 +26,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 2. Add a CHANGELOG.md entry at the top (what, why in Josh's words, code names, tests).
 3. Update the parts of this file that describe how things work now.
 4. Run the tests, commit, push to `main`. GitHub Pages republishes in a minute or two. Open tabs update themselves within about 5 to 15 minutes (Patch 1.13); Josh doesn't need to refresh.
-5. Database changes go in a new numbered file in `sql/` (next is `15-...sql`), written to be safe to run twice. Apply it with the connector's `apply_migration` and say so at the top of the file. If the connector refuses (its safety check can block changes to donor rows), leave it unapplied, say so in the file, and tell Josh he can paste it into Supabase, SQL Editor, and click Run.
+5. Database changes go in a new numbered file in `sql/` (next is `16-...sql`), written to be safe to run twice. Apply it with the connector's `apply_migration` and say so at the top of the file. If the connector refuses (its safety check can block changes to donor rows), leave it unapplied, say so in the file, and tell Josh he can paste it into Supabase, SQL Editor, and click Run.
 6. Mark suggestion items done with `update public.suggestions set status = 'done', done_note = '...' where id = '...'` through the connector. Josh's standing approval (Dec 3, 2026): "i don't want you to ask for permission to mark items as done. i just want you to do it once they are done." If the safety check refuses, retry once citing that, then give him `done <id>: <note>` lines for Paste Done Notes.
 7. Send Josh a zip of the repo (`git archive -o bat-tracker-devkit.zip HEAD`) with SendUserFile, and give patch notes.
 
@@ -45,6 +45,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 
 | Patch | Date | What |
 |---|---|---|
+| 1.48 | Dec 7, 2026 | Donor name opens the entry; Save and Cancel/Close at the top of the form; results PDF kept with the entry and deleted with it (off until sql/15 runs) |
 | 1.47 | Dec 7, 2026 | Primary ID read from the results PDF, saved, shown and searchable; Clear Search button under the search box |
 | 1.46 | Dec 6, 2026 | Audit 2: 12 fixes (live connection restarts itself, second PDF no longer keeps the first donor's details, half-typed notes survive filters, and more) |
 | 1.45 | Dec 6, 2026 | Fix: repeated Escape could skip the Choose Your Own Password screen on first sign-in |
@@ -54,14 +55,14 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 | 1.41 | Dec 4, 2026 | Search no longer matches or highlights collector names |
 | 1.40 | Dec 4, 2026 | Quest site list line moved into the green header (bar under the list only under 1121px); note box status menu removed |
 | 1.39 | Dec 4, 2026 | Site name read from the CCF too; Site Box zoom when it can't be read (handwritten); a ZIP no longer fills Site Code; search bar and column headings stay on screen while scrolling (700px and wider) |
-| 1.38 | Dec 4, 2026 | Active header pill filled in with a check; Clear Filters pill when any filter is on |
 
 Older patches: the table at the end of CHANGELOG.md.
 
-Next patch number: 1.48.
+Next patch number: 1.49.
 
 ## Open Items and Parked Ideas
 
+- **Waiting on Josh: sql/15-results-pdf.sql isn't applied yet.** The connector refused it on Dec 7 until he approves in the chat (or he runs it in the SQL Editor). Until then the 1.48 PDF feature stays off by itself. Once it's applied, no push is needed; check it with one real PDF, then remove this line and fix the migrations line in Architecture Map.
 - Supabase's own warnings are expected: leaked password protection needs the Pro plan (Audit 1, A16); admin_team, admin_temp_password, is_admin and my_name are callable by signed-in users on purpose (the first two check for the admin; access rules need the last two); the three indexes from sql/13 may show as "unused". Not bugs.
 - Four imported entries were flagged to Josh on Dec 3 for a check in the app (a collection date that looks like a typo, a specimen ID that may have lost a leading zero, a name that may be reversed and a site name spelling). Details are in the chat, not here, because this repo is public.
 - Possible later: show each site's local time now, to help pick call times. Base it on the state in Site City, State, not the zone in ESP's collected time (Josh: "ESP always defaults to central time regardless"). Not built.
@@ -96,6 +97,9 @@ Next patch number: 1.48.
 - Site emails (1.27): stored only on the remembered site (`sites.email`), never on the entry, because Josh wanted them "remembered ... even after entries are deleted". Several allowed (`fmtEmails`); a bad address, or an email without a site name, blocks the save. Clearing it on an existing entry clears the site's email (`ED.emailWas`). In the CSV, not searched. (full notes: Site Emails)
 - Search covers exactly seven fields Josh picked (1.42, 1.47): donor name, file number, Primary ID, specimen ID, site name (Quest's name), client name and client account. Not DOB, dates, city, phone, email, collector or notes. To add one back, add it to `searchHit` and add `sq` to the element that shows it in `rowHTML`. (full notes: Search)
 - Clear Search (1.47, Josh): `#qClear` under the search box, shown while it has text (`paintClearSearch`). It clears only the search; other filters stay. The toolbar's Clear Filters (`#fClear`) shows only when a filter other than the search is on, because it pushed Add Entry to a second line at 1366; the header pill still shows for any filter.
+- Results PDF (1.48, Josh: "accessed from the entry in case we need to reference it again? it should still be deleted once the entry is removed"). The PDF dropped in the form is uploaded after the entry saves (`keepDoc`; the row says "Saving PDF…", `S.docUp`) to the private bucket `result-pdfs` as `<entry id>.<random>.pdf`, linked from `entries.doc_path`. View PDF on the row and in Edit Entry (`openDoc`) fetches it with the person's sign-in and opens it in a new tab, so there's no shareable link. Dropping another replaces it. Result In deletes the entry, then its files (`dropDocs`); `sweepDocs` (15 seconds after load, then every 30 minutes) clears anything left behind. The database refuses to delete a file an entry still links to, and refuses uploads for entries that don't exist. These files hold everything on the results and CCF, so the "no SSNs" trimming on Primary ID doesn't cover them. Never put one in the repo.
+- Donor name opens Edit Entry (1.48, Josh): `.name-edit`, a span with role="button" so the name can still be selected to copy and highlighted by the search.
+- Form buttons (1.48, Josh): Save Changes and one Cancel/Close are in `.ed-head`, which stays at the top while the form scrolls. `#edErr` is there too. Cancel/Close has the starting focus so a stray Enter doesn't save.
 - Primary ID (1.47, Josh wanted it captured "so it can be searchable"): the first column of the Result Detail table on page 1, on finished and pending results. Usually the state plus the driver's license number, so treat it as donor data: never in the repo. `parseResultPdf` returns `pid`; it's `entries.primary_id` (sql/14), `fPid` in the form, "ID ..." under File # in the list, and a CSV column. An ID shaped like a Social Security number (9 digits, dashes or not) keeps only its last four (`tidyPid`, `SSN_RE`, `trimPid`), because Josh said no SSNs on the tracker; searching the full number still finds it. Entries added before 1.47 have none until someone opens Edit and drops the PDF again or types it.
 - Matches are highlighted in yellow (`highlightSearch`, `mark.hit`) only inside `.sq` elements, skipping buttons (1.26: Josh had to hunt for what matched).
 - The Result In button carries a small "Removes Entry" line (`.got-l`, 1.25, Josh: it "also serves as a way to delete"). There is no Undo.
@@ -116,7 +120,7 @@ Next patch number: 1.48.
 - File Number is typed by hand; it comes from GDM and is in no document.
 - DOB is needed because clinics always ask for it on follow-up calls. It's often handwritten on the CCF page of the results PDF, so it isn't read automatically; the app zooms that page to just the Date of Birth line beside the DOB box. How `dobBox` finds the line, in order: the page's text; on scans, OCR (`ocrDobBox`, Tesseract in vendor/ocr, on the computer, nothing uploaded) over `OCR_AREA`, matched loosely by `findDobLabel` (within 2 edits of "of birth"); landmarks on the same read (`anchorDobBox`: the Evening/Daytime phone row, then the collection date); the same again at 2x and 4x; then `scanInfo` with `DOB_IN_FORM`; last resort `DOB_BOX`. The hint says which was used (`page._dobHow`, `page._ocrBy`), and a failure names the reason and offers Try Reading Again (`#pvRetry`). The form never waits for it. Typing a DOB adds the slashes. Converting the page to pure black and white before reading was tried and was worse. The name menu shows "Version <APP_BUILD>" so Josh can say which one he's on. (full notes: DOB Zoom)
 - Finding the CCF page (1.11, 1.15, 1.31): `findDobPage` checks pages 3 on (and page 2 when it's a scan), best match first: "Date of Birth" plus custody form wording, "Date of Birth" alone, custody wording alone, then a scanned page (4, then 5), skipping any whose DOB spot is grayed out (that's the lab's copy). No match ticks "No DOB on the CCF", which anyone can also tick by hand; typing a DOB unticks it, ticking clears the DOB. Saved in `entries.dob_missing`; the list and the CSV show "No DOB on CCF". (full notes: CCF Page)
-- PDF autofill reads the first two pages' text in the browser with pdf.js; the file is never uploaded or saved. It fills donor (flipped to First Last), collected, specimen ID, account (and so the client), site phone, collector and site code. Site names come from Quest's list, the remembered sites (table `sites`, by code, phone or name) or the CCF.
+- PDF autofill reads the first two pages' text in the browser with pdf.js; and since 1.48 the file is also kept with the entry (see Results PDF). It fills donor (flipped to First Last), collected, specimen ID, account (and so the client), site phone, collector and site code. Site names come from Quest's list, the remembered sites (table `sites`, by code, phone or name) or the CCF.
 - Clients: the account number decides the client. COUNTY OF KINGS has two accounts: 11135419 (DOT) and 11141116, named "COUNTY OF KINGS - NON DOT" to match the list's other NON DOT names. SIERRA COUNTY has two accounts with the same name; typing the name asks which. CITY OF DIXON is one client (Josh dropped the FMCSA and FTA split, Aug 2026). The full list is in Supabase, not the repo.
 - Name rule: "Last, First" (with a comma) flips to "First Last"; no comma means it's already First Last. ALL CAPS names get title case.
 - Backwards names (1.11, 1.15): when a name looks last name first, an amber box asks "Is this name backwards?" and Save waits for an answer. It asks when a name is typed, pasted or read from a PDF (comma names too, after the flip), never just from opening an existing entry. `reversedName` uses `FIRST_NAMES` and `SURNAMES` in app.js and leaves names that work both ways alone. If it misses a name or asks wrongly, add the word to the right list. (full notes: Backwards Names)
@@ -130,7 +134,7 @@ Next patch number: 1.48.
 
 - The entry form saves only what was changed in it (1.43): `openEntry` keeps `ED.start` (from `formRow()`) and `saveEntry` sends just the differences, so a teammate's change to another field isn't undone. Same field, the later save wins.
 - An entry whose account isn't on the client list keeps its saved client name when edited (1.43, `ED.clientOrig` in `paintClientRes`), so removing a client leaves old entries alone.
-- Escape on Add an Entry / Edit Entry closes at once only when nothing was typed; otherwise it asks for a second Escape within 4 seconds (1.43, A3, `edDirty` and the dialog's `cancel` handler). Close and Cancel still close right away.
+- Escape on Add an Entry / Edit Entry closes at once only when nothing was typed; otherwise it asks for a second Escape within 4 seconds (1.43, A3, `edDirty` and the dialog's `cancel` handler). Cancel/Close still closes right away.
 - Automatic redraws (live changes, the 60-second tick, the 5-minute Quest refresh) go through `renderSoon`, which waits while a status menu has the focus (1.43, A7). Direct actions still call `render`. An edited note keeps its cursor through redraws.
 - A second PDF dropped in the same form (1.46): if its specimen ID or donor differs, the form goes back to how it was before the first PDF (`ED.snap`, `pdfSnap`, `pdfUndo`), then fills from the new one. Anything typed after the first PDF belongs to that donor and is cleared; the same PDF again keeps it.
 - Half-typed notes live in `S.noteDraft` (Patch 1.46) and come back if the row leaves the list and returns. Cancel, Escape and Save clear them (`closeNote`). They also hold off automatic updates.
@@ -159,9 +163,9 @@ Push to `main`; Pages serves it at https://plex-dream-team.github.io/bat-tracker
 
 ## Testing
 
-`python3 tests/run-tests.py` serves the repo locally and runs the real app against `tests/mock-api.js`, an in-memory database that copies the triggers and admin-only rules (361 checks as of 1.47). Screenshots go to `tests/out/`; look at them.
+`python3 tests/run-tests.py` serves the repo locally and runs the real app against `tests/mock-api.js`, an in-memory database that copies the triggers and admin-only rules (401 checks as of 1.48). Screenshots go to `tests/out/`; look at them.
 
-- `ONLY=audit2` runs just tests/audit2.py (about 30 seconds); `ONLY=patch147` just the Primary ID and Clear Search checks.
+- `ONLY=audit2` runs just tests/audit2.py (about 30 seconds); `ONLY=patch147` just the Primary ID and Clear Search checks; `ONLY=patch148` the results PDF, donor name and form button checks.
 - `SAMPLE_PDF=<path>` adds the PDF autofill checks and prints how the DOB was found and how long it took.
 - `python3 tests/live-reconnect.py <repo> drop|close|refuse 60` checks the live connection with the real Supabase library against a fake server. Run it after touching `API.subscribe`, `onLive` or `liveWatch`.
 - `window.__MOCK__.noDobCol = true` or `missingCols = ['entries.site_city']` acts like a migration hasn't run.
@@ -180,7 +184,7 @@ The SQL was also run against PGlite (Postgres in WASM) with stand-ins for Supaba
 
 - Tables (sql/01-schema.sql): `profiles` (display_name, is_admin), `clients` (account, name), `quest_sites` (09: Quest's whole list by code, removed_on for dropped sites; signed-in read, insert, update; no delete) and `quest_imports` (09: one row per uploaded list, unique list_date, imported_by_name stamped by trigger), `sites` (code, name, phone, city from 07, email from 08; no link to entries, so removing an entry never removes its site; every signed-in user can write), `entries` (one row per missing result; dob is a date, dob_missing a yes/no from 06, collected is the text as shown plus collected_on for sorting; status; touched_at and touched_by_name), `entry_events` (note, status or created; author_name stamped by trigger), `suggestions`, `settings` (key "aging"). RLS on all; anon has no access. Realtime publication on all seven.
 - api.js: the only file that talks to Supabase. `API.loadAll`, `load`, `insert`, `update(table, id, patch, key)`, `upsert`, `remove`, `rpc(fn, args)`, `subscribe`, `storage.*`, `auth.*`.
-- Database functions for the admin: `admin_team()` and `admin_temp_password(target, pw)` (sql/03). Migrations 01 to 14 are applied; next file is `15-...sql`. Tests swap in `window.__BAT_API__`.
+- Database functions for the admin: `admin_team()` and `admin_temp_password(target, pw)` (sql/03). Migrations 01 to 14 are applied, 15 is waiting on Josh; next file is `16-...sql`. Tests swap in `window.__BAT_API__`.
 - app.js, by area (state is `S`: entries, events, clients, sites, filters `S.f`):
   - List: `render`, `renderSoon`, `rowHTML`, `SORTS`, `sortEntries`, `headHTML`, `loadMySort`/`saveMySort`, `groupKey` (banding), `siteMoreHTML` and `showSite` (site flag), `exportCsv`. The sticky-bar measurer after the fDue listener sets `--topH` and `--barH` and toggles `.bar.stuck`.
   - Aging: `collectionAge`, `businessDaysSince`, `businessDaysBetween`, `holidaysFor`, `ageLevel` ("green" or "red"), `needsFollowUp`, `followUpFrom` (Oldest Touched sort only).

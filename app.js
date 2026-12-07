@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.47";
+var APP_BUILD = "1.48";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -22,6 +22,7 @@ var STATUSES = [
   { k:"incoming_fax", label:"Results Incoming (Fax)" },
   { k:"incoming_email", label:"Results Incoming (Email)" }
 ];
+var DOC_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>';
 var CHEV_SVG = '<svg class="sf-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 function statusLabel(k){ var s = STATUSES.find(function(x){ return x.k === k; }); return s ? s.label : k; }
 
@@ -347,7 +348,7 @@ async function checkForUpdate(){
   return UPD.pending;
 }
 function updateBusy(){
-  if (document.querySelector("dialog[open]")) return true;
+  if (document.querySelector("dialog[open]") || S.docUp.size) return true;   /* 1.48: a PDF is still being saved */
   /* 1.46 (B8): the cursor sitting in the search box or a filter counts for 10 minutes, not forever */
   var a = document.activeElement;
   if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && Date.now() - UPD.last < 10 * 60000) return true;
@@ -549,7 +550,7 @@ function rowHTML(e, cls){
   var hist = ev.filter(function(v){ return v.kind === "note"; });  /* 1.33 (Josh): History shows notes only, no status changes */
   var opts = STATUSES.map(function(s){ return '<option value="' + s.k + '"' + (s.k === e.status ? " selected" : "") + '>' + s.label + '</option>'; }).join("");
   return '<div class="cols row' + cls + '" data-id="' + e.id + '">' +
-    '<div class="c" data-l="Donor"><div class="main sq">' + (esc(e.donor_name) || '<span class="note-empty">No name</span>') + '</div>' +
+    '<div class="c" data-l="Donor"><div class="main sq"><span class="name-edit" role="button" tabindex="0" data-edit="' + e.id + '" title="Click to open this entry">' + (esc(e.donor_name) || '<span class="note-empty">No name</span>') + '</span></div>' +
       '<div class="sub">' + (e.dob ? 'DOB <b class="copyable mono" data-copy="' + esc(showDob(e.dob)) + '" title="Click to copy">' + esc(showDob(e.dob)) + '</b>' : e.dob_missing ? '<button type="button" class="missing quiet" data-edit="' + e.id + '" data-focus="fDob" title="The CCF in the results PDF had no date of birth. Click to add one.">No DOB on CCF</button>' : '<button type="button" class="missing" data-edit="' + e.id + '" data-focus="fDob">Add DOB</button>') + '</div>' +
       '<div class="sub">' + (e.file_number ? 'File # <b class="copyable mono sq" data-copy="' + esc(e.file_number) + '" title="Click to copy">' + esc(e.file_number) + '</b>' : '<button type="button" class="missing" data-edit="' + e.id + '" data-focus="fFile">Add File #</button>') + '</div>' +
       (e.primary_id ? '<div class="sub">ID <b class="copyable mono sq" data-copy="' + esc(e.primary_id) + '" title="Primary ID from the results. Click to copy">' + esc(e.primary_id) + '</b></div>' : "") + '</div>' +
@@ -576,7 +577,8 @@ function rowHTML(e, cls){
         (hist.length ? '<button type="button" class="linkish" data-hist="' + e.id + '" aria-expanded="' + histOpen + '">' + (histOpen ? "Hide History" : "History · " + hist.length) + '</button>' : "") + '</div>' +
       (noteOpen ? noteFormHTML(e) : "") +
       (histOpen && hist.length ? histHTML(hist) : "") + '</div>' +
-    '<div class="c c-acts"><div class="acts"><button type="button" class="btn got" data-got="' + e.id + '" title="Marks the result as in and removes this entry for everyone. You\'ll be asked to confirm.">' + CHECK_I + '<span class="got-l"><span>Result In</span><small>Removes Entry</small></span></button><button type="button" class="btn ghost" data-edit="' + e.id + '">' + EDIT_I + 'Edit</button></div></div>' +
+    '<div class="c c-acts"><div class="acts"><button type="button" class="btn got" data-got="' + e.id + '" title="Marks the result as in and removes this entry for everyone. You\'ll be asked to confirm.">' + CHECK_I + '<span class="got-l"><span>Result In</span><small>Removes Entry</small></span></button><button type="button" class="btn ghost" data-edit="' + e.id + '">' + EDIT_I + 'Edit</button>' +
+      (S.docUp && S.docUp.has(e.id) ? '<span class="doc-up" role="status">Saving PDF…</span>' : e.doc_path ? '<button type="button" class="btn ghost" data-doc="' + e.id + '" title="Opens the results PDF in a new tab">' + DOC_SVG + 'View PDF</button>' : "") + '</div></div>' +
   '</div>';
 }
 /* Patch 1.40 (Josh): "we don't need this keep status option". The note box no longer has its own status menu;
@@ -672,7 +674,7 @@ function resultIn(id){
   var bits = [e.specimen_id ? "specimen " + e.specimen_id : "", siteName(e), e.client_name].filter(Boolean).join(" · ");
   openAuxHTML('<div class="sheet-head"><h2>Remove This Entry?</h2></div>' +
     '<div class="confirm-who"><b>' + esc(e.donor_name || "This entry") + '</b>' + (bits ? '<span>' + esc(bits) + '</span>' : "") + '</div>' +
-    '<p>Marking the result as in removes this row from the tracker for everyone, along with its notes and history.</p>' +
+    '<p>Marking the result as in removes this row from the tracker for everyone, along with its notes' + (e.doc_path ? ", history and results PDF" : " and history") + '.</p>' +
     '<p class="confirm-warn">This can\'t be undone.</p>' +
     '<div class="row-btns"><button type="button" class="btn danger-fill" id="riYes" data-id="' + esc(id) + '">' + CHECK_I + 'Yes, Remove It</button><button type="button" class="btn ghost" data-aux-close id="riNo" autofocus>Cancel</button></div>');
   setTimeout(function(){ var n = $("#riNo"); if (n) n.focus(); }, 30);
@@ -686,6 +688,7 @@ async function confirmResultIn(id){
     var row = $('.row[data-id="' + id + '"]'); if (row) row.style.opacity = ".15";
     setTimeout(function(){ S.entries = S.entries.filter(function(x){ return x.id !== id; }); S.events = S.events.filter(function(v){ return v.entry_id !== id; }); render(); }, 180);
     toast("Result in. " + name + " removed from the tracker.");
+    if (API.docs && e && "doc_path" in e) dropDocs(id).catch(function(){ toast(name + " is removed, but the results PDF couldn't be deleted yet. The tracker will keep trying.", null, null, 9000); setTimeout(sweepDocs, RETRY_MS); });
   } catch(err){ if (btn){ btn.disabled = false; btn.textContent = "Yes, Remove It"; } toast("Couldn't remove that entry. " + errMsg(err)); }
 }
 document.addEventListener("click", function(e){ var y = e.target.closest("#riYes"); if (y) confirmResultIn(y.dataset.id); });
@@ -708,11 +711,68 @@ async function delEvent(evId){
   catch(err){ toast("Couldn't remove the note. " + errMsg(err)); }
 }
 
+/* ---------- the results PDF kept with each entry (Patch 1.48, Josh; sql/15) ----------
+   Private files named "<entry id>.<random>.pdf", linked from entries.doc_path. Result In deletes the entry, then its file.
+   If that second step fails, or a tab closes partway, sweepDocs clears leftovers. The database refuses to delete a file that
+   an entry still links to, so a sweep can't remove one that's in use. */
+var DOC_MAX = 25 * 1024 * 1024;
+S.docUp = new Set();
+/* off until sql/15 has run (entries get doc_path); with an empty tracker there is nothing to tell by, so assume on */
+function docsOn(){ return !!API.docs && (!S.entries.length || S.entries.some(function(x){ return "doc_path" in x; })); }
+async function keepDoc(id, file, who){
+  if (!API.docs) return;
+  if (file.size > DOC_MAX){ toast("That PDF is over 25 MB, so it wasn't kept with the entry. The details are saved.", null, null, 9000); S.docUp.delete(id); renderSoon(); return; }
+  var name = id + "." + Math.random().toString(36).slice(2, 10) + Date.now().toString(36) + ".pdf";
+  S.docUp.add(id); renderSoon();
+  try {
+    await API.docs.upload(name, file);
+    var row = await API.update("entries", id, { doc_path: name });
+    if (!row){ await API.docs.remove([name]); return; }   /* removed by a teammate meanwhile */
+    await dropDocs(id, name).catch(function(){});         /* an earlier PDF this one replaces */
+    await reloadFor(["entries"]);
+  } catch(err){ toast("The results PDF wasn't kept for " + (who || "this entry") + ". The details are saved. Open Edit and drop the PDF again. " + errMsg(err), null, null, 12000); }
+  finally { S.docUp.delete(id); renderSoon(); }
+}
+/* deletes an entry's files, except the one to keep */
+async function dropDocs(id, keep){
+  var names = (await API.docs.list(id)).map(function(f){ return f.name; }).filter(function(n){ return n.indexOf(id + ".") === 0 && n !== keep; });
+  if (names.length) await API.docs.remove(names);
+}
+async function sweepDocs(){
+  if (!S.loaded || !docsOn()) return;
+  try {
+    var files = await API.docs.list(""); if (!files.length) return;
+    var idOf = function(f){ return f.name.split(".")[0]; }, rows = await API.query("entries", { cols: "id,doc_path", order: "id" });
+    var by = new Map(rows.map(function(r){ return [r.id, r.doc_path]; })), hourAgo = Date.now() - 3600000;
+    /* an unlinked file for a live entry may be a teammate's upload still in progress, so those wait an hour */
+    var gone = files.filter(function(f){ return !by.has(idOf(f)) || (by.get(idOf(f)) !== f.name && new Date(f.created_at).getTime() < hourAgo); }).map(function(f){ return f.name; });
+    if (gone.length) await API.docs.remove(gone);
+  } catch(err){}
+}
+setTimeout(sweepDocs, 15000); setInterval(sweepDocs, 30 * 60000);
+/* Opens in its own tab. The file is fetched with the person's sign-in, so there's no link that works for anyone else. */
+async function openDoc(id){
+  var e = S.entries.find(function(x){ return x.id === id; }); if (!e || !e.doc_path) return;
+  var w = window.open("", "_blank");
+  if (!w){ toast("The browser blocked the new tab. Allow pop-ups for the tracker and try again."); return; }
+  try { w.document.title = "Results PDF"; w.document.body.style.cssText = "font:16px system-ui,sans-serif;color:#2B2F2D;padding:24px"; w.document.body.textContent = "Opening the results PDF…"; } catch(x){}
+  try {
+    var blob = await API.docs.download(e.doc_path), url = URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
+    w.location.replace(url); setTimeout(function(){ URL.revokeObjectURL(url); }, 10 * 60000);
+  } catch(err){ try { w.close(); } catch(x){} toast("Couldn't open the PDF. " + errMsg(err)); }
+}
+window.addEventListener("beforeunload", function(ev){ if (S.docUp.size && !window.__nofx){ ev.preventDefault(); ev.returnValue = ""; } });
+
 /* ---------- list events ---------- */
+$("#list").addEventListener("keydown", function(ev){ if ((ev.key === "Enter" || ev.key === " ") && ev.target.classList.contains("name-edit")){ ev.preventDefault(); openEntry(ev.target.dataset.edit); } });
 $("#list").addEventListener("click", function(ev){
   var b;
   if ((b = ev.target.closest("[data-copy]"))){ copyText(b.dataset.copy); return; }
-  if ((b = ev.target.closest("[data-edit]"))){ openEntry(b.dataset.edit, b.dataset.focus); return; }
+  if ((b = ev.target.closest("[data-doc]"))){ openDoc(b.dataset.doc); return; }
+  if ((b = ev.target.closest("[data-edit]"))){
+    if (b.classList.contains("name-edit") && String(window.getSelection() || "").trim()) return;  /* dragging over a name to copy it isn't a click */
+    openEntry(b.dataset.edit, b.dataset.focus); return;
+  }
   if ((b = ev.target.closest("[data-sort]"))){
     var k = b.dataset.sort; S.f.dir = S.f.sort === k && S.f.dir === "asc" ? "desc" : "asc"; S.f.sort = k; saveMySort(); render();
     var nb = $('.lh [data-sort="' + k + '"]'); if (nb) nb.focus({ preventScroll: true });
@@ -812,11 +872,17 @@ function openEntry(id, focus){
   var clOpts = S.clients.map(function(c){ return '<option value="' + esc(c.name + " (" + c.account + ")") + '">'; }).join("");
   var stOpts = STATUSES.map(function(s){ return '<option value="' + s.k + '"' + ((e ? e.status : "new") === s.k ? " selected" : "") + '>' + s.label + '</option>'; }).join("");
   $("#edBody").innerHTML =
-    '<div class="sheet-head"><h2 id="edTitle">' + (e ? "Edit Entry" : "Add an Entry") + '</h2><button type="button" class="btn ghost" data-ed-close>Close</button></div>' +
+    '<div class="sheet-head ed-head"><h2 id="edTitle">' + (e ? "Edit Entry" : "Add an Entry") + '</h2>' +
+      /* Patch 1.48 (Josh): Save and Cancel/Close sit here and stay on screen while the form scrolls. Errors show here too, next to
+         Save. Cancel/Close starts with the focus, so a stray Enter doesn't save. */
+      '<span class="kbd-hint">' + (/Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘" : "Ctrl") + '+Enter saves</span>' +
+      '<button type="button" class="btn primary" id="edSave">' + (e ? "Save Changes" : "Add to the Tracker") + '</button><button type="button" class="btn ghost" data-ed-close autofocus>Cancel/Close</button>' +
+      '<p class="f-err" id="edErr" role="alert" hidden></p></div>' +
     '<div class="ed no-prev" id="edGrid"><div class="ed-form">' +
       '<label class="drop" id="edDrop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 18v-6M9 15l3 3 3-3"/></svg>' +
-        '<span class="dt"><b id="edDropT">Drop the results PDF here</b><span id="edDropS">It fills in the details for you. The file is read on this computer and never uploaded.</span></span>' +
+        '<span class="dt"><b id="edDropT">Drop the results PDF here</b><span id="edDropS">' + (e && e.doc_path ? "Dropping another one replaces the PDF saved with this entry." : !docsOn() ? "It fills in the details for you. The file is read on this computer and never uploaded." : "It fills in the details and stays with the entry so the team can open it again. It’s deleted when the entry is removed.") + '</span></span>' +
         '<span class="btn small">Choose File</span><input type="file" accept="application/pdf,.pdf" class="sr" id="edFile"></label>' +
+      (e && e.doc_path ? '<div class="doc-line"><span>Results PDF saved with this entry</span><button type="button" class="btn small" data-doc="' + e.id + '">' + DOC_SVG + 'View PDF</button></div>' : "") +
       '<details class="pz"' + (e ? "" : "") + '><summary>Or paste the details</summary><div class="paste-box">' +
         '<label class="sr" for="edPaste">Paste details</label><textarea id="edPaste" placeholder="Donor Name: Last, First&#10;Account Number: 11140231&#10;Collected: 09/18/2026 11:42 AM PT&#10;Specimen ID: 7956539377&#10;site: Med Plus Central Coast&#10;collector: Eddie Navarro&#10;phone: 805-614-9000"></textarea>' +
         '<div class="row-btns"><button type="button" class="btn small" id="edPasteGo">Fill In From This</button><span class="hint" style="font-size:13px">"Last, First" names are flipped for you.</span></div></div></details>' +
@@ -839,8 +905,7 @@ function openEntry(id, focus){
         fld("fSiteCode", "Site Code", e && e.site_code, "", "From the PDF, e.g. CA682") +
         (e ? "" : '<div class="fld full"><label class="lbl" for="fFirstNote">First Note <span class="opt">Optional</span></label><textarea id="fFirstNote" rows="2"></textarea></div>') +
       '</div>' +
-      '<div id="edWarn"></div><p class="f-err" id="edErr" hidden></p>' +
-      '<div class="row-btns"><button type="button" class="btn primary" id="edSave">' + (e ? "Save Changes" : "Add to the Tracker") + '</button><button type="button" class="btn ghost" data-ed-close>Cancel</button><span class="kbd-hint">or press ' + (/Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘" : "Ctrl") + '+Enter</span></div>' +
+      '<div id="edWarn"></div>' +
     '</div>' +
     '<div class="prev" id="edPrev" hidden><div class="prev-h"><b id="pvT">Page 4: find the date of birth</b><div class="prev-nav"><button type="button" class="btn small ghost" id="pvPrev" aria-label="Previous page">‹</button><span id="pvOf"></span><button type="button" class="btn small ghost" id="pvNext" aria-label="Next page">›</button><button type="button" class="btn small" id="pvSite" hidden>Site Box</button><button type="button" class="btn small" id="pvFull">Show Full Page</button></div></div>' +
       '<div class="prev-box" id="pvBox"><canvas id="pvCanvas"></canvas></div><p class="hint" style="font-size:13px" id="pvHint">Zoomed to the date of birth (Step 5). Type it into Date of Birth.</p></div>' +
@@ -1021,7 +1086,7 @@ async function readPdfInto(file){
   /* 1.46 (B6): stop if the form closed or another PDF was dropped while this one was being read, and put the old picture
      away at once so the first donor's birth date never sits next to the second donor's name */
   var ed = ED, n = ed.readN = (ed.readN || 0) + 1, stale = function(){ return ED !== ed || ed.readN !== n; }, was = ed.pdf;
-  ed.pdf = null; $("#edPrev").hidden = true; $("#edGrid").classList.add("no-prev");
+  ed.pdf = null; ed.file = null; $("#edPrev").hidden = true; $("#edGrid").classList.add("no-prev");
   $("#edDropT").textContent = "Reading " + file.name + "…";
   try {
     var pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
@@ -1037,7 +1102,7 @@ async function readPdfInto(file){
     var dp = await findDobPage(pdf);
     if (stale()) return;
     if (dp.how === "scan" || dp.how === "form") ocrWorker().catch(function(){});
-    ED.pdf = pdf; ED.pages = pdf.numPages; ED.dobPage = dp.page; ED.dobHow = dp.how; ED.full = false;
+    ED.pdf = pdf; ED.file = file; ED.pages = pdf.numPages; ED.dobPage = dp.page; ED.dobHow = dp.how; ED.full = false;
     ED.page = dp.page || pdf.numPages;
     var nd = $("#fNoDob"), dobIn = $("#fDob");
     if (nd && !dp.page && dobIn && !dobIn.value){ nd.checked = true; dobIn.placeholder = "Not on the CCF"; }
@@ -1472,7 +1537,7 @@ function formRow(){
 function edDirty(){
   if (!ED) return false;
   var g = function(id){ var el = document.getElementById(id); return el ? el.value.trim() : ""; };
-  if (ED.id) return !!ED.start && (JSON.stringify(formRow()) !== JSON.stringify(ED.start) || fmtEmails(g("fSiteEmail")) !== fmtEmails(ED.emailWas));
+  if (ED.id) return !!ED.file || !!ED.start && (JSON.stringify(formRow()) !== JSON.stringify(ED.start) || fmtEmails(g("fSiteEmail")) !== fmtEmails(ED.emailWas));
   return !!ED.pdf || $$("#edBody input:not([type=checkbox]):not([type=file]), #edBody textarea").some(function(x){ return x.value.trim(); });
 }
 async function saveEntry(){
@@ -1526,6 +1591,7 @@ async function saveEntry(){
      an older city or email back over a teammate's */
   var siteNew = !wasEdit || ["site_name", "site_code", "site_phone"].some(function(k){ return k in send; }), mailNew = siteEmail !== fmtEmails(ed.emailWas);
   if (siteNew || mailNew || "site_city" in send) await rememberSite(row.site_code, row.site_name, row.site_phone, siteNew || "site_city" in send ? city : "", siteNew || mailNew ? siteEmail : "", mailNew && ed.emailWas && !siteEmail);
+  var doc = sid && API.docs && "doc_path" in saved && ed.file; if (doc) S.docUp.add(sid);   /* 1.48: uploads after the form closes; the row says Saving PDF */
   if ($("#entryDialog").open && ED === ed) $("#entryDialog").close();
   if (noteLeft && sid){ S.openNote.add(sid); S.noteDraft[sid] = noteLeft; }
   try { await reloadFor(["entries", "entry_events", "sites"]); } catch(e4){}
@@ -1533,11 +1599,13 @@ async function saveEntry(){
   var r2 = sid && $('.row[data-id="' + sid + '"]'); if (r2){ r2.classList.add("flash"); r2.scrollIntoView({ block: "nearest", behavior: window.__nofx ? "auto" : "smooth" }); }
   if (noteLeft) toast(donor + " added, but the first note didn't save. It's waiting in the note box on the row; click Save Note.", null, null, 9000);
   else toast((wasEdit ? "Changes saved" : donor + " added to the tracker") + (lost.length ? ". Not saved yet: " + lost.join(" and ") + "." : ""));
+  if (doc) keepDoc(sid, doc, donor);   /* last, so a failed PDF's message isn't covered by "Changes saved" */
 }
 $("#entryDialog").addEventListener("click", function(ev){
   var b, d = $("#entryDialog");
   if (ev.target === d){ return; } /* don't lose a half-filled form to a stray click on the backdrop */
   if (ev.target.closest("[data-ed-close]")){ d.close(); return; }
+  if ((b = ev.target.closest("[data-doc]"))){ openDoc(b.dataset.doc); return; }
   if (ev.target.closest("#edSave")){ saveEntry(); return; }
   if (ev.target.closest("[data-name-flip]") && ED.nameAsk){ var nf = $("#fDonor"); nf.value = ED.nameAsk.to; ED.nameOk = nf.value; askName(); $("#edErr").hidden = true; nf.closest(".fld").classList.add("filled"); return; }
   if (ev.target.closest("[data-name-keep]") && ED.nameAsk){ ED.nameOk = ED.nameAsk.from; askName(); $("#edErr").hidden = true; return; }
