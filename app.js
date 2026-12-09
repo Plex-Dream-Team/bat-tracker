@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.55";
+var APP_BUILD = "1.56";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -33,16 +33,17 @@ var S = {
 };
 function isAdmin(){ return !!(S.me && S.me.is_admin); }
 /* Patch 1.49 (Josh, Dec 9): after a note, an entry waits a number of business days that depends on its status, then it's
-   due again. Josh's numbers: Left Voicemail 2, Results Incoming 1, Escalated to Quest 2, Emailed or Faxed 2. Follow Up 1 and
-   New-with-a-note 2 are Claude's picks. Admin Settings, Follow-Up Timing changes them (stored in settings "aging".waits).
+   due again. Josh's numbers: Left Voicemail 2, Results Incoming 1, Escalated to Quest 2, Emailed or Faxed 2, Follow Up 2
+   (1.56). New has no wait after a note (1.56, Josh): a New entry waits until Needs Follow-Up After (3 business days since
+   collection) whether or not it has a note. Admin Settings, Follow-Up Timing changes them (stored in settings "aging".waits).
    nudge: after this many notes with no result, the row suggests escalating to Quest (0 is off). Josh has no set rule
    ("only when we are not making any progress with the clinic"), so it's a suggestion, never automatic. The old single
    "snooze" setting (1.36) is no longer used. */
-var WAIT_DEFAULT = { new: 2, voicemail: 2, follow_up: 1, emailed: 2, faxed: 2, escalate: 2, incoming_fax: 1, incoming_email: 1 };
+var WAIT_DEFAULT = { voicemail: 2, follow_up: 2, emailed: 2, faxed: 2, escalate: 2, incoming_fax: 1, incoming_email: 1 };
 function aging(){
   var a = (S.settings.aging || {}), w = {};
   Object.keys(WAIT_DEFAULT).forEach(function(k){ var v = a.waits && a.waits[k]; w[k] = v == null || v === "" || isNaN(+v) ? WAIT_DEFAULT[k] : +v; });
-  return { amber: +a.amber || 2, red: +a.red || 5, waits: w, nudge: a.nudge == null || isNaN(+a.nudge) ? 3 : +a.nudge };
+  return { amber: +a.amber || 3, red: +a.red || 5, waits: w, nudge: a.nudge == null || isNaN(+a.nudge) ? 3 : +a.nudge };
 }
 
 /* ---------- toast (Task Hub Patch 1.20: moves into the top open dialog so it's never hidden behind one) ---------- */
@@ -230,6 +231,51 @@ async function saveTolerant(fn, row){
 }
 /* Patch 1.17: an entry shows its own city, or the remembered site's, so typing it once covers every entry for that site */
 function cityOf(e){ if (e.site_city) return e.site_city; var s = (e.site_code || e.site_phone || e.site_name) ? siteFor(e.site_code, e.site_phone, e.site_name) : null; if (s && s.city) return s.city; var q = typeof questOf === "function" ? questOf(e.site_code) : null; return q ? questCity(q) : ""; }
+/* Patch 1.56 (Josh: "BUILD IT"): the site's local time, to help pick call times. Worked out from the state in Site City,
+   State, never from the zone in ESP's collected time (Josh, Dec 3: "ESP always defaults to central time regardless").
+   States split between two zones use their main zone, with the best-known cities on the other side listed in
+   TZ_CITY; anything else in those states gets "(most of ST)" in the tooltip so nobody trusts it blindly. */
+var TZ_INFO = { "America/Los_Angeles": ["PT", "Pacific"], "America/Denver": ["MT", "Mountain"], "America/Boise": ["MT", "Mountain"],
+  "America/Phoenix": ["MT", "Arizona, no daylight saving"], "America/Chicago": ["CT", "Central"], "America/New_York": ["ET", "Eastern"],
+  "America/Anchorage": ["AKT", "Alaska"], "Pacific/Honolulu": ["HT", "Hawaii"], "America/Puerto_Rico": ["AT", "Atlantic"] };
+var TZ_STATE = (function(){
+  var z = {}, put = function(tz, list){ list.split(" ").forEach(function(st){ z[st] = tz; }); };
+  put("America/Los_Angeles", "CA WA NV OR"); put("America/Boise", "ID"); put("America/Phoenix", "AZ"); put("America/Denver", "CO MT NM UT WY");
+  put("America/Chicago", "AL AR IL IA LA MN MS MO OK WI KS NE ND SD TX TN");
+  put("America/New_York", "CT DE DC GA ME MD MA NH NJ NY NC OH PA RI SC VT VA WV MI IN KY FL");
+  put("America/Anchorage", "AK"); put("Pacific/Honolulu", "HI"); put("America/Puerto_Rico", "PR");
+  return z;
+})();
+var TZ_SPLIT = "OR ID KS NE ND SD TX TN MI IN KY FL".split(" ");
+var TZ_CITY = (function(){
+  var z = {}, put = function(st, tz, list){ list.split(",").forEach(function(c){ z[st + ":" + c.trim()] = tz; }); };
+  put("OR", "America/Boise", "ontario, nyssa, vale");
+  put("ID", "America/Los_Angeles", "coeur d'alene, post falls, hayden, sandpoint, moscow, lewiston, grangeville, bonners ferry, kellogg, rathdrum, orofino");
+  put("KS", "America/Denver", "goodland, sharon springs, tribune, syracuse");
+  put("NE", "America/Denver", "scottsbluff, gering, alliance, sidney, chadron, kimball, ogallala, mitchell, bridgeport");
+  put("ND", "America/Denver", "dickinson, bowman, beach, hettinger, mott, new england");
+  put("SD", "America/Denver", "rapid city, spearfish, sturgis, belle fourche, hot springs, custer, lead, deadwood, box elder");
+  put("TX", "America/Denver", "el paso, horizon city, socorro, anthony, canutillo, van horn");
+  put("TN", "America/New_York", "knoxville, chattanooga, johnson city, kingsport, bristol, cleveland, oak ridge, morristown, maryville, alcoa, sevierville, gatlinburg, pigeon forge, greeneville, elizabethton, athens, lenoir city, dayton, newport, jefferson city");
+  put("MI", "America/Chicago", "iron mountain, kingsford, menominee, ironwood, bessemer, wakefield, iron river");
+  put("IN", "America/Chicago", "gary, hammond, east chicago, merrillville, crown point, hobart, portage, valparaiso, michigan city, la porte, laporte, schererville, munster, highland, griffith, dyer, st. john, cedar lake, lowell, chesterton, evansville, newburgh, mount vernon, princeton, boonville, tell city, jasper, rockport");
+  put("KY", "America/Chicago", "bowling green, paducah, owensboro, hopkinsville, henderson, madisonville, murray, mayfield, glasgow, russellville, franklin, princeton, benton, central city, greenville, fort campbell, oak grove, scottsville");
+  put("FL", "America/Chicago", "pensacola, panama city, panama city beach, lynn haven, callaway, fort walton beach, destin, niceville, crestview, navarre, milton, gulf breeze, defuniak springs, marianna, chipley, bonifay, valparaiso");
+  return z;
+})();
+function siteZone(e){
+  var c = fmtCity(cityOf(e)), m = c.match(/^(.*), ([A-Z]{2})$/); if (!m) return null;
+  var st = m[2], city = m[1].toLowerCase().replace(/^saint /, "st. ").replace(/^st /, "st. ").replace(/[’]/g, "'"), tz = TZ_CITY[st + ":" + city] || TZ_STATE[st];
+  if (!tz) return null;
+  return { tz: tz, st: st, sure: TZ_SPLIT.indexOf(st) === -1 || !!TZ_CITY[st + ":" + city] };
+}
+function siteTimeHTML(e){
+  var z = siteZone(e); if (!z) return "";
+  var t; try { t = new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: z.tz }); } catch(x){ return ""; }
+  var info = TZ_INFO[z.tz] || ["", ""];
+  var tip = "Local time at the site now (" + info[1] + (z.sure ? "" : ", most of " + z.st + "; parts of " + z.st + " are on another zone") + "). Based on the state in Site City, State.";
+  return '<span class="lt' + (z.sure ? "" : " guess") + '" title="' + esc(tip) + '">' + CLOCK_SVG + esc(t) + " " + info[0] + (z.sure ? "" : "?") + '</span>';
+}
 /* Patch 1.27 (Josh): email address(es) for each collection site, kept on the remembered site (sites.email, sql/08) so
    they outlive entries, like site names and codes. Typed once in the entry form, filled in for that site afterward,
    shown under the phone. Several can be kept, separated by commas. */
@@ -240,6 +286,7 @@ function emailOf(e){ var s = (e.site_code || e.site_phone || e.site_name) ? site
 function fmtEmails(s){ return String(s || "").split(/[\s,;]+/).map(function(x){ return x.trim().toLowerCase().replace(/^mailto:/, ""); }).filter(Boolean).join(", "); }
 function badEmails(s){ return fmtEmails(s).split(", ").filter(function(x){ return x && !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(x); }); }
 var MAIL_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg>';
+var CLOCK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
 var PIN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z"/><circle cx="12" cy="10" r="2.3"/></svg>';
 /* Patch 1.54 (Josh): special instructions for calling a collection site ("Ask to be transferred to the lab", "Select
    option 4"), kept on the remembered site (sites.instructions, sql/17) so every entry for that site shows them and
@@ -477,14 +524,17 @@ function isPriority(e){ return !!e.client_account && priorityAccounts().indexOf(
      due    has notes, and the wait for its status since the last note is over
      wait   a note was added and the wait for its status isn't over (back = the day it's due again)
      young  too soon after collection to chase (back = the day it's due)
-   Only notes start a wait (1.36, Josh); the status picks how long. */
+   Only notes start a wait (1.36, Josh); the status picks how long. New never waits on a note (1.56, Josh: "if it is new,
+   it should fall under the waiting category until we reach 3 business days since the collection"), so a New entry is
+   young until then, and after that due (never contacted, or due if someone left a note). */
 var FS_CACHE = null;
 function followState(e){
   if (FS_CACHE && FS_CACHE.has(e.id)) return FS_CACHE.get(e.id);
   var a = aging(), age = collectionAge(e), last = lastNoteAt(e), st = { attempts: noteCount(e), priority: isPriority(e), age: age, since: null, back: null, tier: "" };
   if (age < a.amber){ st.tier = "young"; st.back = addBusinessDays(e.collected_on ? e.collected_on + "T00:00:00" : e.created_at, a.amber); }
-  if (last){
-    var w = e.status in a.waits ? a.waits[e.status] : 2; st.since = businessDaysSince(last);
+  if (last) st.since = businessDaysSince(last);
+  if (last && e.status !== "new"){
+    var w = e.status in a.waits ? a.waits[e.status] : 2;
     if (w && st.since < w){ var b = addBusinessDays(last, w); st.tier = "wait"; if (!st.back || b > st.back) st.back = b; }
   }
   if (!st.tier) st.tier = last ? "due" : "never";
@@ -699,11 +749,10 @@ function nextText(e, st){
   var say = FS_SAY[e.status];
   if (st.tier === "never") return "Never contacted";
   if (st.tier === "due") return say ? say[0] + " " + bdAgo(st.since) + say[1] : "Last note " + bdAgo(st.since);
-  if (st.tier === "wait") return "Next follow-up " + shortDay(st.back);
-  return "Due " + shortDay(st.back);
+  return "Next follow-up " + shortDay(st.back);
 }
 function nextHTML(e, st){
-  var tip = { never: "Old enough to chase and nobody has added a note yet", due: "The wait after the last note is over", wait: "Waiting after a note. How long depends on the status (Admin Settings, Follow-Up Timing)", young: "Too soon after collection to chase" }[st.tier];
+  var tip = { never: "Old enough to chase and nobody has added a note yet", due: "The wait after the last note is over", wait: "Waiting after a note. How long depends on the status (Admin Settings, Follow-Up Timing)", young: "Waiting until " + aging().amber + " business days after collection (Admin Settings, Follow-Up Timing, Needs Follow-Up After)" }[st.tier];
   return '<div class="next ' + st.tier + '" title="' + tip + '">' + esc(nextText(e, st)) + '</div>' +
     (st.nudge ? '<div class="nudge" title="A suggestion only. Escalate when the clinic isn’t making progress or won’t send results to Plexus.">' + st.attempts + ' notes so far. Escalate to Quest?</div>' : "");
 }
@@ -733,7 +782,7 @@ function rowHTML(e, cls){
       '</div>' +
     '<div class="c" data-l="Collection Site"><div class="main sq" style="font-weight:500"' + (qOf && qOf.hours ? ' title="Hours: ' + esc(String(qOf.hours).split("|").join(" · ")) + '"' : "") + '>' + (esc(siteName(e)) || '<span class="note-empty">No site yet</span>') + '</div>' +
       (qOf && qOf.removed_on ? '<div class="sub site-flag">Dropped from Quest’s site list ' + esc(fmtListDate(qOf.removed_on)) + (qOf.new_code ? " (new code " + esc(qOf.new_code) + ")" : "") + '</div>' : qOf && qOf.temp_closed ? '<div class="sub site-flag">Temporarily closed: ' + esc(questClosedNote(qOf)) + '</div>' : "") +
-      (cityOf(e) ? '<div class="sub city">' + PIN_SVG + esc(cityOf(e)) + '</div>' : siteName(e) ? '<div class="sub"><button type="button" class="missing" data-edit="' + e.id + '" data-focus="fSiteCity">Add City</button></div>' : "") +
+      (cityOf(e) ? '<div class="sub city"><span class="ct">' + PIN_SVG + esc(cityOf(e)) + '</span>' + siteTimeHTML(e) + '</div>' : siteName(e) ? '<div class="sub"><button type="button" class="missing" data-edit="' + e.id + '" data-focus="fSiteCity">Add City</button></div>' : "") +
       (sitePhone ? '<div class="sub phone-l"><b class="copyable mono" data-copy="' + esc(sitePhone) + '" title="Click to copy">' + esc(sitePhone) + '</b>' + siBtnHTML(e) + '</div>' : instrOf(e) ? '<div class="sub phone-l">' + siBtnHTML(e) + '</div>' : "") +
       (emailOf(e) ? '<div class="sub site-email">' + MAIL_SVG + '<span class="emails">' + emailOf(e).split(", ").map(function(m){ return '<b class="copyable" data-copy="' + esc(m) + '" title="Click to copy">' + esc(m).replace("@", "@<wbr>") + '</b>'; }).join("") + '</span></div>' : "") +
       (e.collector ? '<div class="sub coll">Collector: ' + esc(e.collector) + '</div>' : "") + siteMoreHTML(e) + '</div>' +
@@ -1964,11 +2013,11 @@ function renderSettings(keep){
       '<div class="cl-list">' + list.map(function(c){ return '<div class="cl-row" data-acct="' + esc(c.account) + '"><span class="mono">' + esc(c.account) + '</span><label class="sr" for="cn-' + esc(c.account) + '">Name</label><input id="cn-' + esc(c.account) + '" data-cl-name value="' + esc(c.name) + '">' + (function(){ var on = priorityAccounts().indexOf(String(c.account)) !== -1; return '<button type="button" class="cl-prio' + (on ? " on" : "") + '" data-cl-prio="' + esc(c.account) + '" aria-pressed="' + on + '" aria-label="Priority client: ' + esc(c.name) + '" title="' + (on ? "Priority client. Click to remove." : "Make this a priority client (first in Next Up)") + '">' + STAR_SVG + '</button>'; })() + '<button type="button" class="sg-x" data-cl-del="' + esc(c.account) + '" aria-label="Remove ' + esc(c.name) + '">×</button></div>'; }).join("") + (list.length ? "" : '<p class="hint" style="padding:10px">No matches.</p>') + '</div>' +
       '<div class="cl-row" style="border:1px dashed var(--line);border-radius:10px"><input id="clNewA" placeholder="Account #" inputmode="numeric"><input id="clNewN" placeholder="CLIENT NAME"><button type="button" class="btn small primary" id="clAdd">Add</button></div>';
   } else if (SET_TAB === "timing"){
-    body += '<p class="hint">Business days, not counting weekends or US federal holidays. The age pill stays green until Red After, then turns red. A new entry is due once it’s Needs Follow-Up After days past collection.</p>' +
+    body += '<p class="hint">Business days, not counting weekends or US federal holidays. The age pill stays green until Red After, then turns red. An entry with no notes, and any entry still marked New, waits until it’s Needs Follow-Up After days past collection.</p>' +
       '<div class="num-row"><label class="lbl" for="agA">Needs Follow-Up after</label><input type="number" id="agA" min="1" max="30" value="' + a.amber + '"><span>business days</span></div>' +
       '<div class="num-row"><label class="lbl" for="agR">Red after</label><input type="number" id="agR" min="1" max="60" value="' + a.red + '"><span>business days</span></div>' +
-      '<h3 class="set-h">Wait After a Note</h3><p class="hint">After someone adds a note, the entry waits this long, depending on its status, then it’s due again. 0 means due right away.</p>' +
-      '<div class="wait-grid">' + STATUSES.map(function(s){ return '<label class="lbl" for="agW-' + s.k + '">' + esc(s.k === "new" ? "New (after a first note)" : s.label) + '</label><input type="number" id="agW-' + s.k + '" data-wait="' + s.k + '" min="0" max="30" value="' + a.waits[s.k] + '"><span>business days</span>'; }).join("") + '</div>' +
+      '<h3 class="set-h">Wait After a Note</h3><p class="hint">After someone adds a note, the entry waits this long, depending on its status, then it’s due again. 0 means due right away. New isn’t listed: a New entry waits for Needs Follow-Up After instead.</p>' +
+      '<div class="wait-grid">' + STATUSES.filter(function(s){ return s.k in WAIT_DEFAULT; }).map(function(s){ return '<label class="lbl" for="agW-' + s.k + '">' + esc(s.label) + '</label><input type="number" id="agW-' + s.k + '" data-wait="' + s.k + '" min="0" max="30" value="' + a.waits[s.k] + '"><span>business days</span>'; }).join("") + '</div>' +
       '<h3 class="set-h">Escalation Reminder</h3><div class="num-row"><label class="lbl" for="agN">Suggest escalating to Quest after</label><input type="number" id="agN" min="0" max="20" value="' + a.nudge + '"><span>notes (0 turns it off)</span></div>' +
       '<div class="row-btns"><button type="button" class="btn primary" id="agSave">Save Timing</button></div>';
   } else {
@@ -2086,7 +2135,7 @@ $("#setDialog").addEventListener("click", async function(ev){
     var cur = aging(), num = function(id, d){ var v = String($(id).value).trim(), n = Math.round(+v); return v === "" || isNaN(n) ? d : n; };
     var am0 = num("#agA", cur.amber), rd0 = num("#agR", cur.red), nd0 = num("#agN", cur.nudge), waits = {}, moved = false;
     var am = Math.min(30, Math.max(1, am0)), rd = Math.min(60, Math.max(am, rd0)), nd = Math.min(20, Math.max(0, nd0));
-    STATUSES.forEach(function(s){ var w0 = num("#agW-" + s.k, cur.waits[s.k]), w = Math.min(30, Math.max(0, w0)); if (w !== w0) moved = true; waits[s.k] = w; });
+    STATUSES.filter(function(s){ return s.k in WAIT_DEFAULT; }).forEach(function(s){ var w0 = num("#agW-" + s.k, cur.waits[s.k]), w = Math.min(30, Math.max(0, w0)); if (w !== w0) moved = true; waits[s.k] = w; });
     moved = moved || am !== am0 || rd !== rd0 || nd !== nd0;
     try { await API.upsert("settings", { key: "aging", value: { amber: am, red: rd, waits: waits, nudge: nd } }, "key"); await reloadFor(["settings"]); renderSettings(); toast("Follow-up timing saved" + (moved ? ". Numbers out of range were brought into range." : "")); } catch(e){ toast("Couldn't save. " + errMsg(e)); }
   }

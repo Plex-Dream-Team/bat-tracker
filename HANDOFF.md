@@ -1,6 +1,6 @@
 # BAT Tracker Handoff
 
-Snapshot as of Dec 9, 2026. Live version: Patch 1.55 (Dec 9, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
+Snapshot as of Dec 9, 2026. Live version: Patch 1.56 (Dec 9, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
 
 ## Start Here (for the New Chat)
 
@@ -45,6 +45,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 
 | Patch | Date | What |
 |---|---|---|
+| 1.56 | Dec 9, 2026 | Follow Up waits 2 days; New waits until 3 business days after collection; each site's local time beside its city |
 | 1.55 | Dec 9, 2026 | Back to Previous View after "N at This Site" restores filters, search, sort and your row |
 | 1.54 | Dec 9, 2026 | Site instructions: icon beside the phone, hover to read, click to edit, kept on the site; a worked-on row keeps its place in a filtered list |
 | 1.53 | Dec 9, 2026 | Test Reason read from the PDF, saved and shown; row labels Primary ID and Specimen ID; a row you work on stays in a filtered list a few minutes |
@@ -54,24 +55,22 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 | 1.49 | Dec 9, 2026 | Smarter follow-up: wait times by status, Next Up sort, a reason on each row, Never Contacted / Due Now / Waiting pills, escalation reminder, priority clients (Global Elite) |
 | 1.48 | Dec 7, 2026 | Donor name opens the entry; Save and Cancel/Close at the top of the form; results PDF kept with the entry and deleted with it |
 | 1.47 | Dec 7, 2026 | Primary ID read from the results PDF, saved, shown and searchable; Clear Search button under the search box |
-| 1.46 | Dec 6, 2026 | Audit 2: 12 fixes (live connection restarts itself, second PDF no longer keeps the first donor's details, half-typed notes survive filters, and more) |
 
 Older patches: the table at the end of CHANGELOG.md.
 
-Next patch number: 1.56.
+Next patch number: 1.57.
 
 ## Open Items and Parked Ideas
 
 - Results PDF (1.48) confirmed on the live site Dec 7: Josh added an entry with a real PDF, opened it and removed it; Supabase's log showed the upload, the open and both deletes, with no files left. To check for leftovers (names only, don't open files): `select name from storage.objects o where bucket_id = 'result-pdfs' and not exists (select 1 from public.entries e where e.id::text = split_part(o.name, '.', 1))`.
 - Supabase's own warnings are expected: leaked password protection needs the Pro plan (Audit 1, A16); admin_team, admin_temp_password, is_admin and my_name are callable by signed-in users on purpose (the first two check for the admin; access rules need the last two); the three indexes from sql/13 may show as "unused". Not bugs.
 - Four imported entries were flagged to Josh on Dec 3 for a check in the app (a collection date that looks like a typo, a specimen ID that may have lost a leading zero, a name that may be reversed and a site name spelling). Details are in the chat, not here, because this repo is public.
-- Possible later: show each site's local time now, to help pick call times. Base it on the state in Site City, State, not the zone in ESP's collected time (Josh: "ESP always defaults to central time regardless"). Not built.
+- Possible later (not offered yet): use Quest's site hours (already on the site name's hover) with the local time to mark a site as likely open or closed right now. Hours text varies, so it would need checking against real rows first.
 - Possible later: OCR could also read printed DOBs on electronic CCFs and prefill them. Not offered yet; a wrong DOB matters, so it would need a "check this" step.
 - Possible later: real automatic emails would need custom email (SMTP) in Supabase. Josh won't pay, so welcome and reset emails go out from his Outlook (Patch 1.5).
 - Possible later: searching notes again. Dropped in Patch 1.42; Josh (Dec 4): "i don't think it's needed, but maybe will reconsider in the future". Don't push it.
 - Possible later: a "mine" filter, follow-up reminders by email, client aliases (Josh says "APC" for American Packaging).
 - Possible later (1.49 proposal, not built): in Next Up, raise a clinic with several due entries as one call. Today the "N at This Site" flag shows instead.
-- 1.49 check: Follow Up waits 1 business day and New-with-a-note 2 are Claude's picks, not Josh's. Ask if they feel off.
 
 ## Josh's Standing Preferences
 
@@ -117,7 +116,7 @@ Next patch number: 1.56.
 - Names on notes come from the database, not the browser: triggers stamp the signed-in person's display name and the time on every note, status change and new entry, overwriting anything the page sends. Imported rows say "Imported".
 - Result In opens "Remove This Entry?" naming the donor, specimen, site and client, and says it removes the row for everyone and can't be undone. Cancel has the focus, so Enter or Escape cancels (1.3, Josh wanted it hard to do by mistake). How the clinic was reached (call, email, fax) goes in the note.
 - Aging (1.7, 1.12): the pill under the collection date counts business days since collection, skipping weekends and observed federal holidays (`collectionAge`, `holidaysFor`), because Josh cares more about time since collection than since the last touch. Green, then red at 5 by default; no amber, no ceiling. The Status column shows "Added by" until someone adds a note or changes the status, then "Touched by" (1.9), with display names from Admin Settings, Team. (full notes: Aging)
-- Follow-up priority (1.49, Josh: everything showed as needing follow-up "regardless of whether it has been there for 2 days or 30+ days"). `followState(e)` puts each entry in a tier: never (at least Needs Follow-Up After days past collection, no note yet), due (has notes, and the wait since the last note is over), wait (a note started a wait that isn't over) or young (too soon after collection). The wait depends on the current status (`aging().waits`, Admin Settings, Follow-Up Timing, "Wait After a Note"). Josh's numbers: Left Voicemail 2, Results Incoming 1, Escalated to Quest 2, Emailed and Faxed 2; Follow Up 1 and New-with-a-note 2 are Claude's. Only notes start a wait (1.36, Josh); a status change alone changes the length, counted from the last note. `needsFollowUp` (never or due) is now used only by tests and code checks; there is no Needs Follow-Up filter since 1.50. Each row says why under the status (`nextHTML`). The old single "Hide after a note for" setting is gone.
+- Follow-up priority (1.49, Josh: everything showed as needing follow-up "regardless of whether it has been there for 2 days or 30+ days"). `followState(e)` puts each entry in a tier: never (at least Needs Follow-Up After days past collection, no note yet), due (has notes, and the wait since the last note is over), wait (a note started a wait that isn't over) or young (too soon after collection). The wait depends on the current status (`aging().waits`, Admin Settings, Follow-Up Timing, "Wait After a Note"). All Josh's numbers: Left Voicemail 2, Results Incoming 1, Escalated to Quest 2, Emailed and Faxed 2, Follow Up 2 (1.56). New has no wait after a note (1.56, Josh: "if it is new, it should fall under the waiting category until we reach 3 business days since the collection"): a New entry is young (counted in Waiting, row says "Next follow-up <day>") until Needs Follow-Up After, which is now 3 in the live settings (`amber`, changed from 2 on Dec 9; code default 3, the mock still uses 2), then due or never contacted, note or not. New isn't in `WAIT_DEFAULT` or the Wait After a Note boxes. Only notes start a wait (1.36, Josh); a status change alone changes the length, counted from the last note. `needsFollowUp` (never or due) is now used only by tests and code checks; there is no Needs Follow-Up filter since 1.50. Each row says why under the status (`nextHTML`). The old single "Hide after a note for" setting is gone.
 - Next Up sort (1.49, default for anyone with no saved sort): due first (priority clients, then never contacted, then oldest collection), then waiting by the day due. Josh preferred a plain order everyone can follow over a hidden score.
 - Header pills (1.49): pending, Never Contacted (red), Due Now (amber), Waiting; the last three add up to pending, hide at zero, and filter (`S.f.tier`) and switch that person's sort to Next Up when clicked. They work on top of the search and other filters, turning on, switching and turning off (1.52). Clicking the one that's on turns just it off. Only pending and Clear All Filters clear everything. History: 1.37 to 1.51 cleared every filter when a pill turned on, and 1.50 also on the second click; Josh asked for "only turns off the pill but keeps other filters", and 1.51 fixed only the off half, so he saw filters vanish on every test (he had done Ctrl + F5). Test both halves: filters picked BEFORE the pill, then on, then off.
 - No Needs Follow-Up toggle in the toolbar (1.50, Josh: "with the new filters that we created, i don't think we need this needs follow-up tab anymore"). Never Contacted plus Due Now is the same set. `S.f.due`, `#fDue` and the `.toggle` style are gone; to bring it back, see Patch 1.50 in CHANGELOG.md.
@@ -137,6 +136,7 @@ Next patch number: 1.56.
 - Name rule: "Last, First" (with a comma) flips to "First Last"; no comma means it's already First Last. ALL CAPS names get title case.
 - Backwards names (1.11, 1.15): when a name looks last name first, an amber box asks "Is this name backwards?" and Save waits for an answer. It asks when a name is typed, pasted or read from a PDF (comma names too, after the flip), never just from opening an existing entry. `reversedName` uses `FIRST_NAMES` and `SURNAMES` in app.js and leaves names that work both ways alone. If it misses a name or asks wrongly, add the word to the right list. (full notes: Backwards Names)
 - Same phone number means the same site (Josh, Aug 2026): spellings are matched to the existing site.
+- Site local time (1.56, Josh: "BUILD IT"): `siteTimeHTML(e)` adds a clock and the time now (e.g. "3:25 PM MT") after the city on each row, from the state in `cityOf(e)` via `siteZone`, never from ESP's zone (Josh, Dec 3: "ESP always defaults to central time regardless"). `TZ_STATE` gives each state its main zone; `TZ_CITY` lists well-known cities on the other side in split states (El Paso, Knoxville, Pensacola, Gary, Bowling Green, Rapid City and so on); any other city in a `TZ_SPLIT` state shows a "?" in gray, and the tooltip says "most of TX". Arizona uses Phoenix time (no daylight saving). Wraps under the city in narrow columns (1366), beside it at 1920. Updates with the 60-second tick. No city or no state, no time. Not in the CSV or search. To fix a wrong city, add it to `TZ_CITY` in lowercase.
 - Site city and state (1.17, 1.19; helps pick call times): typed once per site, or read off the CCF when a PDF is dropped and the site has no remembered city (the first "City, ST 12345" line after "G. Collection Site Address"; requiring that label keeps the employer's address out). Never overwrites typing. Saved on the entry (`site_city`) and the remembered site (`sites.city`); `cityOf` falls back to the site's. `fmtCity` tidies it. In the CSV, not searched. Saves go through `saveTolerant`, which drops a column the database lacks, retries, and says what wasn't kept. (full notes: Site City and State)
 - Site name and the Site Box (1.39, Josh: if the name or city can't be pulled, "it should be searching for it like it does with the DOB"): `siteFromCcf` reads name and city in one pass. The name is trusted only when the city on the same pass worked, so handwriting gibberish never fills in, and it fills only an empty Collection Site box. When either can't be read, `ED.siteMissing` is set and the preview's Site Box button (`#pvSite`, `ED.view`) zooms to `siteBox`; the button then switches back to Date of Birth. (full notes: Site Name and Site Box)
 - Passport ID was dropped (Sep 2026).
@@ -176,9 +176,9 @@ Push to `main`; Pages serves it at https://plex-dream-team.github.io/bat-tracker
 
 ## Testing
 
-`python3 tests/run-tests.py` serves the repo locally and runs the real app against `tests/mock-api.js`, an in-memory database that copies the triggers and admin-only rules (505 checks as of 1.55). Screenshots go to `tests/out/`; look at them.
+`python3 tests/run-tests.py` serves the repo locally and runs the real app against `tests/mock-api.js`, an in-memory database that copies the triggers and admin-only rules (529 checks as of 1.56). Screenshots go to `tests/out/`; look at them.
 
-- `ONLY=audit2` runs just tests/audit2.py (about 30 seconds); `ONLY=patch147` just the Primary ID and Clear Search checks; `ONLY=patch148` the results PDF, donor name and form button checks; `ONLY=patch155` Back to Previous View; `ONLY=patch154` the site instructions; `ONLY=patch149` the follow-up priority and header pill checks (1.50's second-click checks are in there too).
+- `ONLY=audit2` runs just tests/audit2.py (about 30 seconds); `ONLY=patch147` just the Primary ID and Clear Search checks; `ONLY=patch148` the results PDF, donor name and form button checks; `ONLY=patch156` follow-up timing and site local time; `ONLY=patch155` Back to Previous View; `ONLY=patch154` the site instructions; `ONLY=patch149` the follow-up priority and header pill checks (1.50's second-click checks are in there too).
 - `SAMPLE_PDF=<path>` adds the PDF autofill checks and prints how the DOB was found and how long it took.
 - `python3 tests/live-reconnect.py <repo> drop|close|refuse 60` checks the live connection with the real Supabase library against a fake server. Run it after touching `API.subscribe`, `onLive` or `liveWatch`.
 - `window.__MOCK__.noDobCol = true` or `missingCols = ['entries.site_city']` acts like a migration hasn't run.
@@ -204,7 +204,7 @@ The SQL was also run against PGlite (Postgres in WASM) with stand-ins for Supaba
   - Follow-up (1.49): `WAIT_DEFAULT`, `aging()` (amber, red, waits, nudge), `followState`, `tierGroup`, `needsFollowUp`, `noteCount`, `lastNoteAt`, `priorityAccounts`, `isPriority`, `FS_CACHE`, `SORTS.next`, `nextHTML`/`nextText`/`FS_SAY`, header `pill()` in `render`. Settings rows: "aging" and "priority".
   - Entry form (state is `ED`): `openEntry`, `saveEntry`, `parseTemplate` (paste), `checkDup`, `specKey`, `resolveClient`, `fixName`, `titleCase`, `fmtPhone`, `parseDob`, `dobAutoSlash`, `reversedName`, `askName` (`ED.nameOk`, `ED.nameAsk`), `saveTolerant`, `rememberSite(code, name, phone, city)`.
   - PDF: `parseResultPdf`, `pdfLines`, `paintPreview`, `findDobPage`, `dobBox`, `findDobLabel`, `editDistIn`, `anchorDobBox` (`DOB_COLS`), `ocrDobBox`, `scanInfo`, `ocrWorker` (`OCR_STATE`), `ocrQueued`, `ocrRead` (shared reader, cached per page and area); `ED.dobPage`, `ED.dobHow`.
-  - Sites: `siteName` (Quest name wins), `cityOf`, `fmtCity`, `emailOf`, `fmtEmails`, `badEmails`, `siteFromCcf` (`siteCityFromCcf` wraps it), `siteNameFromLines`, `siteCityFromLines`, `siteBox`.
+  - Sites: `siteName` (Quest name wins), `cityOf`, `siteZone`/`siteTimeHTML` (`TZ_STATE`, `TZ_CITY`, `TZ_SPLIT`, `TZ_INFO`), `fmtCity`, `emailOf`, `fmtEmails`, `badEmails`, `siteFromCcf` (`siteCityFromCcf` wraps it), `siteNameFromLines`, `siteCityFromLines`, `siteBox`.
   - Result In: `resultIn`, `confirmResultIn` (confirm, then delete).
   - Live: `onLive` (reloads changed tables after 250 ms), `liveWatch`, `paintSync` (Live line), `HARD_KEYS`/`hardKeysHTML`.
   - Admin: `renderSettings`, `teamRowHTML`, `openWelcome`, `createWelcome`, `welcomeEmail`.

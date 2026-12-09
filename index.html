@@ -235,7 +235,11 @@ select{cursor:pointer}
 .sub.site-email svg{flex:none;width:13px;height:13px;margin-top:3px;fill:none;stroke:var(--green-strong);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .sub.site-email .emails{display:flex;flex-direction:column;gap:1px;min-width:0}
 .sub.site-email b{display:block;font-weight:500;font-size:13px;overflow-wrap:break-word;word-break:normal;line-height:1.35;min-width:0}
-.sub.city{display:flex;align-items:center;gap:4px}
+.sub.city{display:flex;align-items:center;flex-wrap:wrap;column-gap:10px;row-gap:1px}
+.sub.city .ct{display:inline-flex;align-items:center;gap:4px;min-width:0}
+.sub.city .lt{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:13px;color:var(--green-strong);font-weight:500}
+.sub.city .lt.guess{color:var(--muted)}
+.sub.city .lt svg{flex:none;width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .sub.city svg{flex:none;width:13px;height:13px;fill:none;stroke:var(--green-strong);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .missing{border:0;background:none;padding:0;color:var(--warn);text-decoration:underline dotted;cursor:pointer;font-size:13.5px}
 .missing.quiet{color:var(--muted);text-decoration:none;font-style:italic}
@@ -699,12 +703,12 @@ details.pz[open] summary{margin-bottom:8px}
 
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button type="button" id="toastAct" hidden></button></div>
 
-<script src="config.js?v=1.55"></script>
+<script src="config.js?v=1.56"></script>
 <script src="vendor/supabase.js"></script>
 <script src="vendor/pdf.min.js"></script>
-<script src="api.js?v=1.55"></script>
-<script src="app.js?v=1.55"></script>
-<script src="quest.js?v=1.55"></script>
-<script src="sugg.js?v=1.55"></script>
+<script src="api.js?v=1.56"></script>
+<script src="app.js?v=1.56"></script>
+<script src="quest.js?v=1.56"></script>
+<script src="sugg.js?v=1.56"></script>
 </body>
 </html>

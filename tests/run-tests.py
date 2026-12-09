@@ -72,6 +72,10 @@ with sync_playwright() as pw:
         sys.path.insert(0, os.path.join(ROOT, "tests")); import patch155; patch155.run(b, page_for, check, OUT)
         print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
 
+    if os.environ.get("ONLY") == "patch156":
+        sys.path.insert(0, os.path.join(ROOT, "tests")); import patch156; patch156.run(b, page_for, check, OUT)
+        print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
+
     if os.environ.get("ONLY") == "audit2":
         sys.path.insert(0, os.path.join(ROOT, "tests")); import audit2; audit2.run(b, page_for, check, OUT)
         print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
@@ -591,7 +595,7 @@ with sync_playwright() as pw:
     p.evaluate("(() => { const ev = window.__MOCK__.T.entry_events.filter(v => v.entry_id === 'e1' && v.kind === 'note').sort((a, b) => a.created_at < b.created_at ? 1 : -1)[0]; ev.created_at = new Date().toISOString(); refreshAll(); return 1; })()"); p.wait_for_timeout(500)
     check("a wait of 0 means due right away", p.evaluate("needsFollowUp(S.entries.find(e => e.id === 'e1'))") is True)
     p.evaluate("(() => { window.__MOCK__.T.settings.find(x => x.key === 'aging').value = { amber: 2, red: 5 }; refreshAll(); return 1; })()"); p.wait_for_timeout(400)
-    check("with nothing saved, Josh's wait times are the defaults", p.evaluate("JSON.stringify(aging().waits)") == '{"new":2,"voicemail":2,"follow_up":1,"emailed":2,"faxed":2,"escalate":2,"incoming_fax":1,"incoming_email":1}')
+    check("with nothing saved, Josh's wait times are the defaults", p.evaluate("JSON.stringify(aging().waits)") == '{"voicemail":2,"follow_up":2,"emailed":2,"faxed":2,"escalate":2,"incoming_fax":1,"incoming_email":1}')
 
     print("Quest site list (Patch 1.28)")
     subprocess.run([sys.executable, os.path.join(ROOT, "tests", "make_test_quest.py")], capture_output=True)
@@ -811,7 +815,7 @@ with sync_playwright() as pw:
     p.fill("#clNewA", "99999999"); p.fill("#clNewN", "test client"); p.click("#clAdd"); p.wait_for_timeout(300)
     check("admin can add a client", "TEST CLIENT" in p.inner_text("#setBody") or p.evaluate("window.__MOCK__.T.clients.some(c => c.account === '99999999')"))
     p.click('[data-tab="timing"]'); p.fill("#agA", "3"); p.fill("#agR", "6"); p.fill("#agW-voicemail", "3"); p.click("#agSave"); p.wait_for_timeout(300)
-    check("admin can change follow-up timing, including a status's wait (Patch 1.49)", p.evaluate("JSON.stringify(window.__MOCK__.T.settings[0].value)") == '{"amber":3,"red":6,"waits":{"new":2,"voicemail":3,"follow_up":1,"emailed":2,"faxed":2,"escalate":2,"incoming_fax":1,"incoming_email":1},"nudge":3}', p.evaluate("JSON.stringify(window.__MOCK__.T.settings[0].value)"))
+    check("admin can change follow-up timing, including a status's wait (Patch 1.49)", p.evaluate("JSON.stringify(window.__MOCK__.T.settings[0].value)") == '{"amber":3,"red":6,"waits":{"voicemail":3,"follow_up":2,"emailed":2,"faxed":2,"escalate":2,"incoming_fax":1,"incoming_email":1},"nudge":3}', p.evaluate("JSON.stringify(window.__MOCK__.T.settings[0].value)"))
     p.screenshot(path=os.path.join(OUT, "settings.png"))
 
     print("Welcome email and password reset (Patch 1.5)")
@@ -963,6 +967,7 @@ with sync_playwright() as pw:
     import patch149; patch149.run(b, page_for, check, OUT)
     import patch154; patch154.run(b, page_for, check, OUT); patch154.run_hold(b, page_for, check, OUT)
     import patch155; patch155.run(b, page_for, check, OUT)
+    import patch156; patch156.run(b, page_for, check, OUT)
     b.close()
 
 httpd.shutdown()

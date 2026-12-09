@@ -2,6 +2,19 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.56 (Dec 9, 2026)
+
+Josh, answering the 1.49 check on Claude's two wait picks: "FOLLOW UP SHOULD WAIT 2 DAYS. FOR NEW I DON'T FORSEE MANY SCENARIOS WHERE THIS WON'T HAVE A NOTE. I WOULD SAY THAT IF IT IS NEW, IT SHOULD FALL UNDER THE WAITING CATEGORY UNTIL WE REACH 3 BUSINESS DAYS SINCE THE COLLECTION." And on the parked site local time idea: "BUILD IT."
+
+- Follow Up waits 2 business days after a note (`WAIT_DEFAULT.follow_up`, was 1). Nothing was saved in settings "aging".waits, so the default is what the team gets.
+- New no longer waits on a note. `followState` skips the note wait when `status === "new"`, so a New entry is `young` (counted in the Waiting pill) until Needs Follow-Up After days since collection, then `due` (has a note) or `never`. Josh's 3 days is that setting: live settings "aging".amber changed from 2 to 3 through the connector on Dec 9, and `aging()`'s fallback is now 3. Side effect, on purpose: any other entry with no notes at all also waits 3 days instead of 2. `new` is out of `WAIT_DEFAULT`, and Admin Settings, Wait After a Note no longer shows a New box (the hint says why; the save loop filters the same way). The young row text is now "Next follow-up <day>" like other waiting rows (was "Due <day>"), with a tooltip naming the setting.
+- Bug caught in testing: a due New entry with a note said "Last note null business days ago" because `st.since` was set only inside the note-wait block. It's set whenever there's a note now.
+- Site local time: `siteZone(e)` reads the state from `fmtCity(cityOf(e))`; `TZ_STATE` maps states to their main zone, `TZ_CITY` (keyed "ST:city", lowercase) lists well-known cities on the other side of split states (OR, ID, KS, NE, ND, SD, TX, TN, MI, IN, KY, FL). Other cities in `TZ_SPLIT` states get a gray "?" (`.lt.guess`) and a tooltip "most of ST; parts of ST are on another zone". Tennessee defaults to Central with East Tennessee cities listed; Indiana and Kentucky default to Eastern. `siteTimeHTML(e)` renders `CLOCK_SVG` + `toLocaleTimeString` with the zone + a short label (PT, MT, CT, ET, AKT, HT, AT; `TZ_INFO`). The city line became `.ct` + `.lt` in a wrapping flex row: under the city at 1366 (narrow column), beside it at 1920 and on phones. ESP's zone in the collected time is never used (Josh, Dec 3).
+- Not done (not asked): open or closed now from Quest's hours. Parked in Open Items.
+- Tests: new tests/patch156.py (24 checks: timing tiers, Follow Up 2, settings box gone, zones for CA, El Paso, Austin (guess), AZ, IL, Knoxville, no-state city, layout at 1366, 1920, 1024 and 440, no page errors), wired into run-tests.py and `ONLY=patch156`. patch149.py: young row wording and 7 wait boxes; run-tests.py: default waits JSON. 529 pass.
+
+Usage: about 765k weighted tokens, 24 steps (chat total 850k, growth 76k). Includes most of catching up, since the first reading came early; two full test runs and four screenshots were most of the rest.
+
 ## Patch 1.55 (Dec 9, 2026)
 
 Josh: "for collection sites that have more than 1 pending BAT, when i click the option to see all of them, it then makes it very difficult to get back to where i previously was. only way currently is to clear all filters rather than just letting me go back to my previous view."
