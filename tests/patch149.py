@@ -1,0 +1,99 @@
+"""Patch 1.49 checks (smarter follow-up: wait times by status, Next Up order, reason line, header groups, escalation
+reminder, priority clients), called by run-tests.py. `ONLY=patch149 python3 tests/run-tests.py` runs just these.
+All names and numbers are made up."""
+import os
+
+SEED = r"""(() => {
+  const T = window.__MOCK__.T, base = T.entries[0], now = new Date();
+  const ago = n => { let d = new Date(now); while (businessDaysSince(d.toISOString()) < n) d.setDate(d.getDate() - 1); return d; };
+  const ymdOf = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  let ev = 900;
+  T.entries.length = 0; T.entry_events.length = 0;
+  const add = (id, name, collBd, status, acct, client, notes) => {
+    const c = ago(collBd);
+    T.entries.push(Object.assign({}, base, { id, donor_name: name, specimen_id: "77" + id.length + id, file_number: "", collected: "", collected_on: ymdOf(c), status,
+      client_account: acct, client_name: client, site_name: "Site " + id, site_phone: "", created_at: c.toISOString(), touched_at: c.toISOString() }));
+    (notes || []).forEach(n => T.entry_events.push({ id: ev++, entry_id: id, kind: "note", body: "Test note", author: null, author_name: "Imported", edited_at: null, created_at: ago(n).toISOString() }));
+  };
+  add("n1", "Never Oldcase", 30, "new", "11140231", "COUNTY OF SANTA BARBARA");
+  add("n2", "Priority Newcase", 5, "new", "11151279", "GLOBAL ELITE");
+  add("d1", "Due Voicemail", 20, "voicemail", "11135419", "COUNTY OF KINGS", [6, 3]);
+  add("nu", "Nudge Emailcase", 10, "emailed", "11135419", "COUNTY OF KINGS", [8, 5, 2]);
+  add("es", "Escalated Case", 25, "escalate", "11140231", "COUNTY OF SANTA BARBARA", [9, 6, 4, 1]);
+  add("w1", "Waiting Incoming", 8, "incoming_email", "12142501", "CITY OF YUBA CITY", [0]);
+  add("y1", "Young Case", 0, "new", "12142501", "CITY OF YUBA CITY");
+  const pr = T.settings.find(x => x.key === "priority");
+  if (pr) pr.value = { accounts: ["11151279"] }; else T.settings.push({ key: "priority", value: { accounts: ["11151279"] } });
+  refreshAll(); return 1;
+})()"""
+
+def run(b, page_for, check, OUT):
+    print("Smarter follow-up: waits by status, Next Up, reasons, header groups, priority clients (Patch 1.49)")
+    T = "window.__MOCK__.T"
+    p, errs = page_for(b, 1366, 900); p.wait_for_selector(".row"); p.wait_for_timeout(200)
+    p.evaluate(SEED); p.wait_for_timeout(500)
+    ids = lambda: p.evaluate("Array.from(document.querySelectorAll('#list .row')).map(r => r.dataset.id)")
+    nxt = lambda i: p.inner_text(f'.row[data-id="{i}"] .next')
+    day = lambda n: p.evaluate(f"shortDay(addBusinessDays(new Date(), {n}))")
+
+    p.select_option("#fSort", "next"); p.wait_for_timeout(200)
+    check("Next Up order: priority client first, then never contacted, then due by oldest collection, then waiting by date due", ids() == ["n2", "n1", "d1", "nu", "es", "w1", "y1"], ids())
+    tiers = p.evaluate("['n1','n2','d1','nu','es','w1','y1'].map(i => followState(S.entries.find(e => e.id === i)).tier)")
+    check("each entry lands in the right group", tiers == ["never", "never", "due", "due", "wait", "wait", "young"], tiers)
+    counts = " ".join(p.inner_text("#counts").split())
+    check("header shows pending, never contacted, due now and waiting, adding up", "7 pending" in counts and "2 never contacted" in counts and "2 due now" in counts and "3 waiting" in counts, counts)
+    check("the reason lines say why", nxt("n1") == "Never contacted" and nxt("d1") == "Voicemail left 3 business days ago, no callback" and nxt("nu") == "Emailed 2 business days ago, no reply", [nxt("n1"), nxt("d1"), nxt("nu")])
+    check("waiting entries say when they're next due (Results Incoming waits 1 business day, Escalated 2)", nxt("w1") == "Next follow-up " + day(1) and nxt("es") == "Next follow-up " + day(1), [nxt("w1"), nxt("es"), day(1)])
+    check("a too-new entry says when it's due", nxt("y1") == "Due " + day(2), [nxt("y1"), day(2)])
+    check("the priority client is tagged on its row only", p.locator('.row[data-id="n2"] .prio').count() == 1 and p.locator("#list .prio").count() == 1)
+    check("3 notes with no result suggests escalating; not once it's escalated", "3 notes so far. Escalate to Quest?" in p.inner_text('.row[data-id="nu"]') and p.locator("#list .nudge").count() == 1)
+    check("no page errors so far", not errs, errs)
+    p.screenshot(path=os.path.join(OUT, "next-up-1366.png"))
+    p.screenshot(path=os.path.join(OUT, "chips-1366.png"), clip={"x": 0, "y": 0, "width": 1366, "height": 70})
+
+    p.select_option("#fSort", "site"); p.wait_for_timeout(150)
+    p.click('#counts [data-chip="due"]'); p.wait_for_timeout(250)
+    check("Due Now shows just those and switches to Next Up", ids() == ["d1", "nu"] and p.input_value("#fSort") == "next", ids())
+    check("Due Now's pill shows it's on, with Clear Filters", p.get_attribute('#counts [data-chip="due"]', "aria-pressed") == "true" and p.locator('#counts [data-chip="clear"]').count() == 1 and p.is_visible("#fClear"))
+    p.click('#counts [data-chip="wait"]'); p.wait_for_timeout(250)
+    check("Waiting shows the rest, by the day they're due", ids() == ["es", "w1", "y1"], ids())
+    p.click("#fDue"); p.wait_for_timeout(250)
+    check("the toolbar's Needs Follow-Up is never contacted plus due, and replaces a pill filter", sorted(ids()) == ["d1", "n1", "n2", "nu"] and p.get_attribute('#counts [data-chip="wait"]', "aria-pressed") == "false", ids())
+    p.evaluate("clearFilters()"); p.wait_for_timeout(200)
+    check("Clear Filters brings all 7 back", len(ids()) == 7 and p.get_attribute('#counts [data-chip="all"]', "aria-pressed") == "true")
+
+    # a note restarts the wait for that status
+    p.click('.row[data-id="d1"] [data-note]'); p.fill("#nt-d1", "Called again, left another voicemail"); p.click('[data-note-save="d1"]'); p.wait_for_timeout(500)
+    check("a new note on a voicemail entry moves it to waiting for 2 business days", nxt("d1") == "Next follow-up " + day(2) and "1 due now" in " ".join(p.inner_text("#counts").split()), nxt("d1"))
+    # status change alone doesn't restart the wait, but changes its length
+    p.select_option('.row[data-id="w1"] select.status-sel', "voicemail"); p.wait_for_timeout(500)
+    check("changing the status changes the wait length, counted from the last note", nxt("w1") == "Next follow-up " + day(2), nxt("w1"))
+
+    # priority clients from Admin Settings
+    p.click("#setBtn"); p.wait_for_timeout(200)
+    check("the client list has a star for each client, Global Elite on", p.get_attribute('[data-cl-prio="11151279"]', "aria-pressed") == "true" and p.get_attribute('[data-cl-prio="12142501"]', "aria-pressed") == "false")
+    p.screenshot(path=os.path.join(OUT, "clients-stars.png"))
+    p.click('[data-cl-prio="12142501"]'); p.wait_for_timeout(400)
+    check("starring a client saves it", p.evaluate(f"{T}.settings.find(x => x.key === 'priority').value.accounts") == ["11151279", "12142501"])
+    p.click('[data-cl-prio="11151279"]'); p.wait_for_timeout(400)
+    check("un-starring removes it", p.evaluate(f"{T}.settings.find(x => x.key === 'priority').value.accounts") == ["12142501"])
+    p.click('[data-tab="timing"]'); p.wait_for_timeout(150)
+    check("timing shows a wait box per status with Josh's numbers", p.input_value("#agW-voicemail") == "2" and p.input_value("#agW-incoming_email") == "1" and p.input_value("#agW-escalate") == "2" and p.locator("[data-wait]").count() == 8 and p.input_value("#agN") == "3")
+    check("the old Hide After a Note box is gone", p.locator("#agS").count() == 0)
+    p.screenshot(path=os.path.join(OUT, "timing-1366.png"))
+    p.fill("#agN", "0"); p.click("#agSave"); p.wait_for_timeout(400); p.click("[data-set-close]"); p.wait_for_timeout(200)
+    check("the escalation reminder can be turned off", p.locator("#list .nudge").count() == 0)
+    check("priority moved with the stars", p.locator('.row[data-id="n2"] .prio').count() == 0 and p.locator('.row[data-id="y1"] .prio').count() == 1)
+
+    for w in (1920, 1024, 440):
+        p.set_viewport_size({"width": w, "height": 900}); p.wait_for_timeout(250)
+        check(f"no sideways scrolling at {w}", p.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"))
+        p.screenshot(path=os.path.join(OUT, f"next-up-{w}.png"))
+    p.click("#setBtn"); p.click('[data-tab="timing"]'); p.wait_for_timeout(200)
+    check("the timing tab fits at 440", p.evaluate("(() => { const d = document.getElementById('setDialog'); return d.scrollWidth <= d.clientWidth + 1; })()"))
+    p.screenshot(path=os.path.join(OUT, "timing-440.png"))
+    p.click('[data-tab="clients"]'); p.wait_for_timeout(150)
+    check("the client list fits at 440", p.evaluate("(() => { const d = document.getElementById('setDialog'); return d.scrollWidth <= d.clientWidth + 1; })()"))
+    p.screenshot(path=os.path.join(OUT, "clients-440.png"))
+    check("no page errors", not errs, errs)
+    p.context.close()

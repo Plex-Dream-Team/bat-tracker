@@ -55,6 +55,10 @@ button.chip.on{background:#fff;color:var(--green-strong);box-shadow:0 0 0 2px co
 button.chip.on:hover{background:#fff}
 button.chip.hot.on{background:var(--danger);color:#fff;box-shadow:0 0 0 2px #fff}
 button.chip.hot.on:hover{background:var(--danger)}
+button.chip.due{background:#fff;color:var(--warn)}
+button.chip.due:hover{background:#fff;box-shadow:0 0 0 3px color-mix(in srgb, #fff 35%, transparent)}
+button.chip.due.on{background:var(--warn);color:#fff;box-shadow:0 0 0 2px #fff}
+button.chip.wait.on{background:#fff;color:var(--green-strong)}
 button.chip.clear{background:transparent;box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--on-green) 55%, transparent);font-size:13.5px}
 button.chip.clear svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
 button.chip.clear:hover{background:color-mix(in srgb, var(--on-green) 16%, transparent)}
@@ -80,10 +84,13 @@ button.chip.clear:hover{background:color-mix(in srgb, var(--on-green) 16%, trans
 .q-top-btn.plain{border-color:transparent}
 .q-top-btn.plain:hover{border-color:color-mix(in srgb, #fff 60%, transparent)}
 @media (max-width:1500px){.q-top-t .l2{display:none}}
-@media (max-width:1280px){.q-top .q-up-w,.q-top .q-date,.brand p{display:none}}
+@media (max-width:1440px){.q-top .q-up-w,.q-top .q-date{display:none}}
+/* 1.49: four count pills need the room, so the tagline goes under 1600px and the pills tighten under 1560px */
+@media (max-width:1600px){.brand p{display:none}}
+@media (max-width:1560px){.counts{gap:6px;margin-left:4px}.counts .chip{padding:3px 9px;font-size:13.5px}.counts .chip b{font-size:14px}.counts .chip.clear .cf-w{display:none}.counts .chip.clear{padding:3px 8px}}
 @media (min-width:1121px){.counts{flex-wrap:nowrap}}
-@media (min-width:1121px){#questBar{display:none !important}}
-@media (max-width:1120px){.q-top{display:none !important}}
+@media (min-width:1321px){#questBar{display:none !important}}
+@media (max-width:1320px){.q-top{display:none !important}}  /* 1.49: was 1120px; four count pills need the room */
 .top-r{margin-left:auto;display:flex;align-items:center;gap:8px}
 .icon-btn{position:relative;width:40px;height:40px;border-radius:50%;border:1px solid color-mix(in srgb, var(--on-green) 45%, transparent);background:transparent;color:var(--on-green);cursor:pointer;display:grid;place-items:center;transition:background .15s, transform .12s;flex:none}
 .icon-btn:hover{background:color-mix(in srgb, var(--on-green) 15%, transparent)}
@@ -234,7 +241,24 @@ select{cursor:pointer}
 .status-face.s-voicemail{background:var(--warn-tint);color:var(--warn);border-color:#ecd9b3}
 .status-face.s-emailed,.status-face.s-faxed{background:var(--tint);color:var(--green-strong);border-color:#c7ddd2}
 .status-face.s-incoming_fax,.status-face.s-incoming_email{background:#e9f1fb;color:#1f5a92;border-color:#c5d8ee}
-.sub.snooze{margin-top:4px;font-size:12.5px;color:var(--muted);font-style:italic}
+/* Patch 1.49: why an entry is or isn't due, under the status */
+.next{display:flex;align-items:flex-start;gap:6px;margin-top:6px;font-size:12.5px;font-weight:600;line-height:1.35}
+.next::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;margin-top:4.5px;background:currentColor}
+.next.never{color:var(--danger)}
+.next.due{color:var(--warn)}
+.next.wait,.next.young{color:var(--muted);font-weight:500}
+.next.wait::before,.next.young::before{background:transparent;box-shadow:inset 0 0 0 1.5px currentColor}
+.nudge{margin-top:3px;padding-left:13px;font-size:12.5px;color:var(--warn);font-style:italic;line-height:1.35}
+.prio{display:inline-flex;align-items:center;gap:4px;margin-top:6px;font-size:12px;font-weight:600;color:#7a5600;background:#fbf1d0;border-radius:999px;padding:2px 9px 2px 7px}
+.prio svg,.cl-prio svg{width:12px;height:12px;fill:currentColor;stroke:none}
+.cl-prio{border:0;background:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:#c9c9c4;cursor:pointer;transition:color .15s, background .15s}
+.cl-prio svg{width:17px;height:17px}
+.cl-prio:hover{background:var(--bg);color:#b8892a}
+.cl-prio.on{color:#d39b1c}
+.set-h{margin:14px 0 2px;font-size:15px;font-weight:600}
+.wait-grid{display:grid;grid-template-columns:max-content 80px max-content;gap:8px 10px;align-items:center}
+.wait-grid input{width:80px}
+@media (max-width:480px){.wait-grid{grid-template-columns:minmax(0,1fr) 64px}.wait-grid span{display:none}.wait-grid input{width:64px}}
 .status-face.s-follow_up{background:#f1ecfb;color:#5b3f9e;border-color:#ddd2f2}
 .status-face.s-escalate{background:var(--danger-tint);color:var(--danger);border-color:#ecc9bd}
 .age{display:inline-flex;align-items:center;gap:5px;margin-top:6px;font-size:12.5px;font-weight:600;border-radius:999px;padding:2px 9px;background:var(--bg);color:var(--muted)}
@@ -435,7 +459,7 @@ details.pz[open] summary{margin-bottom:8px}
 .tabs button{flex:1;border:0;background:transparent;border-radius:8px;padding:8px 10px;font-weight:500;color:var(--muted);cursor:pointer;min-height:38px}
 .tabs button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
 .cl-list{display:flex;flex-direction:column;max-height:50vh;overflow:auto;border:1px solid var(--line);border-radius:10px}
-.cl-row{display:grid;grid-template-columns:120px minmax(0,1fr) auto;gap:8px;padding:6px 8px;border-top:1px solid var(--line);align-items:center}
+.cl-row{display:grid;grid-template-columns:120px minmax(0,1fr) auto auto;gap:8px;padding:6px 8px;border-top:1px solid var(--line);align-items:center}
 .cl-row:first-child{border-top:0}
 .cl-row input{width:100%;min-height:34px;padding:4px 8px}
 .team-row{display:grid;grid-template-columns:minmax(0,1fr) 160px auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
@@ -619,6 +643,7 @@ details.pz[open] summary{margin-bottom:8px}
       <label class="sr" for="fStatus">Status</label><select id="fStatus"></select>
       <button type="button" class="toggle" id="fDue" aria-pressed="false">Needs Follow-Up <span class="n" id="fDueN"></span></button>
       <label class="sr" for="fSort">Sort by</label><select id="fSort">
+        <option value="next">Sort: Next Up</option>
         <option value="site">Sort: Site</option>
         <option value="client">Sort: Client</option>
         <option value="collected">Sort: Oldest Collected</option>
@@ -646,12 +671,12 @@ details.pz[open] summary{margin-bottom:8px}
 
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button type="button" id="toastAct" hidden></button></div>
 
-<script src="config.js?v=1.48"></script>
+<script src="config.js?v=1.49"></script>
 <script src="vendor/supabase.js"></script>
 <script src="vendor/pdf.min.js"></script>
-<script src="api.js?v=1.48"></script>
-<script src="app.js?v=1.48"></script>
-<script src="quest.js?v=1.48"></script>
-<script src="sugg.js?v=1.48"></script>
+<script src="api.js?v=1.49"></script>
+<script src="app.js?v=1.49"></script>
+<script src="quest.js?v=1.49"></script>
+<script src="sugg.js?v=1.49"></script>
 </body>
 </html>

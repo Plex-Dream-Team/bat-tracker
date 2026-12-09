@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.48";
+var APP_BUILD = "1.49";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -29,10 +29,21 @@ function statusLabel(k){ var s = STATUSES.find(function(x){ return x.k === k; })
 var S = {
   me: null, session: null, profiles: [], clients: [], sites: [], settings: {}, entries: [], events: [], sugg: new Map(),
   pendingDel: new Set(), openHist: new Set(), openNote: new Set(), noteDraft: {}, editEv: null, editDraft: "", loaded: false, live: true,
-  f: { q: "", client: "", site: "", status: "", due: false, sort: lsGet("bat.sort", "site"), dir: "asc" }
+  f: { q: "", client: "", site: "", status: "", due: false, tier: "", sort: lsGet("bat.sort", "next"), dir: "asc" }
 };
 function isAdmin(){ return !!(S.me && S.me.is_admin); }
-function aging(){ var a = (S.settings.aging || {}); return { amber: +a.amber || 2, red: +a.red || 5, snooze: a.snooze == null ? 2 : +a.snooze }; }
+/* Patch 1.49 (Josh, Dec 9): after a note, an entry waits a number of business days that depends on its status, then it's
+   due again. Josh's numbers: Left Voicemail 2, Results Incoming 1, Escalated to Quest 2, Emailed or Faxed 2. Follow Up 1 and
+   New-with-a-note 2 are Claude's picks. Admin Settings, Follow-Up Timing changes them (stored in settings "aging".waits).
+   nudge: after this many notes with no result, the row suggests escalating to Quest (0 is off). Josh has no set rule
+   ("only when we are not making any progress with the clinic"), so it's a suggestion, never automatic. The old single
+   "snooze" setting (1.36) is no longer used. */
+var WAIT_DEFAULT = { new: 2, voicemail: 2, follow_up: 1, emailed: 2, faxed: 2, escalate: 2, incoming_fax: 1, incoming_email: 1 };
+function aging(){
+  var a = (S.settings.aging || {}), w = {};
+  Object.keys(WAIT_DEFAULT).forEach(function(k){ var v = a.waits && a.waits[k]; w[k] = v == null || v === "" || isNaN(+v) ? WAIT_DEFAULT[k] : +v; });
+  return { amber: +a.amber || 2, red: +a.red || 5, waits: w, nudge: a.nudge == null || isNaN(+a.nudge) ? 3 : +a.nudge };
+}
 
 /* ---------- toast (Task Hub Patch 1.20: moves into the top open dialog so it's never hidden behind one) ---------- */
 var toastTimer = null, DLG_STACK = [];
@@ -397,13 +408,35 @@ function ageLevel(e){ return collectionAge(e) >= aging().red ? "red" : "green"; 
    Settings, "Hide after a note for"; 0 turns this off), then comes back if the result still isn't in. Only notes count,
    not status changes. Before 1.36 it was business days since collection alone. */
 function lastNoteAt(e){ var n = S.events.filter(function(v){ return v.entry_id === e.id && v.kind === "note"; }).map(function(v){ return v.created_at; }).sort().pop(); return n || null; }
-function snoozedUntil(e){
-  var a = aging(), last = lastNoteAt(e); if (!last || !a.snooze || businessDaysSince(last) >= a.snooze) return null;
-  var d = dayStart(last), n = 0;
-  while (n < a.snooze){ d.setDate(d.getDate() + 1); if (d.getDay() !== 0 && d.getDay() !== 6 && !isHoliday(d)) n++; }
-  return d;
+function noteCount(e){ return S.events.filter(function(v){ return v.entry_id === e.id && v.kind === "note"; }).length; }
+function addBusinessDays(from, n){ var d = dayStart(from), k = 0; while (k < n){ d.setDate(d.getDate() + 1); if (d.getDay() !== 0 && d.getDay() !== 6 && !isHoliday(d)) k++; } return d; }
+/* Patch 1.49 (Josh): priority clients jump the line in Next Up. Starred in Admin Settings, Client List; stored by account
+   number in settings "priority" ({accounts:[...]}), so the list of names stays out of the repo. Josh named Global Elite. */
+function priorityAccounts(){ var p = S.settings.priority; return (p && Array.isArray(p.accounts)) ? p.accounts.map(String) : []; }
+function isPriority(e){ return !!e.client_account && priorityAccounts().indexOf(String(e.client_account)) !== -1; }
+/* Patch 1.49: where an entry stands. tier is one of
+     never  past "Needs Follow-Up after" and nobody has added a note yet
+     due    has notes, and the wait for its status since the last note is over
+     wait   a note was added and the wait for its status isn't over (back = the day it's due again)
+     young  too soon after collection to chase (back = the day it's due)
+   Only notes start a wait (1.36, Josh); the status picks how long. */
+var FS_CACHE = null;
+function followState(e){
+  if (FS_CACHE && FS_CACHE.has(e.id)) return FS_CACHE.get(e.id);
+  var a = aging(), age = collectionAge(e), last = lastNoteAt(e), st = { attempts: noteCount(e), priority: isPriority(e), age: age, since: null, back: null, tier: "" };
+  if (age < a.amber){ st.tier = "young"; st.back = addBusinessDays(e.collected_on ? e.collected_on + "T00:00:00" : e.created_at, a.amber); }
+  if (last){
+    var w = e.status in a.waits ? a.waits[e.status] : 2; st.since = businessDaysSince(last);
+    if (w && st.since < w){ var b = addBusinessDays(last, w); st.tier = "wait"; if (!st.back || b > st.back) st.back = b; }
+  }
+  if (!st.tier) st.tier = last ? "due" : "never";
+  st.nudge = a.nudge > 0 && st.attempts >= a.nudge && ["escalate", "incoming_fax", "incoming_email"].indexOf(e.status) === -1;
+  if (FS_CACHE) FS_CACHE.set(e.id, st);
+  return st;
 }
-function needsFollowUp(e){ return collectionAge(e) >= aging().amber && !snoozedUntil(e); }
+/* the header's three groups: never, due, and wait (which includes young) */
+function tierGroup(e){ var t = followState(e).tier; return t === "young" ? "wait" : t; }
+function needsFollowUp(e){ var t = followState(e).tier; return t === "never" || t === "due"; }
 /* Patch 1.47: Quest's Primary ID is usually the state and driver's license number. Social Security numbers don't belong on
    the tracker (Josh, Dec 3: no SSNs), so an ID shaped like one (9 digits, with or without dashes) keeps only its last four. */
 var SSN_RE = /^\d{3}-?\d{2}-?\d{4}$/;
@@ -424,6 +457,7 @@ function filtered(){
     if (f.site && norm(siteName(e)) !== f.site) return false;
     if (f.status && e.status !== f.status) return false;
     if (f.due && !needsFollowUp(e)) return false;
+    if (f.tier && tierGroup(e) !== f.tier) return false;
     return searchHit(e, f.q.trim());
   });
 }
@@ -436,10 +470,17 @@ var SORTS = {
   site:      { label: "Collection Site", v: function(e){ return norm(siteName(e)) || "~"; } },
   client:    { label: "Client", v: function(e){ return (e.client_name || "").toLowerCase() || "~"; } },
   status:    { label: "Status", v: function(e){ return statusLabel(e.status).toLowerCase(); } },
-  touched:   { label: "Notes", v: function(e){ return new Date(followUpFrom(e)).getTime() || 0; } }
+  touched:   { label: "Notes", v: function(e){ return new Date(followUpFrom(e)).getTime() || 0; } },
+  /* Patch 1.49 (Josh): what to work on first. Due entries come first: priority clients, then never contacted, then the
+     rest, oldest collection first. Then everything waiting, by the day it's due again. */
+  next:      { label: "Next Up", v: function(e){
+    var s = followState(e), now = s.tier === "never" || s.tier === "due";
+    return now ? "0|" + (s.priority ? 0 : 1) + (s.tier === "never" ? 0 : 1) + "|" + (e.collected_on || "9999")
+               : "1|" + (s.back ? ymd(s.back) : "9999") + "|" + (s.priority ? 0 : 1) + "|" + (e.collected_on || "9999");
+  } }
 };
 function sortEntries(list){
-  var k = SORTS[S.f.sort] ? S.f.sort : "site", sg = S.f.dir === "desc" ? -1 : 1, coll = function(e){ return e.collected_on || "9999"; };
+  var k = SORTS[S.f.sort] ? S.f.sort : "next", sg = S.f.dir === "desc" ? -1 : 1, coll = function(e){ return e.collected_on || "9999"; };
   return list.slice().sort(function(a, b){
     return sg * cmp(SORTS[k].v(a), SORTS[k].v(b)) ||
       (k === "client" ? cmp(norm(siteName(a)), norm(siteName(b))) : 0) ||
@@ -470,7 +511,7 @@ function siteMoreHTML(e){
 }
 function showSite(k){
   var n = (S.siteN && S.siteN.get(k)) || 0, e = liveEntries().find(function(x){ return norm(siteName(x)) === k; });
-  S.f.q = ""; S.f.client = ""; S.f.status = ""; S.f.due = false; S.f.site = k; $("#fSearch").value = "";
+  S.f.q = ""; S.f.client = ""; S.f.status = ""; S.f.due = false; S.f.tier = ""; S.f.site = k; $("#fSearch").value = "";
   render(); window.scrollTo({ top: 0, behavior: window.__nofx ? "auto" : "smooth" });
   toast("Showing all " + n + " pending at " + (e ? siteName(e) : "this site") + ". Clear Filters to go back.");
 }
@@ -480,19 +521,24 @@ function render(){
   if (!S.loaded) return;
   var keep = keepNoteDrafts();
   paintFilters(); paintSync();
-  var all = liveEntries(), due = all.filter(needsFollowUp).length;
-  /* Patch 1.37 (Josh): the header counts are buttons. Pending shows everything; need follow-up turns on that filter.
-     Patch 1.38 (Josh): the one in use is filled in with a check (pending when nothing is filtered, need follow-up when
-     that filter is on), and a Clear Filters pill shows whenever any filter is on. */
-  var fOn = !!(S.f.q || S.f.client || S.f.site || S.f.status || S.f.due), CHK = '<svg class="chip-chk" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+  FS_CACHE = new Map(); Promise.resolve().then(function(){ FS_CACHE = null; });   /* one render's worth of caching */
+  var all = liveEntries(), due = all.filter(needsFollowUp).length, nT = { never: 0, due: 0, wait: 0 };
+  all.forEach(function(e){ nT[tierGroup(e)]++; });
+  /* Patch 1.37 (Josh): the header counts are buttons. 1.38: the one in use is filled in with a check, and a Clear Filters
+     pill shows whenever any filter is on. 1.49 (Josh): one need follow-up count became Never Contacted, Due Now and Waiting
+     (they add up to pending); clicking one filters to it and sorts by Next Up. */
+  var fOn = !!(S.f.q || S.f.client || S.f.site || S.f.status || S.f.due || S.f.tier), CHK = '<svg class="chip-chk" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+  var pill = function(k, cls, word, tip){ var on = S.f.tier === k; return nT[k] ? '<button type="button" class="chip ' + cls + (on ? " on" : "") + '" data-chip="' + k + '" aria-pressed="' + on + '" title="' + tip + '">' + (on ? CHK : "") + '<b>' + nT[k] + '</b> ' + word + '</button>' : ""; };
   $("#counts").innerHTML = '<button type="button" class="chip' + (!fOn ? " on" : "") + '" data-chip="all" aria-pressed="' + !fOn + '" title="Show all pending entries">' + (!fOn ? CHK : "") + '<b>' + all.length + '</b> pending</button>' +
-    (due ? '<button type="button" class="chip hot' + (S.f.due ? " on" : "") + '" data-chip="due" aria-pressed="' + !!S.f.due + '" title="Show the entries that need follow-up">' + (S.f.due ? CHK : "") + '<b>' + due + '</b> need follow-up</button>' : "") +
-    (fOn ? '<button type="button" class="chip clear" data-chip="clear" title="Clear search and filters">Clear Filters<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' : "");
+    pill("never", "hot", "never contacted", "Old enough to chase and nobody has added a note yet") +
+    pill("due", "due", "due now", "Contacted before, and the wait after the last note is over") +
+    pill("wait", "wait", "waiting", "Waiting after a note, or too soon after collection") +
+    (fOn ? '<button type="button" class="chip clear" data-chip="clear" title="Clear search and filters" aria-label="Clear Filters"><span class="cf-w">Clear Filters</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' : "");
   $("#fDueN").textContent = due ? "· " + due : "";
   S.siteN = new Map(); all.forEach(function(e){ var k = norm(siteName(e)); if (k) S.siteN.set(k, (S.siteN.get(k) || 0) + 1); });
   var list = sortEntries(filtered()), box = $("#list");
-  var anyF = S.f.q || S.f.client || S.f.site || S.f.status || S.f.due;
-  $("#fClear").hidden = !(S.f.client || S.f.site || S.f.status || S.f.due);  /* 1.47: a search alone has Clear Search */
+  var anyF = S.f.q || S.f.client || S.f.site || S.f.status || S.f.due || S.f.tier;
+  $("#fClear").hidden = !(S.f.client || S.f.site || S.f.status || S.f.due || S.f.tier);  /* 1.47: a search alone has Clear Search */
   $("#resultN").textContent = anyF ? "Showing " + list.length + " of " + all.length : "";
   if (!all.length){ box.innerHTML = '<div class="empty"><h2>Nothing pending</h2><p>Every BAT result is in. Add an entry when a new one goes missing.</p></div>'; return; }
   if (!list.length){ box.innerHTML = '<div class="empty"><h2>No matches</h2><p>Nothing matches these filters. <button type="button" class="linkish" data-clear>Clear filters</button></p></div>'; return; }
@@ -535,9 +581,27 @@ function highlightSearch(box){
     });
   });
 }
+/* Patch 1.49 (Josh): one line under the status saying why the entry is or isn't due */
+var STAR_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>';
+var FS_SAY = { voicemail: ["Voicemail left", ", no callback"], emailed: ["Emailed", ", no reply"], faxed: ["Faxed", ", no reply"], escalate: ["Escalated to Quest", ", check with Quest"],
+  incoming_fax: ["Clinic said it’s coming", ", not here yet"], incoming_email: ["Clinic said it’s coming", ", not here yet"] };
+function bdAgo(n){ return n === 0 ? "today" : n === 1 ? "1 business day ago" : n + " business days ago"; }
+function shortDay(d){ return d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }); }
+function nextText(e, st){
+  var say = FS_SAY[e.status];
+  if (st.tier === "never") return "Never contacted";
+  if (st.tier === "due") return say ? say[0] + " " + bdAgo(st.since) + say[1] : "Last note " + bdAgo(st.since);
+  if (st.tier === "wait") return "Next follow-up " + shortDay(st.back);
+  return "Due " + shortDay(st.back);
+}
+function nextHTML(e, st){
+  var tip = { never: "Old enough to chase and nobody has added a note yet", due: "The wait after the last note is over", wait: "Waiting after a note. How long depends on the status (Admin Settings, Follow-Up Timing)", young: "Too soon after collection to chase" }[st.tier];
+  return '<div class="next ' + st.tier + '" title="' + tip + '">' + esc(nextText(e, st)) + '</div>' +
+    (st.nudge ? '<div class="nudge" title="A suggestion only. Escalate when the clinic isn’t making progress or won’t send results to Plexus.">' + st.attempts + ' notes so far. Escalate to Quest?</div>' : "");
+}
 function rowHTML(e, cls){
   var ev = eventsFor(e.id), notes = ev.filter(function(v){ return v.kind === "note"; }), latest = notes[0];
-  var lvl = ageLevel(e), bd = collectionAge(e);
+  var lvl = ageLevel(e), bd = collectionAge(e), fs = followState(e);
   /* Patch 1.9 (Josh): "Added by" until someone adds a note or changes the status, then "Touched by" */
   var lastEv = ev.filter(function(v){ return v.kind === "note" || v.kind === "status"; })[0];
   var touched = lastEv ? "Touched by " + esc(e.touched_by_name || lastEv.author_name || "Someone") + " · " + esc(fmtDay(e.touched_by_name ? e.touched_at : lastEv.created_at))
@@ -557,7 +621,7 @@ function rowHTML(e, cls){
     '<div class="c" data-l="Collected"><div class="main mono when" style="font-weight:500;font-size:14.5px">' + (esc(e.collected) || "—") + '</div>' +
       (e.specimen_id ? '<div class="sub">Specimen <b class="copyable mono sq" data-copy="' + esc(e.specimen_id) + '" title="Click to copy">' + esc(e.specimen_id) + '</b></div>' : '<div class="sub warnline">No specimen ID</div>') +
       '<span class="age ' + lvl + '" title="Business days since ' + (e.collected_on ? "collection" : "it was added") + ' (weekends and federal holidays don’t count)">' + ageTxt + '</span>' +
-      (collectionAge(e) >= aging().amber && snoozedUntil(e) ? '<div class="sub snooze" title="A note was added, so this is out of Needs Follow-Up for now">Back in Needs Follow-Up ' + esc(snoozedUntil(e).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })) + '</div>' : "") + '</div>' +
+      '</div>' +
     '<div class="c" data-l="Collection Site"><div class="main sq" style="font-weight:500"' + (qOf && qOf.hours ? ' title="Hours: ' + esc(String(qOf.hours).split("|").join(" · ")) + '"' : "") + '>' + (esc(siteName(e)) || '<span class="note-empty">No site yet</span>') + '</div>' +
       (qOf && qOf.removed_on ? '<div class="sub site-flag">Dropped from Quest’s site list ' + esc(fmtListDate(qOf.removed_on)) + (qOf.new_code ? " (new code " + esc(qOf.new_code) + ")" : "") + '</div>' : qOf && qOf.temp_closed ? '<div class="sub site-flag">Temporarily closed: ' + esc(questClosedNote(qOf)) + '</div>' : "") +
       (cityOf(e) ? '<div class="sub city">' + PIN_SVG + esc(cityOf(e)) + '</div>' : siteName(e) ? '<div class="sub"><button type="button" class="missing" data-edit="' + e.id + '" data-focus="fSiteCity">Add City</button></div>' : "") +
@@ -565,11 +629,11 @@ function rowHTML(e, cls){
       (emailOf(e) ? '<div class="sub site-email">' + MAIL_SVG + '<span class="emails">' + emailOf(e).split(", ").map(function(m){ return '<b class="copyable" data-copy="' + esc(m) + '" title="Click to copy">' + esc(m).replace("@", "@<wbr>") + '</b>'; }).join("") + '</span></div>' : "") +
       (e.collector ? '<div class="sub coll">Collector: ' + esc(e.collector) + '</div>' : "") + siteMoreHTML(e) + '</div>' +
     '<div class="c" data-l="Client"><div class="main sq" style="font-weight:500;font-size:14.5px">' + (esc(e.client_name) || '<span class="note-empty">No client</span>') + '</div>' +
-      (e.client_account ? '<div class="sub mono sq">' + esc(e.client_account) + '</div>' : "") + '</div>' +
+      (e.client_account ? '<div class="sub mono sq">' + esc(e.client_account) + '</div>' : "") + (fs.priority ? '<span class="prio" title="Priority client: these come first in Next Up">' + STAR_SVG + 'Priority</span>' : "") + '</div>' +
     /* Patch 1.34 (Josh): long statuses wrap instead of being cut off. A native dropdown can't wrap, so a pill shows the
        label and the real dropdown sits invisibly on top of it (clicks and keyboard still open the normal list). */
     '<div class="c" data-l="Status"><label class="sr" for="st-' + e.id + '">Status</label><div class="status-wrap"><span class="status-face s-' + e.status + '" aria-hidden="true"><span class="sf-l">' + esc(statusLabel(e.status)) + '</span>' + CHEV_SVG + '</span><select class="status-sel s-' + e.status + '" id="st-' + e.id + '" data-status="' + e.id + '">' + opts + '</select></div>' +
-      '<div class="sub">' + touched + '</div></div>' +
+      '<div class="sub">' + touched + '</div>' + nextHTML(e, fs) + '</div>' +
     '<div class="c c-notes" data-l="Notes">' +
       (latest ? '<p class="note">' + esc(latest.body) + '</p><p class="note-meta">' + esc(latest.author_name || "Someone") + ' · ' + esc(fmtStamp(latest.created_at)) + (latest.edited_at ? ' · edited' : "") +
         (latest.kind === "note" && latest.author && S.session && S.session.user && latest.author === S.session.user.id && canEditNotes() ? '<button type="button" class="ev-x" data-ev-edit="' + latest.id + '" data-ev-entry="' + e.id + '">Edit</button>' : "") + '</p>' : '<p class="note-empty">No notes yet</p>') +
@@ -818,7 +882,7 @@ $("#fClient").addEventListener("change", function(){ S.f.client = this.value; re
 $("#fSite").addEventListener("change", function(){ S.f.site = this.value; render(); });
 $("#fStatus").addEventListener("change", function(){ S.f.status = this.value; render(); });
 $("#fSort").addEventListener("change", function(){ S.f.sort = this.value; S.f.dir = "asc"; saveMySort(); render(); });
-$("#fDue").addEventListener("click", function(){ S.f.due = !S.f.due; render(); });
+$("#fDue").addEventListener("click", function(){ S.f.due = !S.f.due; if (S.f.due) S.f.tier = ""; render(); });
 /* Patch 1.39: measure the sticky header and toolbar so the column headings stick right under them */
 (function(){
   var top = $(".top"), bar = $(".bar"); if (!top || !bar) return;
@@ -831,10 +895,10 @@ $("#counts").addEventListener("click", function(ev){
   if (location.hash && location.hash !== "#") location.hash = "";   /* from the Suggestion Box page, come back to the tracker */
   clearFilters();
   if (c.dataset.chip === "clear") return;
-  if (c.dataset.chip === "due"){ S.f.due = true; render(); }
+  if (/^(never|due|wait)$/.test(c.dataset.chip)){ S.f.tier = c.dataset.chip; S.f.sort = "next"; S.f.dir = "asc"; saveMySort(); render(); }
   var tb = $(".bar") || $("#list"); if (tb) tb.scrollIntoView({ behavior: window.__nofx ? "auto" : "smooth", block: "start" });
 });
-function clearFilters(){ S.f.q = ""; S.f.client = ""; S.f.site = ""; S.f.status = ""; S.f.due = false; $("#fSearch").value = ""; render(); }
+function clearFilters(){ S.f.q = ""; S.f.client = ""; S.f.site = ""; S.f.status = ""; S.f.due = false; S.f.tier = ""; $("#fSearch").value = ""; render(); }
 $("#fClear").addEventListener("click", clearFilters);
 $("#addBtn").addEventListener("click", function(){ openEntry(null); });
 
@@ -1752,15 +1816,17 @@ function renderSettings(keep){
     '<div class="tabs" role="tablist">' + [["clients", "Client List"], ["timing", "Follow-Up Timing"], ["team", "Team"]].map(function(t){ return '<button type="button" role="tab" data-tab="' + t[0] + '" aria-selected="' + (SET_TAB === t[0]) + '">' + t[1] + '</button>'; }).join("") + '</div>';
   if (SET_TAB === "clients"){
     var list = S.clients.filter(function(c){ return !q || (c.name + " " + c.account).toLowerCase().indexOf(q.toLowerCase()) !== -1; });
-    body += '<p class="hint">The account number decides the client on every entry. Changes save when you leave a box.</p>' +
+    body += '<p class="hint">The account number decides the client on every entry. Changes save when you leave a box. Star a client to put its entries first in Next Up.</p>' +
       '<input type="search" id="clSearch" placeholder="Search ' + S.clients.length + ' clients" value="' + esc(q) + '">' +
-      '<div class="cl-list">' + list.map(function(c){ return '<div class="cl-row" data-acct="' + esc(c.account) + '"><span class="mono">' + esc(c.account) + '</span><label class="sr" for="cn-' + esc(c.account) + '">Name</label><input id="cn-' + esc(c.account) + '" data-cl-name value="' + esc(c.name) + '"><button type="button" class="sg-x" data-cl-del="' + esc(c.account) + '" aria-label="Remove ' + esc(c.name) + '">×</button></div>'; }).join("") + (list.length ? "" : '<p class="hint" style="padding:10px">No matches.</p>') + '</div>' +
+      '<div class="cl-list">' + list.map(function(c){ return '<div class="cl-row" data-acct="' + esc(c.account) + '"><span class="mono">' + esc(c.account) + '</span><label class="sr" for="cn-' + esc(c.account) + '">Name</label><input id="cn-' + esc(c.account) + '" data-cl-name value="' + esc(c.name) + '">' + (function(){ var on = priorityAccounts().indexOf(String(c.account)) !== -1; return '<button type="button" class="cl-prio' + (on ? " on" : "") + '" data-cl-prio="' + esc(c.account) + '" aria-pressed="' + on + '" aria-label="Priority client: ' + esc(c.name) + '" title="' + (on ? "Priority client. Click to remove." : "Make this a priority client (first in Next Up)") + '">' + STAR_SVG + '</button>'; })() + '<button type="button" class="sg-x" data-cl-del="' + esc(c.account) + '" aria-label="Remove ' + esc(c.name) + '">×</button></div>'; }).join("") + (list.length ? "" : '<p class="hint" style="padding:10px">No matches.</p>') + '</div>' +
       '<div class="cl-row" style="border:1px dashed var(--line);border-radius:10px"><input id="clNewA" placeholder="Account #" inputmode="numeric"><input id="clNewN" placeholder="CLIENT NAME"><button type="button" class="btn small primary" id="clAdd">Add</button></div>';
   } else if (SET_TAB === "timing"){
-    body += '<p class="hint">Business days since the collection date, not counting weekends or US federal holidays. The colored count stays green until Red After, then turns red. Needs Follow-Up After decides which entries the Needs Follow-Up filter shows. Adding a note takes an entry out of Needs Follow-Up for the days set below, then it comes back if the result isn’t in (0 turns this off).</p>' +
+    body += '<p class="hint">Business days, not counting weekends or US federal holidays. The age pill stays green until Red After, then turns red. A new entry is due once it’s Needs Follow-Up After days past collection.</p>' +
       '<div class="num-row"><label class="lbl" for="agA">Needs Follow-Up after</label><input type="number" id="agA" min="1" max="30" value="' + a.amber + '"><span>business days</span></div>' +
       '<div class="num-row"><label class="lbl" for="agR">Red after</label><input type="number" id="agR" min="1" max="60" value="' + a.red + '"><span>business days</span></div>' +
-      '<div class="num-row"><label class="lbl" for="agS">Hide after a note for</label><input type="number" id="agS" min="0" max="30" value="' + a.snooze + '"><span>business days</span></div>' +
+      '<h3 class="set-h">Wait After a Note</h3><p class="hint">After someone adds a note, the entry waits this long, depending on its status, then it’s due again. 0 means due right away.</p>' +
+      '<div class="wait-grid">' + STATUSES.map(function(s){ return '<label class="lbl" for="agW-' + s.k + '">' + esc(s.k === "new" ? "New (after a first note)" : s.label) + '</label><input type="number" id="agW-' + s.k + '" data-wait="' + s.k + '" min="0" max="30" value="' + a.waits[s.k] + '"><span>business days</span>'; }).join("") + '</div>' +
+      '<h3 class="set-h">Escalation Reminder</h3><div class="num-row"><label class="lbl" for="agN">Suggest escalating to Quest after</label><input type="number" id="agN" min="0" max="20" value="' + a.nudge + '"><span>notes (0 turns it off)</span></div>' +
       '<div class="row-btns"><button type="button" class="btn primary" id="agSave">Save Timing</button></div>';
   } else {
     if (!S.team && !S.teamLoading) loadTeam();
@@ -1858,18 +1924,27 @@ $("#setDialog").addEventListener("click", async function(ev){
     try { await API.insert("clients", { account: acct, name: name }); await reloadFor(["clients"]); renderSettings(); toast(name + " added"); } catch(e){ toast("Couldn't add it. " + errMsg(e)); }
     return;
   }
+  if ((b = ev.target.closest("[data-cl-prio]"))){
+    /* Patch 1.49: star a client to put its entries first in Next Up */
+    var pa = b.dataset.clPrio, list = priorityAccounts().filter(function(x){ return x !== pa; }), was = list.length !== priorityAccounts().length;
+    if (!was) list.push(pa);
+    try { await API.upsert("settings", { key: "priority", value: { accounts: list } }, "key"); await reloadFor(["settings"]); renderSettings(); render(); toast(was ? "No longer a priority client" : "Priority client. Its entries come first in Next Up."); } catch(e){ toast("Couldn't save. " + errMsg(e)); }
+    return;
+  }
   if ((b = ev.target.closest("[data-cl-del]"))){
     if (!b.classList.contains("armed")){ b.classList.add("armed"); b.textContent = "Remove?"; setTimeout(function(){ if (b.isConnected){ b.classList.remove("armed"); b.textContent = "×"; } }, 3000); return; }
     try { await API.remove("clients", b.dataset.clDel, "account"); await reloadFor(["clients"]); renderSettings(); toast("Client removed. Entries already logged keep their client name."); } catch(e){ toast("Couldn't remove it. " + errMsg(e)); }
     return;
   }
   if (ev.target.closest("#agSave")){
-    /* Patch 1.43 (A9): an empty box keeps its current number (an empty "Hide after a note for" used to save 0 and turn
-       it off), and numbers stay in range: Needs Follow-Up 1 to 30, Red 1 to 60 and not before Needs Follow-Up, Hide 0 to 30. */
+    /* Patch 1.43 (A9): an empty box keeps its current number, and numbers stay in range: Needs Follow-Up 1 to 30, Red 1 to 60
+       and not before Needs Follow-Up. 1.49: each status's wait 0 to 30, the escalation reminder 0 to 20. */
     var cur = aging(), num = function(id, d){ var v = String($(id).value).trim(), n = Math.round(+v); return v === "" || isNaN(n) ? d : n; };
-    var am0 = num("#agA", cur.amber), rd0 = num("#agR", cur.red), sz0 = num("#agS", cur.snooze);
-    var am = Math.min(30, Math.max(1, am0)), rd = Math.min(60, Math.max(am, rd0)), sz = Math.min(30, Math.max(0, sz0)), moved = am !== am0 || rd !== rd0 || sz !== sz0;
-    try { await API.upsert("settings", { key: "aging", value: { amber: am, red: rd, snooze: sz } }, "key"); await reloadFor(["settings"]); renderSettings(); toast("Follow-up timing saved" + (moved ? ". Numbers out of range were brought into range." : "")); } catch(e){ toast("Couldn't save. " + errMsg(e)); }
+    var am0 = num("#agA", cur.amber), rd0 = num("#agR", cur.red), nd0 = num("#agN", cur.nudge), waits = {}, moved = false;
+    var am = Math.min(30, Math.max(1, am0)), rd = Math.min(60, Math.max(am, rd0)), nd = Math.min(20, Math.max(0, nd0));
+    STATUSES.forEach(function(s){ var w0 = num("#agW-" + s.k, cur.waits[s.k]), w = Math.min(30, Math.max(0, w0)); if (w !== w0) moved = true; waits[s.k] = w; });
+    moved = moved || am !== am0 || rd !== rd0 || nd !== nd0;
+    try { await API.upsert("settings", { key: "aging", value: { amber: am, red: rd, waits: waits, nudge: nd } }, "key"); await reloadFor(["settings"]); renderSettings(); toast("Follow-up timing saved" + (moved ? ". Numbers out of range were brought into range." : "")); } catch(e){ toast("Couldn't save. " + errMsg(e)); }
   }
 });
 $("#setDialog").addEventListener("input", function(ev){ if (ev.target.id === "clSearch") renderSettings(); });
@@ -1906,8 +1981,8 @@ var started = false;
    never changes anyone else's. Only the entries themselves are shared. */
 function sortKeyFor(){ var u = S.session && S.session.user && S.session.user.id; return u ? "bat.sort." + u : "bat.sort"; }
 function loadMySort(){
-  var v = lsGet(sortKeyFor(), lsGet("bat.sort", "site")), m = /^([a-z]+)(?::(asc|desc))?$/.exec(v || "");
-  S.f.sort = m && SORTS[m[1]] ? m[1] : "site"; S.f.dir = (m && m[2]) || "asc";
+  var v = lsGet(sortKeyFor(), lsGet("bat.sort", "next")), m = /^([a-z]+)(?::(asc|desc))?$/.exec(v || "");
+  S.f.sort = m && SORTS[m[1]] ? m[1] : "next"; S.f.dir = (m && m[2]) || "asc";
 }
 function saveMySort(){ lsSet(sortKeyFor(), S.f.sort + ":" + S.f.dir); }
 async function start(session){

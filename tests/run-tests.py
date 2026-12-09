@@ -60,6 +60,10 @@ with sync_playwright() as pw:
         sys.path.insert(0, os.path.join(ROOT, "tests")); import patch148; patch148.run(b, page_for, check, OUT)
         print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
 
+    if os.environ.get("ONLY") == "patch149":
+        sys.path.insert(0, os.path.join(ROOT, "tests")); import patch149; patch149.run(b, page_for, check, OUT)
+        print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
+
     if os.environ.get("ONLY") == "audit2":
         sys.path.insert(0, os.path.join(ROOT, "tests")); import audit2; audit2.run(b, page_for, check, OUT)
         print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
@@ -96,13 +100,15 @@ with sync_playwright() as pw:
     print("Tracker behavior")
     p, errs = page_for(b, 1366, 900)
     p.wait_for_selector(".row")
+    check("with no saved sort, the list starts in Next Up order (Patch 1.49)", p.input_value("#fSort") == "next")
+    p.select_option("#fSort", "site"); p.wait_for_timeout(200)
     rows = p.evaluate("Array.from(document.querySelectorAll('.row')).map(r => ({c: r.className, site: r.querySelector('[data-l=\"Collection Site\"] .main').textContent}))")
     check("sorted by site, bands switch at each new site", rows[0]["site"] == "Another Test Site" and "b1" not in rows[0]["c"] and "b1" in rows[1]["c"] and "b1" in rows[2]["c"], rows)
-    check("header shows pending and follow-up counts", "3" in p.inner_text("#counts") and "need follow-up" in p.inner_text("#counts"))
+    check("header shows pending and never contacted counts (Patch 1.49)", "3" in p.inner_text("#counts") and "never contacted" in p.inner_text("#counts"))
     p.fill("#fSearch", "zzz-nothing"); p.wait_for_timeout(250)
-    p.click('#counts [data-chip="due"]'); p.wait_for_timeout(250)
-    check("clicking need follow-up shows just those entries, clearing other filters (Patch 1.37)", p.input_value("#fSearch") == "" and p.get_attribute("#fDue", "aria-pressed") == "true" and p.locator(".row").count() == p.evaluate("liveEntries().filter(needsFollowUp).length"))
-    check("the need follow-up pill shows it's on, with a Clear Filters pill (Patch 1.38)", p.get_attribute('#counts [data-chip="due"]', "aria-pressed") == "true" and p.locator('#counts [data-chip="due"].on .chip-chk').count() == 1 and p.locator('#counts [data-chip="clear"]').count() == 1 and p.get_attribute('#counts [data-chip="all"]', "aria-pressed") == "false")
+    p.click('#counts [data-chip="never"]'); p.wait_for_timeout(250)
+    check("clicking never contacted shows just those, clears other filters and sorts by Next Up (Patch 1.37, 1.49)", p.input_value("#fSearch") == "" and p.input_value("#fSort") == "next" and p.locator(".row").count() == p.evaluate("liveEntries().filter(e => tierGroup(e) === 'never').length") > 0)
+    check("the pill shows it's on, with a Clear Filters pill (Patch 1.38)", p.get_attribute('#counts [data-chip="never"]', "aria-pressed") == "true" and p.locator('#counts [data-chip="never"].on .chip-chk').count() == 1 and p.locator('#counts [data-chip="clear"]').count() == 1 and p.get_attribute('#counts [data-chip="all"]', "aria-pressed") == "false")
     p.screenshot(path=os.path.join(OUT, "chips-due.png"), clip={"x": 0, "y": 0, "width": 900, "height": 60})
     p.click('#counts [data-chip="clear"]'); p.wait_for_timeout(250)
     check("Clear Filters clears everything and goes away; pending shows as on", p.locator('#counts [data-chip="clear"]').count() == 0 and p.get_attribute('#counts [data-chip="all"]', "aria-pressed") == "true" and p.locator(".row").count() == p.evaluate("liveEntries().length"))
@@ -111,7 +117,7 @@ with sync_playwright() as pw:
     p.click('#counts [data-chip="all"]'); p.wait_for_timeout(250)
     check("clicking pending shows everything", p.get_attribute("#fDue", "aria-pressed") == "false" and p.input_value("#fSearch") == "" and p.locator(".row").count() == p.evaluate("liveEntries().length"))
     check("old untouched entry is red", p.locator('.row[data-id="e1"] .age.red').count() == 1)
-    check("under 5 business days the count is green, never amber (Patch 1.12)", p.locator('.row[data-id="e3"] .age.green').count() == 1 and p.locator(".age.amber").count() == 0)
+    check("under 5 business days the count is green, never amber (Patch 1.12)", p.evaluate("liveEntries().every(e => !!document.querySelector('.row[data-id=\"' + e.id + '\"] .age.' + (collectionAge(e) < 5 ? 'green' : 'red')))") and p.locator(".age.amber").count() == 0)   # 1.49: was tied to e3's fixed date, which turned red on Dec 8
     check("long note wraps inside its column", p.evaluate("(() => { const n = document.querySelector('.row[data-id=\"e1\"] .note'); return n.scrollWidth <= n.clientWidth + 1 && n.getBoundingClientRect().height > 30; })()"))
 
     p.click('.row[data-id="e3"] [data-note]')
@@ -165,6 +171,7 @@ with sync_playwright() as pw:
     p.wait_for_timeout(200)
     check("status dropdown change shows a toast", toast_visible(p))
 
+    p.select_option("#fSort", "site"); p.wait_for_timeout(150)
     check("no site flags when sorted by site", p.locator(".site-more").count() == 0)
     p.select_option("#fSort", "client")
     p.wait_for_timeout(100)
@@ -564,22 +571,22 @@ with sync_playwright() as pw:
     check("the update line points to Ctrl + F5", "Ctrl + F5" in p.inner_text("#updLine"))
     p.evaluate("APP_BUILD = window.__b0; UPD.pending = null; paintUpdate(); sessionStorage.removeItem('bat.updTried')")
 
-    print("A note takes an entry out of Needs Follow-Up for 2 business days (Patch 1.36)")
+    print("A note starts a wait that depends on the status (Patch 1.36, 1.49)")
     check("an old entry with only old notes needs follow-up", p.evaluate("needsFollowUp(S.entries.find(e => e.id === 'e1'))") is True)
     p.click('.row[data-id="e1"] [data-note]'); p.fill("#nt-e1", "Emailed the clinic again for the result"); p.click('[data-note-save="e1"]'); p.wait_for_timeout(500)
     check("after a note it's out of Needs Follow-Up", p.evaluate("needsFollowUp(S.entries.find(e => e.id === 'e1'))") is False)
-    sn = p.inner_text('.row[data-id="e1"] [data-l="Collected"]') if p.locator('.row[data-id="e1"] [data-l="Collected"]').count() else ""
-    exp = p.evaluate("(() => { const d = new Date(); d.setHours(0,0,0,0); let n = 0; while (n < 2){ d.setDate(d.getDate() + 1); if (d.getDay() && d.getDay() !== 6 && !isHoliday(d)) n++; } return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }); })()")
-    check("the row says when it comes back (2 business days later)", ("Back in Needs Follow-Up " + exp) in sn, (sn, exp))
+    exp = p.evaluate("shortDay(addBusinessDays(new Date(), 2))")
+    check("the row says when it's next due (voicemail waits 2 business days)", ("Next follow-up " + exp) in p.inner_text('.row[data-id="e1"] [data-l="Status"]'), exp)
     p.click("#fDue"); p.wait_for_timeout(200)
     check("the Needs Follow-Up filter leaves it out", p.locator('.row[data-id="e1"]').count() == 0)
     p.click("#fDue"); p.wait_for_timeout(200)
-    p.evaluate("(() => { const ev = window.__MOCK__.T.entry_events.filter(v => v.entry_id === 'e1' && v.kind === 'note').sort((a, b) => a.created_at < b.created_at ? 1 : -1)[0]; const d = new Date(); while (businessDaysSince(d.toISOString()) < 2) d.setDate(d.getDate() - 1); ev.created_at = d.toISOString(); refreshAll();  /* 1.43: counting back 2 weekdays from a weekend left only 1 business day, so this failed on weekends */ return 1; })()"); p.wait_for_timeout(500)
-    check("2 business days after the note it's back", p.evaluate("needsFollowUp(S.entries.find(e => e.id === 'e1'))") is True and "Back in Needs Follow-Up" not in p.inner_text('.row[data-id="e1"]'))
-    p.evaluate("(() => { const ev = window.__MOCK__.T.entry_events.filter(v => v.entry_id === 'e1' && v.kind === 'note').sort((a, b) => a.created_at < b.created_at ? 1 : -1)[0]; ev.created_at = new Date().toISOString(); window.__MOCK__.T.settings.find(x => x.key === 'aging').value = { amber: 2, red: 5, snooze: 0 }; refreshAll(); return 1; })()"); p.wait_for_timeout(500)
-    check("setting it to 0 turns it off", p.evaluate("needsFollowUp(S.entries.find(e => e.id === 'e1'))") is True)
+    p.evaluate("(() => { const ev = window.__MOCK__.T.entry_events.filter(v => v.entry_id === 'e1' && v.kind === 'note').sort((a, b) => a.created_at < b.created_at ? 1 : -1)[0]; const d = new Date(); while (businessDaysSince(d.toISOString()) < 2) d.setDate(d.getDate() - 1); ev.created_at = d.toISOString(); refreshAll(); return 1; })()"); p.wait_for_timeout(500)
+    check("2 business days after the note it's back, saying why", p.evaluate("needsFollowUp(S.entries.find(e => e.id === 'e1'))") is True and "Voicemail left 2 business days ago, no callback" in p.inner_text('.row[data-id="e1"]'))
+    p.evaluate("(() => { window.__MOCK__.T.settings.find(x => x.key === 'aging').value = { amber: 2, red: 5, waits: { voicemail: 0 } }; refreshAll(); return 1; })()"); p.wait_for_timeout(400)
+    p.evaluate("(() => { const ev = window.__MOCK__.T.entry_events.filter(v => v.entry_id === 'e1' && v.kind === 'note').sort((a, b) => a.created_at < b.created_at ? 1 : -1)[0]; ev.created_at = new Date().toISOString(); refreshAll(); return 1; })()"); p.wait_for_timeout(500)
+    check("a wait of 0 means due right away", p.evaluate("needsFollowUp(S.entries.find(e => e.id === 'e1'))") is True)
     p.evaluate("(() => { window.__MOCK__.T.settings.find(x => x.key === 'aging').value = { amber: 2, red: 5 }; refreshAll(); return 1; })()"); p.wait_for_timeout(400)
-    check("with no setting saved, the default is 2 days", p.evaluate("aging().snooze") == 2)
+    check("with nothing saved, Josh's wait times are the defaults", p.evaluate("JSON.stringify(aging().waits)") == '{"new":2,"voicemail":2,"follow_up":1,"emailed":2,"faxed":2,"escalate":2,"incoming_fax":1,"incoming_email":1}')
 
     print("Quest site list (Patch 1.28)")
     subprocess.run([sys.executable, os.path.join(ROOT, "tests", "make_test_quest.py")], capture_output=True)
@@ -623,11 +630,14 @@ with sync_playwright() as pw:
       return q.top >= t.top && q.bottom <= t.bottom && q.left >= c.right && q.right <= r.left; })()"""))
     check("all the Quest line's text is white on the green, except the white tag and button with green text (Patch 1.40)", p.evaluate("""(() => { const bad = []; document.querySelectorAll('#questTop *').forEach(el => { if (![...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) return;
       const cs = getComputedStyle(el), onWhite = el.closest('.q-tag, .q-top-btn.solid'); if (!onWhite && cs.color !== 'rgb(255, 255, 255)') bad.push(el.className + ' ' + cs.color); if (parseFloat(cs.fontSize) < 12.5) bad.push(el.className + ' ' + cs.fontSize); if (cs.opacity !== '1') bad.push('opacity'); }); return bad; })()""") == [])
-    for vw in (1920, 1366, 1180):
+    for vw in (1920, 1366, 1321):   # 1.49: the header line hides under 1321
         p.set_viewport_size({"width": vw, "height": 900}); p.wait_for_timeout(200)
         check(f"at {vw} wide the header stays one row and nothing in it overlaps (Patch 1.40)", p.evaluate("""(() => { const els = ['.brand', '#counts', '#questTop', '.top-r'].map(s => document.querySelector(s).getBoundingClientRect());
           for (let i = 1; i < els.length; i++) if (els[i].left < els[i - 1].right - 1) return false; return document.querySelector('.top').offsetHeight < 80; })()"""), p.evaluate("document.querySelector('.top').offsetHeight"))
         p.screenshot(path=os.path.join(OUT, f"quest-top-{vw}.png"), clip={"x": 0, "y": 0, "width": vw, "height": 80})
+    p.set_viewport_size({"width": 1024, "height": 900}); p.wait_for_timeout(200)
+    p.set_viewport_size({"width": 1280, "height": 900}); p.wait_for_timeout(200)
+    check("at 1280 the header line hides for the four count pills, and the bar under the list shows (Patch 1.49)", not p.is_visible("#questTop") and p.is_visible("#questBar"))
     p.set_viewport_size({"width": 1024, "height": 900}); p.wait_for_timeout(200)
     check("narrower than 1121, the header line hides and the bar under the list shows instead (Patch 1.40)", not p.is_visible("#questTop") and p.is_visible("#questBar") and "Dec 3, 2026 list, uploaded by Josh" in p.inner_text("#questBar"))
     p.set_viewport_size({"width": 1366, "height": 900}); p.wait_for_timeout(200)
@@ -795,8 +805,8 @@ with sync_playwright() as pw:
     p.click("#setBtn")
     p.fill("#clNewA", "99999999"); p.fill("#clNewN", "test client"); p.click("#clAdd"); p.wait_for_timeout(300)
     check("admin can add a client", "TEST CLIENT" in p.inner_text("#setBody") or p.evaluate("window.__MOCK__.T.clients.some(c => c.account === '99999999')"))
-    p.click('[data-tab="timing"]'); p.fill("#agA", "3"); p.fill("#agR", "6"); p.fill("#agS", "3"); p.click("#agSave"); p.wait_for_timeout(300)
-    check("admin can change follow-up timing, including the days a note hides an entry", p.evaluate("JSON.stringify(window.__MOCK__.T.settings[0].value)") == '{"amber":3,"red":6,"snooze":3}', p.evaluate("JSON.stringify(window.__MOCK__.T.settings[0].value)"))
+    p.click('[data-tab="timing"]'); p.fill("#agA", "3"); p.fill("#agR", "6"); p.fill("#agW-voicemail", "3"); p.click("#agSave"); p.wait_for_timeout(300)
+    check("admin can change follow-up timing, including a status's wait (Patch 1.49)", p.evaluate("JSON.stringify(window.__MOCK__.T.settings[0].value)") == '{"amber":3,"red":6,"waits":{"new":2,"voicemail":3,"follow_up":1,"emailed":2,"faxed":2,"escalate":2,"incoming_fax":1,"incoming_email":1},"nudge":3}', p.evaluate("JSON.stringify(window.__MOCK__.T.settings[0].value)"))
     p.screenshot(path=os.path.join(OUT, "settings.png"))
 
     print("Welcome email and password reset (Patch 1.5)")
@@ -888,9 +898,9 @@ with sync_playwright() as pw:
     # A11: CSV cells
     check("A11: IDs with leading zeros and formula-looking cells are safe in Excel", p.evaluate("[csvCell('00123', true), csvCell('600001', true), csvCell('=HYPERLINK(1)'), csvCell('-call back'), csvCell('-5')]") == ['"=""00123"""', "600001", "'=HYPERLINK(1)", "'-call back", "-5"])
     # A9: timing
-    p.click("#setBtn"); p.click('[data-tab="timing"]'); p.fill("#agS", "3"); p.click("#agSave"); p.wait_for_timeout(300)
-    p.fill("#agS", ""); p.fill("#agA", "500"); p.click("#agSave"); p.wait_for_timeout(300)
-    check("A9: an empty box keeps its number and limits hold", p.evaluate(f"JSON.stringify({T}.settings[0].value)") == '{"amber":30,"red":30,"snooze":3}', p.evaluate(f"JSON.stringify({T}.settings[0].value)"))
+    p.click("#setBtn"); p.click('[data-tab="timing"]'); p.fill("#agW-voicemail", "3"); p.click("#agSave"); p.wait_for_timeout(300)
+    p.fill("#agW-voicemail", ""); p.fill("#agW-escalate", "99"); p.fill("#agA", "500"); p.click("#agSave"); p.wait_for_timeout(300)
+    check("A9: an empty box keeps its number and limits hold", p.evaluate(f"(() => {{ const v = {T}.settings[0].value; return [v.amber, v.red, v.waits.voicemail, v.waits.escalate]; }})()") == [30, 30, 3, 30], p.evaluate(f"JSON.stringify({T}.settings[0].value)"))
     p.click("[data-set-close]")
     check("no page errors in the Audit 1 checks", not errs, errs)
     p.context.close()
@@ -945,6 +955,7 @@ with sync_playwright() as pw:
     sys.path.insert(0, os.path.join(ROOT, "tests")); import audit2; audit2.run(b, page_for, check, OUT)
     import patch147; patch147.run(b, page_for, check, OUT)
     import patch148; patch148.run(b, page_for, check, OUT)
+    import patch149; patch149.run(b, page_for, check, OUT)
     b.close()
 
 httpd.shutdown()
