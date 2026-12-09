@@ -2,6 +2,17 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.55 (Dec 9, 2026)
+
+Josh: "for collection sites that have more than 1 pending BAT, when i click the option to see all of them, it then makes it very difficult to get back to where i previously was. only way currently is to clear all filters rather than just letting me go back to my previous view."
+
+- `SITE_BACK` (a copy of `S.f`, `scrollY`, the row id clicked from, the site key) saved by `showSite(k, fromId)`; the `[data-site]` click passes the row id. `siteBack()` restores `S.f` and the search box, renders, scrolls the row to the middle (or back to the old scroll) and flashes it (`.row.flash`, 1.6 s). `paintSiteBack()` in `render` drops it when `S.f.site` no longer matches, so changing the site filter or Clear All Filters forgets it.
+- `#fBack` in the toolbar before Clear All Filters: outlined green pill with a back chevron, "Back to Previous View", reduced to "Back" under 1600px (`.bk-w`). Measured at 1366: the toolbar was 83px too wide with both buttons, so `.bar.has-back` narrows Client and Status (always "All ..." in the site view) to 140px under 1600px. One line at 1366 and 1920.
+- Toast now says "Click Back to return to where you were." instead of "Clear Filters to go back."
+- Tests: new tests/patch155.py (14 checks), wired into run-tests.py and `ONLY=patch155`. 505 pass.
+
+Usage: about 510k weighted tokens, 12 steps (chat total 3.88M, growth 269k). Small change, but this long chat costs about 40k a step just to carry.
+
 ## Patch 1.54 (Dec 9, 2026)
 
 Josh: "can we add a place for special instructions for collection sites as well? i'm thinking like a little hoverable icon near the phone number where notes like \"ask to be transferred to the lab\" or \"select option 4\" can be entered and viewed?"

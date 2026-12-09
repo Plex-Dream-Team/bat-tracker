@@ -155,13 +155,21 @@ select{cursor:pointer}
 .q-clear:hover{background:var(--tint)}
 .q-clear svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
 @keyframes qIn{from{opacity:0;transform:translateY(-3px)}}
-@media (prefers-reduced-motion:reduce){.q-clear,.clear-f,.si-tip{animation:none}}
+@media (prefers-reduced-motion:reduce){.q-clear,.clear-f,.si-tip,.back-f,.row.flash{animation:none}}
 .search input{width:100%;padding-left:34px}
 .search svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:16px;height:16px;fill:none;stroke:var(--muted);stroke-width:1.8;stroke-linecap:round}
 .bar select{max-width:185px;width:auto}
 .bar .sp{flex:1 1 0}
 .clear-f{display:inline-flex;align-items:center;gap:6px;min-height:38px;border:1px solid var(--green-strong);border-radius:999px;background:var(--green-strong);color:#fff;font:inherit;font-weight:600;cursor:pointer;padding:6px 14px 6px 11px;white-space:nowrap;box-shadow:0 1px 2px rgb(0 0 0 / .12);animation:qIn .16s ease-out;transition:background .15s,transform .1s}
 .clear-f[hidden]{display:none}
+.back-f{display:inline-flex;align-items:center;gap:5px;min-height:38px;border:1.5px solid var(--green-strong);border-radius:999px;background:var(--surface);color:var(--green-strong);font:inherit;font-weight:600;cursor:pointer;padding:6px 14px 6px 9px;white-space:nowrap;animation:qIn .16s ease-out;transition:background .15s,transform .1s}
+.back-f[hidden]{display:none}
+@media (max-width:1600px){.back-f .bk-w{display:none}.back-f{padding-right:13px}.bar.has-back #fClient,.bar.has-back #fStatus{max-width:140px}}
+.back-f:hover{background:var(--tint)}
+.back-f:active{transform:scale(.97)}
+.back-f svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.row.flash{animation:rowFlash 1.6s ease-out}
+@keyframes rowFlash{0%,30%{background:var(--tint);box-shadow:inset 3px 0 0 var(--green-strong)}}
 .clear-f:hover{background:color-mix(in srgb, var(--green-strong) 86%, #000)}
 .clear-f:active{transform:scale(.97)}
 .clear-f svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
@@ -670,6 +678,7 @@ details.pz[open] summary{margin-bottom:8px}
         <option value="donor">Sort: Donor</option>
         <option value="status">Sort: Status</option>
       </select>
+      <button type="button" class="back-f" id="fBack" hidden title="Back to Previous View"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Back<span class="bk-w"> to Previous View</span></button>
       <button type="button" class="clear-f" id="fClear" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>Clear All Filters</button>
       <span class="sp"></span>
       <button type="button" class="btn primary" id="addBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add Entry</button>
@@ -690,12 +699,12 @@ details.pz[open] summary{margin-bottom:8px}
 
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button type="button" id="toastAct" hidden></button></div>
 
-<script src="config.js?v=1.54"></script>
+<script src="config.js?v=1.55"></script>
 <script src="vendor/supabase.js"></script>
 <script src="vendor/pdf.min.js"></script>
-<script src="api.js?v=1.54"></script>
-<script src="app.js?v=1.54"></script>
-<script src="quest.js?v=1.54"></script>
-<script src="sugg.js?v=1.54"></script>
+<script src="api.js?v=1.55"></script>
+<script src="app.js?v=1.55"></script>
+<script src="quest.js?v=1.55"></script>
+<script src="sugg.js?v=1.55"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 # BAT Tracker Handoff
 
-Snapshot as of Dec 9, 2026. Live version: Patch 1.54 (Dec 9, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
+Snapshot as of Dec 9, 2026. Live version: Patch 1.55 (Dec 9, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
 
 ## Start Here (for the New Chat)
 
@@ -45,6 +45,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 
 | Patch | Date | What |
 |---|---|---|
+| 1.55 | Dec 9, 2026 | Back to Previous View after "N at This Site" restores filters, search, sort and your row |
 | 1.54 | Dec 9, 2026 | Site instructions: icon beside the phone, hover to read, click to edit, kept on the site; a worked-on row keeps its place in a filtered list |
 | 1.53 | Dec 9, 2026 | Test Reason read from the PDF, saved and shown; row labels Primary ID and Specimen ID; a row you work on stays in a filtered list a few minutes |
 | 1.52 | Dec 9, 2026 | Fix: turning a header pill on no longer clears the search and other filters |
@@ -54,11 +55,10 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 | 1.48 | Dec 7, 2026 | Donor name opens the entry; Save and Cancel/Close at the top of the form; results PDF kept with the entry and deleted with it |
 | 1.47 | Dec 7, 2026 | Primary ID read from the results PDF, saved, shown and searchable; Clear Search button under the search box |
 | 1.46 | Dec 6, 2026 | Audit 2: 12 fixes (live connection restarts itself, second PDF no longer keeps the first donor's details, half-typed notes survive filters, and more) |
-| 1.45 | Dec 6, 2026 | Fix: repeated Escape could skip the Choose Your Own Password screen on first sign-in |
 
 Older patches: the table at the end of CHANGELOG.md.
 
-Next patch number: 1.55.
+Next patch number: 1.56.
 
 ## Open Items and Parked Ideas
 
@@ -142,7 +142,7 @@ Next patch number: 1.55.
 - Passport ID was dropped (Sep 2026).
 - Supabase connector (Dec 3, 2026): Josh connected it knowing it gives admin access to the whole account, donor data included. Use it for the Suggestion Box, the database layout and migrations. Read entries only when Josh asks, and never paste donor details into the repo.
 - Welcome and reset emails (1.5): Admin Settings, Team makes a temporary password through the admin-only `admin_temp_password` function and opens a mailto email in Josh's Outlook. Supabase's free email only reaches its own team members, and Josh won't pay for SMTP. The password is shown once and never stored.
-- Site flag (1.5): when the sort isn't Collection Site, sites with several pending entries show "N at This Site"; clicking filters to that site and clears other filters.
+- Site flag (1.5): when the sort isn't Collection Site, sites with several pending entries show "N at This Site"; clicking filters to that site and clears other filters. Since 1.55 (Josh: getting back meant Clear All Filters) `showSite` saves `SITE_BACK` (filters, search, scroll and the row clicked from), and `#fBack` ("Back to Previous View", just "Back" under 1600px, where `.bar.has-back` narrows the Client and Status filters to 140px so it fits one line at 1366) restores them, scrolls to that row and flashes it (`.row.flash`). `paintSiteBack` forgets it once the site filter changes; Clear All Filters forgets it too.
 
 - The entry form saves only what was changed in it (1.43): `openEntry` keeps `ED.start` (from `formRow()`) and `saveEntry` sends just the differences, so a teammate's change to another field isn't undone. Same field, the later save wins.
 - An entry whose account isn't on the client list keeps its saved client name when edited (1.43, `ED.clientOrig` in `paintClientRes`), so removing a client leaves old entries alone.
@@ -176,9 +176,9 @@ Push to `main`; Pages serves it at https://plex-dream-team.github.io/bat-tracker
 
 ## Testing
 
-`python3 tests/run-tests.py` serves the repo locally and runs the real app against `tests/mock-api.js`, an in-memory database that copies the triggers and admin-only rules (491 checks as of 1.54). Screenshots go to `tests/out/`; look at them.
+`python3 tests/run-tests.py` serves the repo locally and runs the real app against `tests/mock-api.js`, an in-memory database that copies the triggers and admin-only rules (505 checks as of 1.55). Screenshots go to `tests/out/`; look at them.
 
-- `ONLY=audit2` runs just tests/audit2.py (about 30 seconds); `ONLY=patch147` just the Primary ID and Clear Search checks; `ONLY=patch148` the results PDF, donor name and form button checks; `ONLY=patch154` the site instructions; `ONLY=patch149` the follow-up priority and header pill checks (1.50's second-click checks are in there too).
+- `ONLY=audit2` runs just tests/audit2.py (about 30 seconds); `ONLY=patch147` just the Primary ID and Clear Search checks; `ONLY=patch148` the results PDF, donor name and form button checks; `ONLY=patch155` Back to Previous View; `ONLY=patch154` the site instructions; `ONLY=patch149` the follow-up priority and header pill checks (1.50's second-click checks are in there too).
 - `SAMPLE_PDF=<path>` adds the PDF autofill checks and prints how the DOB was found and how long it took.
 - `python3 tests/live-reconnect.py <repo> drop|close|refuse 60` checks the live connection with the real Supabase library against a fake server. Run it after touching `API.subscribe`, `onLive` or `liveWatch`.
 - `window.__MOCK__.noDobCol = true` or `missingCols = ['entries.site_city']` acts like a migration hasn't run.

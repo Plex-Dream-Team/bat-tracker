@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.54";
+var APP_BUILD = "1.55";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -600,15 +600,33 @@ function siteMoreHTML(e){
   if (!k || n < 2 || S.f.sort === "site" || S.f.site) return "";
   return '<button type="button" class="site-more" data-site="' + esc(k) + '" title="Show every pending result at this site">' + STACK_I + n + ' at This Site</button>';
 }
-function showSite(k){
+/* Patch 1.55 (Josh): after "N at This Site", getting back meant Clear All Filters, which lost his filters and his place.
+   `SITE_BACK` remembers the filters, the search and the row he clicked from; Back to Previous View (`#fBack`) puts them
+   back and scrolls to that row. It stays offered while the list is still on that site; changing the site filter or
+   clearing filters forgets it. */
+var SITE_BACK = null;
+function showSite(k, fromId){
   var n = (S.siteN && S.siteN.get(k)) || 0, e = liveEntries().find(function(x){ return norm(siteName(x)) === k; });
+  SITE_BACK = { f: Object.assign({}, S.f), y: window.scrollY, id: fromId || "", site: k };
   S.f.q = ""; S.f.client = ""; S.f.status = ""; S.f.tier = ""; S.f.site = k; $("#fSearch").value = "";
   render(); window.scrollTo({ top: 0, behavior: window.__nofx ? "auto" : "smooth" });
-  toast("Showing all " + n + " pending at " + (e ? siteName(e) : "this site") + ". Clear Filters to go back.");
+  toast("Showing all " + n + " pending at " + (e ? siteName(e) : "this site") + ". Click Back to return to where you were.");
+}
+function siteBack(){
+  var b = SITE_BACK; if (!b) return; SITE_BACK = null;
+  Object.assign(S.f, b.f); $("#fSearch").value = S.f.q || ""; render();
+  var row = b.id && $('#list .row[data-id="' + b.id + '"]');
+  if (row) row.scrollIntoView({ block: "center", behavior: "auto" }); else window.scrollTo({ top: b.y, behavior: "auto" });
+  if (row){ row.classList.add("flash"); setTimeout(function(){ row.classList.remove("flash"); }, 1600); }
+}
+function paintSiteBack(){
+  if (SITE_BACK && S.f.site !== SITE_BACK.site) SITE_BACK = null;
+  var el = $("#fBack"); if (el) el.hidden = !SITE_BACK;
+  $(".bar").classList.toggle("has-back", !!SITE_BACK);   /* the two "All ..." filters narrow so Back fits on one line */
 }
 var EDIT_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg>';
 function render(){
-  paintClearSearch();
+  paintClearSearch(); paintSiteBack();
   if (!S.loaded) return;
   var keep = keepNoteDrafts();
   paintFilters(); paintSync();
@@ -938,7 +956,7 @@ $("#list").addEventListener("click", function(ev){
     var nb = $('.lh [data-sort="' + k + '"]'); if (nb) nb.focus({ preventScroll: true });
     return;
   }
-  if ((b = ev.target.closest("[data-site]"))){ showSite(b.dataset.site); return; }
+  if ((b = ev.target.closest("[data-site]"))){ var fr = b.closest(".row"); showSite(b.dataset.site, fr && fr.dataset.id); return; }
   if ((b = ev.target.closest("[data-got]"))){ resultIn(b.dataset.got); return; }
   if ((b = ev.target.closest("[data-note]"))){ var id = b.dataset.note; keepInView(id); S.openNote.add(id); render(); var t = $("#nt-" + id); if (t) t.focus(); return; }
   if ((b = ev.target.closest("[data-note-cancel]"))){ closeNote(b.dataset.noteCancel); render(); return; }
@@ -1002,6 +1020,7 @@ $("#counts").addEventListener("click", function(ev){
 });
 function clearFilters(){ S.f.q = ""; S.f.client = ""; S.f.site = ""; S.f.status = ""; S.f.tier = ""; $("#fSearch").value = ""; render(); }
 $("#fClear").addEventListener("click", clearFilters);
+$("#fBack").addEventListener("click", function(){ siteBack(); });
 $("#addBtn").addEventListener("click", function(){ openEntry(null); });
 
 /* drop a results PDF anywhere on the tracker to start a new entry with it */
