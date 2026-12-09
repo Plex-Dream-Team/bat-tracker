@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.51";
+var APP_BUILD = "1.52";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -892,12 +892,15 @@ $("#fSort").addEventListener("change", function(){ S.f.sort = this.value; S.f.di
 $("#counts").addEventListener("click", function(ev){
   var c = ev.target.closest("[data-chip]"); if (!c) return;
   if (location.hash && location.hash !== "#") location.hash = "";   /* from the Suggestion Box page, come back to the tracker */
-  /* Patch 1.50 (Josh): clicking a pill that's already on turns just that pill off; other filters and the search stay.
-     Clear All Filters (header pill or toolbar button) is the way to clear everything. */
-  if (/^(never|due|wait)$/.test(c.dataset.chip) && S.f.tier === c.dataset.chip){ S.f.tier = ""; render(); return; }
-  clearFilters();
-  if (c.dataset.chip === "clear") return;
-  if (/^(never|due|wait)$/.test(c.dataset.chip)){ S.f.tier = c.dataset.chip; S.f.sort = "next"; S.f.dir = "asc"; saveMySort(); render(); }
+  /* Patch 1.52 (Josh): the never/due/wait pills work on top of the search and other filters, both turning on and off.
+     Clicking the one that's on turns just it off; clicking another swaps to it. Only pending and Clear All Filters
+     clear everything. (1.37 to 1.51 cleared every filter when a pill turned on.) */
+  var k = c.dataset.chip;
+  if (k === "clear"){ clearFilters(); return; }
+  if (/^(never|due|wait)$/.test(k)){
+    if (S.f.tier === k){ S.f.tier = ""; render(); return; }
+    S.f.tier = k; S.f.sort = "next"; S.f.dir = "asc"; saveMySort(); render();
+  } else clearFilters();
   var tb = $(".bar") || $("#list"); if (tb) tb.scrollIntoView({ behavior: window.__nofx ? "auto" : "smooth", block: "start" });
 });
 function clearFilters(){ S.f.q = ""; S.f.client = ""; S.f.site = ""; S.f.status = ""; S.f.tier = ""; $("#fSearch").value = ""; render(); }

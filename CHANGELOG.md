@@ -2,6 +2,16 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.52 (Dec 9, 2026)
+
+Josh, testing 1.51 after Ctrl + F5: "turning off the pills is still clearing all of my filters. i tested it and it cleared them everytime". Pages was serving 1.51, so not a cache problem. Cause: since 1.37 the `#counts` click handler called `clearFilters()` before turning a never/due/wait pill ON. 1.51 changed only the second click, so filters picked before the pill were already gone by the time he turned it off. The 1.51 test picked the client after the pill, so it missed this.
+
+- `#counts` handler rewritten: `clear` and `all` call `clearFilters()`; a never/due/wait pill only sets or clears `S.f.tier` (on: also sorts by Next Up and scrolls to the toolbar). Search, client, site and status stay through on, switch and off.
+- Tests: patch149.py adds filters-first checks (on keeps them, switching keeps them, off keeps them, pending still clears everything). run-tests.py: the 1.37 check that a pill clears the search now checks the search is kept. 446 pass.
+- Lesson added to HANDOFF.md.
+
+Usage: about 320k weighted tokens, 11 steps (chat total 1.06M, growth 56k). Two full test runs (an old check expected the old behavior).
+
 ## Patch 1.51 (Dec 9, 2026)
 
 After 1.50, Claude flagged that a pill's second click cleared every filter, including a client picked after the pill. Josh: "let's do it that way where it only turns off the pill but keeps other filters. but then we need a clear all filters option that is more prominent".
