@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.50";
+var APP_BUILD = "1.51";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -532,14 +532,14 @@ function render(){
     pill("never", "hot", "never contacted", "Old enough to chase and nobody has added a note yet") +
     pill("due", "due", "due now", "Contacted before, and the wait after the last note is over") +
     pill("wait", "wait", "waiting", "Waiting after a note, or too soon after collection") +
-    (fOn ? '<button type="button" class="chip clear" data-chip="clear" title="Clear search and filters" aria-label="Clear Filters"><span class="cf-w">Clear Filters</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' : "");
+    (fOn ? '<button type="button" class="chip clear" data-chip="clear" title="Clear the search and every filter" aria-label="Clear All Filters"><span class="cf-w">Clear All Filters</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' : "");
   S.siteN = new Map(); all.forEach(function(e){ var k = norm(siteName(e)); if (k) S.siteN.set(k, (S.siteN.get(k) || 0) + 1); });
   var list = sortEntries(filtered()), box = $("#list");
   var anyF = S.f.q || S.f.client || S.f.site || S.f.status || S.f.tier;
-  $("#fClear").hidden = !(S.f.client || S.f.site || S.f.status || S.f.tier);  /* 1.47: a search alone has Clear Search */
+  $("#fClear").hidden = !anyF;  /* 1.50: shown for any filter or search (1.47 hid it for a search alone when the toolbar was fuller) */
   $("#resultN").textContent = anyF ? "Showing " + list.length + " of " + all.length : "";
   if (!all.length){ box.innerHTML = '<div class="empty"><h2>Nothing pending</h2><p>Every BAT result is in. Add an entry when a new one goes missing.</p></div>'; return; }
-  if (!list.length){ box.innerHTML = '<div class="empty"><h2>No matches</h2><p>Nothing matches these filters. <button type="button" class="linkish" data-clear>Clear filters</button></p></div>'; return; }
+  if (!list.length){ box.innerHTML = '<div class="empty"><h2>No matches</h2><p>Nothing matches these filters. <button type="button" class="linkish" data-clear>Clear all filters</button></p></div>'; return; }
   var act = document.activeElement;
   var evFocus = act && act.matches && act.matches("[data-ev-input]") ? { id: act.dataset.evInput, s: act.selectionStart, e: act.selectionEnd } : null;
   var band = 0, last = null, html = headHTML();
@@ -690,6 +690,8 @@ function paintFilters(){
   opt($("#fSite"), "All Sites", smap, S.f.site);
   $("#fStatus").innerHTML = '<option value="">All Statuses</option>' + STATUSES.map(function(s){ return '<option value="' + s.k + '"' + (S.f.status === s.k ? " selected" : "") + '>' + s.label + '</option>'; }).join("");
   $("#fSort").value = S.f.sort;
+  /* Patch 1.50: a filter that's in use is tinted green so it's clear what Clear All Filters will undo */
+  [["#fClient", S.f.client], ["#fSite", S.f.site], ["#fStatus", S.f.status]].forEach(function(x){ $(x[0]).classList.toggle("on", !!x[1]); });
 }
 
 /* ---------- row actions ---------- */
@@ -890,8 +892,9 @@ $("#fSort").addEventListener("change", function(){ S.f.sort = this.value; S.f.di
 $("#counts").addEventListener("click", function(ev){
   var c = ev.target.closest("[data-chip]"); if (!c) return;
   if (location.hash && location.hash !== "#") location.hash = "";   /* from the Suggestion Box page, come back to the tracker */
-  /* Patch 1.50 (Josh): clicking a pill that's already on turns its filter off, the same as Clear Filters. */
-  if (/^(never|due|wait)$/.test(c.dataset.chip) && S.f.tier === c.dataset.chip){ clearFilters(); return; }
+  /* Patch 1.50 (Josh): clicking a pill that's already on turns just that pill off; other filters and the search stay.
+     Clear All Filters (header pill or toolbar button) is the way to clear everything. */
+  if (/^(never|due|wait)$/.test(c.dataset.chip) && S.f.tier === c.dataset.chip){ S.f.tier = ""; render(); return; }
   clearFilters();
   if (c.dataset.chip === "clear") return;
   if (/^(never|due|wait)$/.test(c.dataset.chip)){ S.f.tier = c.dataset.chip; S.f.sort = "next"; S.f.dir = "asc"; saveMySort(); render(); }

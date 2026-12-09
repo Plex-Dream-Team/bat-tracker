@@ -2,12 +2,24 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.51 (Dec 9, 2026)
+
+After 1.50, Claude flagged that a pill's second click cleared every filter, including a client picked after the pill. Josh: "let's do it that way where it only turns off the pill but keeps other filters. but then we need a clear all filters option that is more prominent".
+
+- Second click on an active never/due/wait pill now sets `S.f.tier = ""` and redraws; the search and other filters stay. The sort stays Next Up.
+- Toolbar Clear All Filters (`#fClear`): was an underlined text link "Clear Filters". Now a filled dark green pill (`--green-strong`, white text, x icon, slight shadow, the same fade-in as Clear Search, press shrink), labeled "Clear All Filters". Shown for any filter or search (`anyF`); 1.47 had hidden it for a search alone because the toolbar was full, and 1.50 freed the room. Considered red or amber for it and dropped them: red reads as delete next to Result In.
+- Header pill text "Clear All Filters" (`.cf-w`, still just x under 1560px). Empty-state link "Clear all filters".
+- Filters in use are tinted (`.bar select.on`: tint background, green border and text), toggled in `paintFilters`.
+- Tests: patch149.py, the after-pill client filter is now kept; new checks for the tint, both Clear All Filters spots, one-line fit at 1366 and 1920 with search, client, site and status all on, no sideways scroll at 1024 and 440, and the toolbar button clearing everything. patch147.py: a search alone now shows the toolbar button. 441 pass.
+
+Usage: about 325k weighted tokens, 11 steps (chat total 745k, growth 45k). Two test runs plus screenshots at four widths.
+
 ## Patch 1.50 (Dec 9, 2026)
 
 Two Suggestion Box items from Josh, both sent Dec 9 right after 1.49 went live.
 
 - smxgdx59bgz3eox: "with the new filters that we created, i don't think we need this needs follow-up tab anymore". Removed the toolbar's Needs Follow-Up toggle (`#fDue`, `#fDueN` count, the `.toggle` and `.toggle[aria-pressed]` styles in index.html, `S.f.due` in state, `filtered`, `showSite`, `render`, `paintFilters` and `clearFilters`). Never Contacted plus Due Now in the header is the same set. `needsFollowUp` stays (tests use it). To bring the toggle back: restore those from Patch 1.49's files.
-- smxgdykym35ofkc: "clicking a 2nd time on one of these chips should also remove the filter, even if i don't click the X". In the `#counts` click handler, a never/due/wait pill whose tier is already `S.f.tier` now calls `clearFilters()` and stops, so it acts exactly like the Clear Filters pill (all filters off, pending shows as on). The sort stays Next Up. Chose clearing everything over removing only the tier because Josh compared it to the X, and a pill click already clears every other filter when it turns on.
+- smxgdykym35ofkc: "clicking a 2nd time on one of these chips should also remove the filter, even if i don't click the X". In the `#counts` click handler, a never/due/wait pill whose tier is already `S.f.tier` now calls `clearFilters()` and stops, so it acts exactly like the Clear Filters pill (all filters off, pending shows as on). The sort stays Next Up. Chose clearing everything over removing only the tier because Josh compared it to the X, and a pill click already clears every other filter when it turns on. Changed in 1.51 at Josh's request.
 - Toolbar checked at 1366: search, three filters and Sort fit on one line with Add Entry; nothing moved to a second line.
 - Tests: tests/patch149.py drops the toggle check and adds 5 (no toggle, second click turns off, a pill turns on again after, a different pill switches instead of turning off, a filter added after a pill also clears). run-tests.py: two toggle checks replaced (pending check now confirms no toggle; the note-wait check uses `tierGroup`). 435 pass.
 

@@ -37,7 +37,7 @@ def run(b, page_for, check, OUT):
     check("the match is highlighted in the ID", p.locator("#list mark.hit").all_inner_texts() == ["D0000001"], p.locator("#list mark.hit").all_inner_texts())
     g = p.evaluate("(() => { const s = document.getElementById('fSearch').getBoundingClientRect(), c = document.getElementById('qClear').getBoundingClientRect(), k = document.getElementById('fClient').getBoundingClientRect(), a = document.getElementById('addBtn').getBoundingClientRect(); return { under: c.top >= s.bottom && c.top - s.bottom < 14, left: Math.abs(c.left - s.left) < 2, level: Math.abs(k.top - s.top) < 4 && Math.abs(a.top - s.top) < 4 }; })()")
     check("Clear Search shows right under the search box and the toolbar stays level", p.is_visible("#qClear") and all(g.values()), g)
-    check("a search alone doesn't also show Clear Filters in the toolbar (the header pill still does)", not p.is_visible("#fClear") and p.is_visible('[data-chip="clear"]'))
+    check("a search alone shows Clear All Filters in the toolbar and the header (1.50)", p.is_visible("#fClear") and p.is_visible('[data-chip="clear"]'))
     p.screenshot(path=os.path.join(OUT, "clear-search-1366.png"))
     p.evaluate("scrollTo(0, 400)"); p.wait_for_timeout(200)
     p.select_option("#fClient", index=1); p.wait_for_timeout(200); client = p.input_value("#fClient")

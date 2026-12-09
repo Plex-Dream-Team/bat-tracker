@@ -1,6 +1,6 @@
 # BAT Tracker Handoff
 
-Snapshot as of Dec 9, 2026. Live version: Patch 1.50 (Dec 9, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
+Snapshot as of Dec 9, 2026. Live version: Patch 1.51 (Dec 9, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
 
 ## Start Here (for the New Chat)
 
@@ -45,6 +45,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 
 | Patch | Date | What |
 |---|---|---|
+| 1.51 | Dec 9, 2026 | A pill's second click turns off only that pill; prominent Clear All Filters button in the toolbar; filters in use tinted green |
 | 1.50 | Dec 9, 2026 | Needs Follow-Up toggle removed from the toolbar; clicking a header pill that's on turns it off |
 | 1.49 | Dec 9, 2026 | Smarter follow-up: wait times by status, Next Up sort, a reason on each row, Never Contacted / Due Now / Waiting pills, escalation reminder, priority clients (Global Elite) |
 | 1.48 | Dec 7, 2026 | Donor name opens the entry; Save and Cancel/Close at the top of the form; results PDF kept with the entry and deleted with it |
@@ -54,11 +55,10 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 | 1.44 | Dec 6, 2026 | Suggestion sheet matches Steady: Submit Another, centered confirmation, Close shakes on an outside click or Escape; repeated Escape can no longer close it |
 | 1.43 | Dec 6, 2026 | Audit 1: all 17 findings fixed (client name kept, only changed fields saved, Escape guard, double-save guard, real dates, database cleanup, and more) |
 | 1.42 | Dec 4, 2026 | Search only covers donor name, file #, specimen ID, site name, client name and account (Josh's picks) |
-| 1.41 | Dec 4, 2026 | Search no longer matches or highlights collector names |
 
 Older patches: the table at the end of CHANGELOG.md.
 
-Next patch number: 1.51.
+Next patch number: 1.52.
 
 ## Open Items and Parked Ideas
 
@@ -98,7 +98,8 @@ Next patch number: 1.51.
 - Reading Quest's file (`readQuestFile`): unzip with fflate, then parse the xlsx XML directly. Quest prefixes every tag ("x:row") and leaves out column letters, so cells go by position and columns by header name (`QUEST_COLS`). The list date comes from the file name (CollSite_Export_YYYYMMDD).
 - Site emails (1.27): stored only on the remembered site (`sites.email`), never on the entry, because Josh wanted them "remembered ... even after entries are deleted". Several allowed (`fmtEmails`); a bad address, or an email without a site name, blocks the save. Clearing it on an existing entry clears the site's email (`ED.emailWas`). In the CSV, not searched. (full notes: Site Emails)
 - Search covers exactly seven fields Josh picked (1.42, 1.47): donor name, file number, Primary ID, specimen ID, site name (Quest's name), client name and client account. Not DOB, dates, city, phone, email, collector or notes. To add one back, add it to `searchHit` and add `sq` to the element that shows it in `rowHTML`. (full notes: Search)
-- Clear Search (1.47, Josh): `#qClear` under the search box, shown while it has text (`paintClearSearch`). It clears only the search; other filters stay. The toolbar's Clear Filters (`#fClear`) shows only when a filter other than the search is on, because it pushed Add Entry to a second line at 1366; the header pill still shows for any filter.
+- Clear Search (1.47, Josh): `#qClear` under the search box, shown while it has text (`paintClearSearch`). It clears only the search; other filters stay.
+- Clear All Filters (1.51, Josh wanted "a clear all filters option that is more prominent"): the toolbar's `#fClear` is a filled dark green pill with an x, right after Sort, shown whenever any filter or search is on (`anyF`). Room came from removing the Needs Follow-Up toggle in 1.50; with every filter on it still fits one line with Add Entry at 1366. The header pill reads "Clear All Filters ×" (just × under 1560px). Filters in use are tinted green (`.bar select.on`, set in `paintFilters`) so it's clear what will be cleared.
 - Results PDF (1.48. Josh, Dec 7: fine being "temporarily stored in supabase" "as long as it gets fully deleted once the entry is removed", so never turn on file versioning for this bucket or keep copies elsewhere. He asked for it to be "accessed from the entry in case we need to reference it again? it should still be deleted once the entry is removed"). The PDF dropped in the form is uploaded after the entry saves (`keepDoc`; the row says "Saving PDF…", `S.docUp`) to the private bucket `result-pdfs` as `<entry id>.<random>.pdf`, linked from `entries.doc_path`. View PDF on the row and in Edit Entry (`openDoc`) fetches it with the person's sign-in and opens it in a new tab, so there's no shareable link. Dropping another replaces it. Result In deletes the entry, then its files (`dropDocs`); `sweepDocs` (15 seconds after load, then every 30 minutes) clears anything left behind. The database refuses to delete a file an entry still links to, and refuses uploads for entries that don't exist. These files hold everything on the results and CCF, so the "no SSNs" trimming on Primary ID doesn't cover them. Never put one in the repo.
 - Donor name opens Edit Entry (1.48, Josh): `.name-edit`, a span with role="button" so the name can still be selected to copy and highlighted by the search.
 - Form buttons (1.48, Josh): Save Changes and one Cancel/Close are in `.ed-head`, which stays at the top while the form scrolls. `#edErr` is there too. Cancel/Close has the starting focus so a stray Enter doesn't save.
@@ -115,7 +116,7 @@ Next patch number: 1.51.
 - Aging (1.7, 1.12): the pill under the collection date counts business days since collection, skipping weekends and observed federal holidays (`collectionAge`, `holidaysFor`), because Josh cares more about time since collection than since the last touch. Green, then red at 5 by default; no amber, no ceiling. The Status column shows "Added by" until someone adds a note or changes the status, then "Touched by" (1.9), with display names from Admin Settings, Team. (full notes: Aging)
 - Follow-up priority (1.49, Josh: everything showed as needing follow-up "regardless of whether it has been there for 2 days or 30+ days"). `followState(e)` puts each entry in a tier: never (at least Needs Follow-Up After days past collection, no note yet), due (has notes, and the wait since the last note is over), wait (a note started a wait that isn't over) or young (too soon after collection). The wait depends on the current status (`aging().waits`, Admin Settings, Follow-Up Timing, "Wait After a Note"). Josh's numbers: Left Voicemail 2, Results Incoming 1, Escalated to Quest 2, Emailed and Faxed 2; Follow Up 1 and New-with-a-note 2 are Claude's. Only notes start a wait (1.36, Josh); a status change alone changes the length, counted from the last note. `needsFollowUp` (never or due) is now used only by tests and code checks; there is no Needs Follow-Up filter since 1.50. Each row says why under the status (`nextHTML`). The old single "Hide after a note for" setting is gone.
 - Next Up sort (1.49, default for anyone with no saved sort): due first (priority clients, then never contacted, then oldest collection), then waiting by the day due. Josh preferred a plain order everyone can follow over a hidden score.
-- Header pills (1.49): pending, Never Contacted (red), Due Now (amber), Waiting; the last three add up to pending, hide at zero, and filter (`S.f.tier`) and switch that person's sort to Next Up when clicked. Clicking a different pill clears other filters first. Clicking the pill that's already on turns it off and clears every filter, the same as Clear Filters (1.50, Josh: "clicking a 2nd time on one of these chips should also remove the filter, even if i don't click the X").
+- Header pills (1.49): pending, Never Contacted (red), Due Now (amber), Waiting; the last three add up to pending, hide at zero, and filter (`S.f.tier`) and switch that person's sort to Next Up when clicked. Clicking a different pill clears other filters first. Clicking the pill that's already on turns off just that pill and keeps other filters and the search (1.51; 1.50 cleared everything, and Josh switched it after Claude pointed out that wiped a client filter picked after the pill).
 - No Needs Follow-Up toggle in the toolbar (1.50, Josh: "with the new filters that we created, i don't think we need this needs follow-up tab anymore"). Never Contacted plus Due Now is the same set. `S.f.due`, `#fDue` and the `.toggle` style are gone; to bring it back, see Patch 1.50 in CHANGELOG.md.
 - Priority clients (1.49, Josh named Global Elite): starred in Admin Settings, Client List; stored by account in settings "priority" so client lists stay out of the repo. They lead Next Up and show a "Priority" tag.
 - Escalation reminder (1.49): after 3 notes (Admin Settings, 0 is off) with a status other than Escalated or Results Incoming, the row asks "Escalate to Quest?". Josh: no set rule, "it really only applies when we are not making any progress with the clinic or if they are unwilling to send the results directly to plexus", so it never does anything on its own.
@@ -171,7 +172,7 @@ Push to `main`; Pages serves it at https://plex-dream-team.github.io/bat-tracker
 
 ## Testing
 
-`python3 tests/run-tests.py` serves the repo locally and runs the real app against `tests/mock-api.js`, an in-memory database that copies the triggers and admin-only rules (435 checks as of 1.50). Screenshots go to `tests/out/`; look at them.
+`python3 tests/run-tests.py` serves the repo locally and runs the real app against `tests/mock-api.js`, an in-memory database that copies the triggers and admin-only rules (441 checks as of 1.51). Screenshots go to `tests/out/`; look at them.
 
 - `ONLY=audit2` runs just tests/audit2.py (about 30 seconds); `ONLY=patch147` just the Primary ID and Clear Search checks; `ONLY=patch148` the results PDF, donor name and form button checks; `ONLY=patch149` the follow-up priority and header pill checks (1.50's second-click checks are in there too).
 - `SAMPLE_PDF=<path>` adds the PDF autofill checks and prints how the DOB was found and how long it took.
