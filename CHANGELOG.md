@@ -17,6 +17,8 @@ Josh: "is there anything we can do to make the site be more intelligent about pr
 - Admin Settings, Follow-Up Timing: Needs Follow-Up After and Red After, then "Wait After a Note" with a box per status (`agW-<key>`), then "Suggest escalating to Quest after" (`agN`). Same A9 rules: empty keeps the number, waits 0 to 30, reminder 0 to 20.
 - Tests: tests/patch149.py (29 checks); run-tests.py updated for the pills, the waits and the new Quest breakpoint. One old check was tied to a fixed collection date (Dec 1) and had started failing on Dec 8 on its own; it now checks every row's color against its age. 432 in all.
 
+Usage: about 1.7M weighted tokens over 40 steps (chat total 1.8M, growth 210k). Expensive mostly from carrying a long chat (it also held the Dec 7 PDF questions) and four full test runs to fit the header.
+
 ## Kit Update (Dec 7, 2026, after 1.48, no patch number)
 
 sql/15 applied, which turns on the results PDF feature from 1.48 (no code change). Josh asked whether PDFs would stay in Supabase after an entry is removed (they don't: deletes are permanent and Supabase's database backups don't include stored files), then said: "as long as it gets fully deleted once the entry is removed, i'm okay with it being temporarily stored in supabase. please add the pdf storage".
