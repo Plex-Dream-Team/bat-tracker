@@ -2,6 +2,17 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.50 (Dec 9, 2026)
+
+Two Suggestion Box items from Josh, both sent Dec 9 right after 1.49 went live.
+
+- smxgdx59bgz3eox: "with the new filters that we created, i don't think we need this needs follow-up tab anymore". Removed the toolbar's Needs Follow-Up toggle (`#fDue`, `#fDueN` count, the `.toggle` and `.toggle[aria-pressed]` styles in index.html, `S.f.due` in state, `filtered`, `showSite`, `render`, `paintFilters` and `clearFilters`). Never Contacted plus Due Now in the header is the same set. `needsFollowUp` stays (tests use it). To bring the toggle back: restore those from Patch 1.49's files.
+- smxgdykym35ofkc: "clicking a 2nd time on one of these chips should also remove the filter, even if i don't click the X". In the `#counts` click handler, a never/due/wait pill whose tier is already `S.f.tier` now calls `clearFilters()` and stops, so it acts exactly like the Clear Filters pill (all filters off, pending shows as on). The sort stays Next Up. Chose clearing everything over removing only the tier because Josh compared it to the X, and a pill click already clears every other filter when it turns on.
+- Toolbar checked at 1366: search, three filters and Sort fit on one line with Add Entry; nothing moved to a second line.
+- Tests: tests/patch149.py drops the toggle check and adds 5 (no toggle, second click turns off, a pill turns on again after, a different pill switches instead of turning off, a filter added after a pill also clears). run-tests.py: two toggle checks replaced (pending check now confirms no toggle; the note-wait check uses `tierGroup`). 435 pass.
+
+Usage: about 265k weighted tokens, 9 steps (chat total 420k, growth 26k). Light: no full read of the code, one full test run.
+
 ## Patch 1.49 (Dec 9, 2026)
 
 Josh: "is there anything we can do to make the site be more intelligent about prioritizing which BATs require follow up? Currently everything on there is showing that it needs follow up, regardless of whether it has been there for 2 days or 30+ days." Claude found why: all 17 entries were past the 1.36 rule (2+ business days old, no note in 2 business days) because nobody had added a note since Dec 4, so it was right but couldn't rank anything. 9 of the 17 had never had a note. Claude proposed five changes; Josh liked them and answered three questions: Left Voicemail waits 2, Results Incoming 1, Escalated to Quest 2; escalation has "no set rule. it really only applies when we are not making any progress with the clinic or if they are unwilling to send the results directly to plexus"; Global Elite jumps the line.

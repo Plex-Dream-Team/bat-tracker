@@ -1,6 +1,6 @@
 # BAT Tracker Handoff
 
-Snapshot as of Dec 9, 2026. Live version: Patch 1.49 (Dec 9, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
+Snapshot as of Dec 9, 2026. Live version: Patch 1.50 (Dec 9, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
 
 ## Start Here (for the New Chat)
 
@@ -45,6 +45,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 
 | Patch | Date | What |
 |---|---|---|
+| 1.50 | Dec 9, 2026 | Needs Follow-Up toggle removed from the toolbar; clicking a header pill that's on turns it off |
 | 1.49 | Dec 9, 2026 | Smarter follow-up: wait times by status, Next Up sort, a reason on each row, Never Contacted / Due Now / Waiting pills, escalation reminder, priority clients (Global Elite) |
 | 1.48 | Dec 7, 2026 | Donor name opens the entry; Save and Cancel/Close at the top of the form; results PDF kept with the entry and deleted with it |
 | 1.47 | Dec 7, 2026 | Primary ID read from the results PDF, saved, shown and searchable; Clear Search button under the search box |
@@ -54,11 +55,10 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 | 1.43 | Dec 6, 2026 | Audit 1: all 17 findings fixed (client name kept, only changed fields saved, Escape guard, double-save guard, real dates, database cleanup, and more) |
 | 1.42 | Dec 4, 2026 | Search only covers donor name, file #, specimen ID, site name, client name and account (Josh's picks) |
 | 1.41 | Dec 4, 2026 | Search no longer matches or highlights collector names |
-| 1.40 | Dec 4, 2026 | Quest site list line moved into the green header (bar under the list only under 1121px); note box status menu removed |
 
 Older patches: the table at the end of CHANGELOG.md.
 
-Next patch number: 1.50.
+Next patch number: 1.51.
 
 ## Open Items and Parked Ideas
 
@@ -107,15 +107,16 @@ Next patch number: 1.50.
 - The Result In button carries a small "Removes Entry" line (`.got-l`, 1.25, Josh: it "also serves as a way to delete"). There is no Undo.
 - Statuses (1.33, 1.35): New, Left Voicemail, Follow Up (`follow_up`, purple), Emailed Request (`emailed`), Faxed Request (`faxed`), Escalated to Quest (`escalate`), Results Incoming (Fax) (`incoming_fax`), Results Incoming (Email) (`incoming_email`). No "Received": once the result is in, the entry is deleted. Adding one needs a migration (the database check allows only these keys), `STATUSES` in app.js and a `.status-sel.s-<key>` color. The status shows as a wrapping pill (`.status-face`) with the real `<select>` invisible on top (`.status-sel`), because a native dropdown can't wrap and cut off long labels. (full notes: Statuses)
 - Editing notes (1.34): people can edit only their own notes, admin included; Remove is author or admin. Edits happen in place, keep the draft through live redraws (`S.editEv`, `S.editDraft`), refuse an empty note and mark it "edited".
-- Header pills (1.37, 1.38) are buttons (`[data-chip]`): pending clears every filter; since 1.49 the follow-up pill is three (see Header pills above). The active one is filled in with a check; any filter or search adds a "Clear Filters ×" pill (`data-chip="clear"`).
+- Header pills (1.37, 1.38) are buttons (`[data-chip]`): pending clears every filter; since 1.49 the follow-up pill is three (see Header pills below). The active one is filled in with a check; any filter or search adds a "Clear Filters ×" pill (`data-chip="clear"`).
 - History shows notes only (1.33, Josh: "we don't need to indicate status changes anymore"). Status changes and the "created" event are still recorded in entry_events, and a status change still counts as a touch.
 - The note box (Add Note) has only the text box, Save Note and Cancel. Its "Keep status / Change to" menu was removed in Patch 1.40 (Josh: "we don't need this keep status option"); status changes only through the status pill.
 - Names on notes come from the database, not the browser: triggers stamp the signed-in person's display name and the time on every note, status change and new entry, overwriting anything the page sends. Imported rows say "Imported".
 - Result In opens "Remove This Entry?" naming the donor, specimen, site and client, and says it removes the row for everyone and can't be undone. Cancel has the focus, so Enter or Escape cancels (1.3, Josh wanted it hard to do by mistake). How the clinic was reached (call, email, fax) goes in the note.
 - Aging (1.7, 1.12): the pill under the collection date counts business days since collection, skipping weekends and observed federal holidays (`collectionAge`, `holidaysFor`), because Josh cares more about time since collection than since the last touch. Green, then red at 5 by default; no amber, no ceiling. The Status column shows "Added by" until someone adds a note or changes the status, then "Touched by" (1.9), with display names from Admin Settings, Team. (full notes: Aging)
-- Follow-up priority (1.49, Josh: everything showed as needing follow-up "regardless of whether it has been there for 2 days or 30+ days"). `followState(e)` puts each entry in a tier: never (at least Needs Follow-Up After days past collection, no note yet), due (has notes, and the wait since the last note is over), wait (a note started a wait that isn't over) or young (too soon after collection). The wait depends on the current status (`aging().waits`, Admin Settings, Follow-Up Timing, "Wait After a Note"). Josh's numbers: Left Voicemail 2, Results Incoming 1, Escalated to Quest 2, Emailed and Faxed 2; Follow Up 1 and New-with-a-note 2 are Claude's. Only notes start a wait (1.36, Josh); a status change alone changes the length, counted from the last note. Needs Follow-Up = never or due. Each row says why under the status (`nextHTML`). The old single "Hide after a note for" setting is gone.
+- Follow-up priority (1.49, Josh: everything showed as needing follow-up "regardless of whether it has been there for 2 days or 30+ days"). `followState(e)` puts each entry in a tier: never (at least Needs Follow-Up After days past collection, no note yet), due (has notes, and the wait since the last note is over), wait (a note started a wait that isn't over) or young (too soon after collection). The wait depends on the current status (`aging().waits`, Admin Settings, Follow-Up Timing, "Wait After a Note"). Josh's numbers: Left Voicemail 2, Results Incoming 1, Escalated to Quest 2, Emailed and Faxed 2; Follow Up 1 and New-with-a-note 2 are Claude's. Only notes start a wait (1.36, Josh); a status change alone changes the length, counted from the last note. `needsFollowUp` (never or due) is now used only by tests and code checks; there is no Needs Follow-Up filter since 1.50. Each row says why under the status (`nextHTML`). The old single "Hide after a note for" setting is gone.
 - Next Up sort (1.49, default for anyone with no saved sort): due first (priority clients, then never contacted, then oldest collection), then waiting by the day due. Josh preferred a plain order everyone can follow over a hidden score.
-- Header pills (1.49): pending, Never Contacted (red), Due Now (amber), Waiting; the last three add up to pending, hide at zero, and filter (`S.f.tier`) and switch that person's sort to Next Up when clicked.
+- Header pills (1.49): pending, Never Contacted (red), Due Now (amber), Waiting; the last three add up to pending, hide at zero, and filter (`S.f.tier`) and switch that person's sort to Next Up when clicked. Clicking a different pill clears other filters first. Clicking the pill that's already on turns it off and clears every filter, the same as Clear Filters (1.50, Josh: "clicking a 2nd time on one of these chips should also remove the filter, even if i don't click the X").
+- No Needs Follow-Up toggle in the toolbar (1.50, Josh: "with the new filters that we created, i don't think we need this needs follow-up tab anymore"). Never Contacted plus Due Now is the same set. `S.f.due`, `#fDue` and the `.toggle` style are gone; to bring it back, see Patch 1.50 in CHANGELOG.md.
 - Priority clients (1.49, Josh named Global Elite): starred in Admin Settings, Client List; stored by account in settings "priority" so client lists stay out of the repo. They lead Next Up and show a "Priority" tag.
 - Escalation reminder (1.49): after 3 notes (Admin Settings, 0 is off) with a status other than Escalated or Results Incoming, the row asks "Escalate to Quest?". Josh: no set rule, "it really only applies when we are not making any progress with the clinic or if they are unwilling to send the results directly to plexus", so it never does anything on its own.
 - Default sort is by collection site, with the background alternating at each new site (Josh's Excel formula did this so callers ask a clinic about every pending donor at once). Sorting by client alternates per client. Other sorts don't band.
@@ -170,9 +171,9 @@ Push to `main`; Pages serves it at https://plex-dream-team.github.io/bat-tracker
 
 ## Testing
 
-`python3 tests/run-tests.py` serves the repo locally and runs the real app against `tests/mock-api.js`, an in-memory database that copies the triggers and admin-only rules (432 checks as of 1.49). Screenshots go to `tests/out/`; look at them.
+`python3 tests/run-tests.py` serves the repo locally and runs the real app against `tests/mock-api.js`, an in-memory database that copies the triggers and admin-only rules (435 checks as of 1.50). Screenshots go to `tests/out/`; look at them.
 
-- `ONLY=audit2` runs just tests/audit2.py (about 30 seconds); `ONLY=patch147` just the Primary ID and Clear Search checks; `ONLY=patch148` the results PDF, donor name and form button checks; `ONLY=patch149` the follow-up priority checks.
+- `ONLY=audit2` runs just tests/audit2.py (about 30 seconds); `ONLY=patch147` just the Primary ID and Clear Search checks; `ONLY=patch148` the results PDF, donor name and form button checks; `ONLY=patch149` the follow-up priority and header pill checks (1.50's second-click checks are in there too).
 - `SAMPLE_PDF=<path>` adds the PDF autofill checks and prints how the DOB was found and how long it took.
 - `python3 tests/live-reconnect.py <repo> drop|close|refuse 60` checks the live connection with the real Supabase library against a fake server. Run it after touching `API.subscribe`, `onLive` or `liveWatch`.
 - `window.__MOCK__.noDobCol = true` or `missingCols = ['entries.site_city']` acts like a migration hasn't run.
@@ -193,7 +194,7 @@ The SQL was also run against PGlite (Postgres in WASM) with stand-ins for Supaba
 - api.js: the only file that talks to Supabase. `API.loadAll`, `load`, `insert`, `update(table, id, patch, key)`, `upsert`, `remove`, `rpc(fn, args)`, `subscribe`, `storage.*`, `auth.*`.
 - Database functions for the admin: `admin_team()` and `admin_temp_password(target, pw)` (sql/03). Migrations 01 to 15 are applied; next file is `16-...sql`. Tests swap in `window.__BAT_API__`.
 - app.js, by area (state is `S`: entries, events, clients, sites, filters `S.f`):
-  - List: `render`, `renderSoon`, `rowHTML`, `SORTS`, `sortEntries`, `headHTML`, `loadMySort`/`saveMySort`, `groupKey` (banding), `siteMoreHTML` and `showSite` (site flag), `exportCsv`. The sticky-bar measurer after the fDue listener sets `--topH` and `--barH` and toggles `.bar.stuck`.
+  - List: `render`, `renderSoon`, `rowHTML`, `SORTS`, `sortEntries`, `headHTML`, `loadMySort`/`saveMySort`, `groupKey` (banding), `siteMoreHTML` and `showSite` (site flag), `exportCsv`. The sticky-bar measurer after the toolbar filter listeners sets `--topH` and `--barH` and toggles `.bar.stuck`.
   - Aging: `collectionAge`, `businessDaysSince`, `businessDaysBetween`, `addBusinessDays`, `holidaysFor`, `ageLevel` ("green" or "red"), `followUpFrom` (Oldest Touched sort only).
   - Follow-up (1.49): `WAIT_DEFAULT`, `aging()` (amber, red, waits, nudge), `followState`, `tierGroup`, `needsFollowUp`, `noteCount`, `lastNoteAt`, `priorityAccounts`, `isPriority`, `FS_CACHE`, `SORTS.next`, `nextHTML`/`nextText`/`FS_SAY`, header `pill()` in `render`. Settings rows: "aging" and "priority".
   - Entry form (state is `ED`): `openEntry`, `saveEntry`, `parseTemplate` (paste), `checkDup`, `specKey`, `resolveClient`, `fixName`, `titleCase`, `fmtPhone`, `parseDob`, `dobAutoSlash`, `reversedName`, `askName` (`ED.nameOk`, `ED.nameAsk`), `saveTolerant`, `rememberSite(code, name, phone, city)`.

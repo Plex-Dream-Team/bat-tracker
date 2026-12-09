@@ -159,9 +159,6 @@ select{cursor:pointer}
 .search input{width:100%;padding-left:34px}
 .search svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:16px;height:16px;fill:none;stroke:var(--muted);stroke-width:1.8;stroke-linecap:round}
 .bar select{max-width:185px;width:auto}
-.toggle{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 13px;font-weight:500;cursor:pointer;min-height:38px;white-space:nowrap}
-.toggle[aria-pressed="true"]{background:var(--danger-tint);border-color:color-mix(in srgb, var(--danger) 40%, var(--line));color:var(--danger)}
-.toggle .n{font-weight:600}
 .bar .sp{flex:1 1 0}
 .clear-f{min-height:38px;border:0;background:none;color:var(--green-strong);font-weight:500;cursor:pointer;padding:6px 4px;text-decoration:underline}
 .result-n{font-size:14px;color:var(--muted);margin:0}
@@ -641,7 +638,6 @@ details.pz[open] summary{margin-bottom:8px}
       <label class="sr" for="fClient">Client</label><select id="fClient"></select>
       <label class="sr" for="fSite">Collection site</label><select id="fSite"></select>
       <label class="sr" for="fStatus">Status</label><select id="fStatus"></select>
-      <button type="button" class="toggle" id="fDue" aria-pressed="false">Needs Follow-Up <span class="n" id="fDueN"></span></button>
       <label class="sr" for="fSort">Sort by</label><select id="fSort">
         <option value="next">Sort: Next Up</option>
         <option value="site">Sort: Site</option>
@@ -671,12 +667,12 @@ details.pz[open] summary{margin-bottom:8px}
 
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button type="button" id="toastAct" hidden></button></div>
 
-<script src="config.js?v=1.49"></script>
+<script src="config.js?v=1.50"></script>
 <script src="vendor/supabase.js"></script>
 <script src="vendor/pdf.min.js"></script>
-<script src="api.js?v=1.49"></script>
-<script src="app.js?v=1.49"></script>
-<script src="quest.js?v=1.49"></script>
-<script src="sugg.js?v=1.49"></script>
+<script src="api.js?v=1.50"></script>
+<script src="app.js?v=1.50"></script>
+<script src="quest.js?v=1.50"></script>
+<script src="sugg.js?v=1.50"></script>
 </body>
 </html>

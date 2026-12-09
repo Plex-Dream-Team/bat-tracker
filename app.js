@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.49";
+var APP_BUILD = "1.50";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -29,7 +29,7 @@ function statusLabel(k){ var s = STATUSES.find(function(x){ return x.k === k; })
 var S = {
   me: null, session: null, profiles: [], clients: [], sites: [], settings: {}, entries: [], events: [], sugg: new Map(),
   pendingDel: new Set(), openHist: new Set(), openNote: new Set(), noteDraft: {}, editEv: null, editDraft: "", loaded: false, live: true,
-  f: { q: "", client: "", site: "", status: "", due: false, tier: "", sort: lsGet("bat.sort", "next"), dir: "asc" }
+  f: { q: "", client: "", site: "", status: "", tier: "", sort: lsGet("bat.sort", "next"), dir: "asc" }
 };
 function isAdmin(){ return !!(S.me && S.me.is_admin); }
 /* Patch 1.49 (Josh, Dec 9): after a note, an entry waits a number of business days that depends on its status, then it's
@@ -456,7 +456,6 @@ function filtered(){
     if (f.client && e.client_account + "|" + e.client_name !== f.client) return false;
     if (f.site && norm(siteName(e)) !== f.site) return false;
     if (f.status && e.status !== f.status) return false;
-    if (f.due && !needsFollowUp(e)) return false;
     if (f.tier && tierGroup(e) !== f.tier) return false;
     return searchHit(e, f.q.trim());
   });
@@ -511,7 +510,7 @@ function siteMoreHTML(e){
 }
 function showSite(k){
   var n = (S.siteN && S.siteN.get(k)) || 0, e = liveEntries().find(function(x){ return norm(siteName(x)) === k; });
-  S.f.q = ""; S.f.client = ""; S.f.status = ""; S.f.due = false; S.f.tier = ""; S.f.site = k; $("#fSearch").value = "";
+  S.f.q = ""; S.f.client = ""; S.f.status = ""; S.f.tier = ""; S.f.site = k; $("#fSearch").value = "";
   render(); window.scrollTo({ top: 0, behavior: window.__nofx ? "auto" : "smooth" });
   toast("Showing all " + n + " pending at " + (e ? siteName(e) : "this site") + ". Clear Filters to go back.");
 }
@@ -522,23 +521,22 @@ function render(){
   var keep = keepNoteDrafts();
   paintFilters(); paintSync();
   FS_CACHE = new Map(); Promise.resolve().then(function(){ FS_CACHE = null; });   /* one render's worth of caching */
-  var all = liveEntries(), due = all.filter(needsFollowUp).length, nT = { never: 0, due: 0, wait: 0 };
+  var all = liveEntries(), nT = { never: 0, due: 0, wait: 0 };
   all.forEach(function(e){ nT[tierGroup(e)]++; });
   /* Patch 1.37 (Josh): the header counts are buttons. 1.38: the one in use is filled in with a check, and a Clear Filters
      pill shows whenever any filter is on. 1.49 (Josh): one need follow-up count became Never Contacted, Due Now and Waiting
      (they add up to pending); clicking one filters to it and sorts by Next Up. */
-  var fOn = !!(S.f.q || S.f.client || S.f.site || S.f.status || S.f.due || S.f.tier), CHK = '<svg class="chip-chk" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+  var fOn = !!(S.f.q || S.f.client || S.f.site || S.f.status || S.f.tier), CHK = '<svg class="chip-chk" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
   var pill = function(k, cls, word, tip){ var on = S.f.tier === k; return nT[k] ? '<button type="button" class="chip ' + cls + (on ? " on" : "") + '" data-chip="' + k + '" aria-pressed="' + on + '" title="' + tip + '">' + (on ? CHK : "") + '<b>' + nT[k] + '</b> ' + word + '</button>' : ""; };
   $("#counts").innerHTML = '<button type="button" class="chip' + (!fOn ? " on" : "") + '" data-chip="all" aria-pressed="' + !fOn + '" title="Show all pending entries">' + (!fOn ? CHK : "") + '<b>' + all.length + '</b> pending</button>' +
     pill("never", "hot", "never contacted", "Old enough to chase and nobody has added a note yet") +
     pill("due", "due", "due now", "Contacted before, and the wait after the last note is over") +
     pill("wait", "wait", "waiting", "Waiting after a note, or too soon after collection") +
     (fOn ? '<button type="button" class="chip clear" data-chip="clear" title="Clear search and filters" aria-label="Clear Filters"><span class="cf-w">Clear Filters</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' : "");
-  $("#fDueN").textContent = due ? "· " + due : "";
   S.siteN = new Map(); all.forEach(function(e){ var k = norm(siteName(e)); if (k) S.siteN.set(k, (S.siteN.get(k) || 0) + 1); });
   var list = sortEntries(filtered()), box = $("#list");
-  var anyF = S.f.q || S.f.client || S.f.site || S.f.status || S.f.due || S.f.tier;
-  $("#fClear").hidden = !(S.f.client || S.f.site || S.f.status || S.f.due || S.f.tier);  /* 1.47: a search alone has Clear Search */
+  var anyF = S.f.q || S.f.client || S.f.site || S.f.status || S.f.tier;
+  $("#fClear").hidden = !(S.f.client || S.f.site || S.f.status || S.f.tier);  /* 1.47: a search alone has Clear Search */
   $("#resultN").textContent = anyF ? "Showing " + list.length + " of " + all.length : "";
   if (!all.length){ box.innerHTML = '<div class="empty"><h2>Nothing pending</h2><p>Every BAT result is in. Add an entry when a new one goes missing.</p></div>'; return; }
   if (!list.length){ box.innerHTML = '<div class="empty"><h2>No matches</h2><p>Nothing matches these filters. <button type="button" class="linkish" data-clear>Clear filters</button></p></div>'; return; }
@@ -692,7 +690,6 @@ function paintFilters(){
   opt($("#fSite"), "All Sites", smap, S.f.site);
   $("#fStatus").innerHTML = '<option value="">All Statuses</option>' + STATUSES.map(function(s){ return '<option value="' + s.k + '"' + (S.f.status === s.k ? " selected" : "") + '>' + s.label + '</option>'; }).join("");
   $("#fSort").value = S.f.sort;
-  $("#fDue").setAttribute("aria-pressed", String(S.f.due));
 }
 
 /* ---------- row actions ---------- */
@@ -882,7 +879,7 @@ $("#fClient").addEventListener("change", function(){ S.f.client = this.value; re
 $("#fSite").addEventListener("change", function(){ S.f.site = this.value; render(); });
 $("#fStatus").addEventListener("change", function(){ S.f.status = this.value; render(); });
 $("#fSort").addEventListener("change", function(){ S.f.sort = this.value; S.f.dir = "asc"; saveMySort(); render(); });
-$("#fDue").addEventListener("click", function(){ S.f.due = !S.f.due; if (S.f.due) S.f.tier = ""; render(); });
+/* Patch 1.50 (Josh): the toolbar's Needs Follow-Up toggle is gone; the Never Contacted and Due Now pills cover it. */
 /* Patch 1.39: measure the sticky header and toolbar so the column headings stick right under them */
 (function(){
   var top = $(".top"), bar = $(".bar"); if (!top || !bar) return;
@@ -893,12 +890,14 @@ $("#fDue").addEventListener("click", function(){ S.f.due = !S.f.due; if (S.f.due
 $("#counts").addEventListener("click", function(ev){
   var c = ev.target.closest("[data-chip]"); if (!c) return;
   if (location.hash && location.hash !== "#") location.hash = "";   /* from the Suggestion Box page, come back to the tracker */
+  /* Patch 1.50 (Josh): clicking a pill that's already on turns its filter off, the same as Clear Filters. */
+  if (/^(never|due|wait)$/.test(c.dataset.chip) && S.f.tier === c.dataset.chip){ clearFilters(); return; }
   clearFilters();
   if (c.dataset.chip === "clear") return;
   if (/^(never|due|wait)$/.test(c.dataset.chip)){ S.f.tier = c.dataset.chip; S.f.sort = "next"; S.f.dir = "asc"; saveMySort(); render(); }
   var tb = $(".bar") || $("#list"); if (tb) tb.scrollIntoView({ behavior: window.__nofx ? "auto" : "smooth", block: "start" });
 });
-function clearFilters(){ S.f.q = ""; S.f.client = ""; S.f.site = ""; S.f.status = ""; S.f.due = false; S.f.tier = ""; $("#fSearch").value = ""; render(); }
+function clearFilters(){ S.f.q = ""; S.f.client = ""; S.f.site = ""; S.f.status = ""; S.f.tier = ""; $("#fSearch").value = ""; render(); }
 $("#fClear").addEventListener("click", clearFilters);
 $("#addBtn").addEventListener("click", function(){ openEntry(null); });
 
