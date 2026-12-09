@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.52";
+var APP_BUILD = "1.53";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -450,14 +450,33 @@ function searchHit(e, q){
   var pid = e.primary_id || "", hay = [e.donor_name, e.file_number, e.specimen_id, pid, pid.replace(/-/g, ""), siteName(e), e.client_name, e.client_account].join(" ").toLowerCase();
   return q.toLowerCase().split(/\s+/).every(function(w){ return hay.indexOf(w) !== -1 || (SSN_RE.test(w) && pid === w.slice(-4)); });
 }
-function filtered(){
+/* Patch 1.53 (Josh): with a filter on, adding a note moved the row out of Due Now or Never Contacted before he could change
+   its status. A row someone works on (opens the note box, saves a note, changes the status, saves the form) stays in that
+   filtered list for KEEP_MS after the last action, with a line saying it no longer matches. Changing any filter or the
+   search drops the kept rows. Only for the person doing the work; teammates' lists aren't affected. */
+var KEEP_MS = 3 * 60000, KEEP = new Map(), KEEP_SIG = "";
+function filterSig(){ var f = S.f; return [f.q.trim(), f.client, f.site, f.status, f.tier].join("|"); }
+function keepInView(id){
+  var sig = filterSig(); if (sig === "||||") return;
+  if (sig !== KEEP_SIG){ KEEP.clear(); KEEP_SIG = sig; }
+  KEEP.set(id, Date.now() + KEEP_MS);
+}
+function matchesFilters(e){
   var f = S.f;
+  if (f.client && e.client_account + "|" + e.client_name !== f.client) return false;
+  if (f.site && norm(siteName(e)) !== f.site) return false;
+  if (f.status && e.status !== f.status) return false;
+  if (f.tier && tierGroup(e) !== f.tier) return false;
+  return searchHit(e, f.q.trim());
+}
+function filtered(){
+  var sig = filterSig(), now = Date.now();
+  if (sig !== KEEP_SIG){ KEEP.clear(); KEEP_SIG = sig; }
+  S.kept = new Set();
   return liveEntries().filter(function(e){
-    if (f.client && e.client_account + "|" + e.client_name !== f.client) return false;
-    if (f.site && norm(siteName(e)) !== f.site) return false;
-    if (f.status && e.status !== f.status) return false;
-    if (f.tier && tierGroup(e) !== f.tier) return false;
-    return searchHit(e, f.q.trim());
+    if (matchesFilters(e)) return true;
+    var t = KEEP.get(e.id); if (t && t > now){ S.kept.add(e.id); return true; }
+    return false;
   });
 }
 function cmp(a, b){ return a < b ? -1 : a > b ? 1 : 0; }
@@ -615,9 +634,10 @@ function rowHTML(e, cls){
     '<div class="c" data-l="Donor"><div class="main sq"><span class="name-edit" role="button" tabindex="0" data-edit="' + e.id + '" title="Click to open this entry">' + (esc(e.donor_name) || '<span class="note-empty">No name</span>') + '</span></div>' +
       '<div class="sub">' + (e.dob ? 'DOB <b class="copyable mono" data-copy="' + esc(showDob(e.dob)) + '" title="Click to copy">' + esc(showDob(e.dob)) + '</b>' : e.dob_missing ? '<button type="button" class="missing quiet" data-edit="' + e.id + '" data-focus="fDob" title="The CCF in the results PDF had no date of birth. Click to add one.">No DOB on CCF</button>' : '<button type="button" class="missing" data-edit="' + e.id + '" data-focus="fDob">Add DOB</button>') + '</div>' +
       '<div class="sub">' + (e.file_number ? 'File # <b class="copyable mono sq" data-copy="' + esc(e.file_number) + '" title="Click to copy">' + esc(e.file_number) + '</b>' : '<button type="button" class="missing" data-edit="' + e.id + '" data-focus="fFile">Add File #</button>') + '</div>' +
-      (e.primary_id ? '<div class="sub">ID <b class="copyable mono sq" data-copy="' + esc(e.primary_id) + '" title="Primary ID from the results. Click to copy">' + esc(e.primary_id) + '</b></div>' : "") + '</div>' +
+      (e.primary_id ? '<div class="sub">Primary&nbsp;ID <b class="copyable mono sq" data-copy="' + esc(e.primary_id) + '" title="Primary ID from the results. Click to copy">' + esc(e.primary_id) + '</b></div>' : "") + '</div>' +
     '<div class="c" data-l="Collected"><div class="main mono when" style="font-weight:500;font-size:14.5px">' + (esc(e.collected) || "—") + '</div>' +
-      (e.specimen_id ? '<div class="sub">Specimen <b class="copyable mono sq" data-copy="' + esc(e.specimen_id) + '" title="Click to copy">' + esc(e.specimen_id) + '</b></div>' : '<div class="sub warnline">No specimen ID</div>') +
+      (e.specimen_id ? '<div class="sub">Specimen&nbsp;ID <b class="copyable mono sq" data-copy="' + esc(e.specimen_id) + '" title="Click to copy">' + esc(e.specimen_id) + '</b></div>' : '<div class="sub warnline">No specimen ID</div>') +
+      (e.test_reason ? '<div class="sub">Test&nbsp;Reason <b>' + esc(e.test_reason) + '</b></div>' : "") +
       '<span class="age ' + lvl + '" title="Business days since ' + (e.collected_on ? "collection" : "it was added") + ' (weekends and federal holidays don’t count)">' + ageTxt + '</span>' +
       '</div>' +
     '<div class="c" data-l="Collection Site"><div class="main sq" style="font-weight:500"' + (qOf && qOf.hours ? ' title="Hours: ' + esc(String(qOf.hours).split("|").join(" · ")) + '"' : "") + '>' + (esc(siteName(e)) || '<span class="note-empty">No site yet</span>') + '</div>' +
@@ -631,7 +651,8 @@ function rowHTML(e, cls){
     /* Patch 1.34 (Josh): long statuses wrap instead of being cut off. A native dropdown can't wrap, so a pill shows the
        label and the real dropdown sits invisibly on top of it (clicks and keyboard still open the normal list). */
     '<div class="c" data-l="Status"><label class="sr" for="st-' + e.id + '">Status</label><div class="status-wrap"><span class="status-face s-' + e.status + '" aria-hidden="true"><span class="sf-l">' + esc(statusLabel(e.status)) + '</span>' + CHEV_SVG + '</span><select class="status-sel s-' + e.status + '" id="st-' + e.id + '" data-status="' + e.id + '">' + opts + '</select></div>' +
-      '<div class="sub">' + touched + '</div>' + nextHTML(e, fs) + '</div>' +
+      '<div class="sub">' + touched + '</div>' + nextHTML(e, fs) +
+      (S.kept && S.kept.has(e.id) ? '<div class="kept-l" title="It stays a few minutes after your last change so you can finish, then leaves this filtered list.">No longer in this filter. Leaves in a few minutes.</div>' : "") + '</div>' +
     '<div class="c c-notes" data-l="Notes">' +
       (latest ? '<p class="note">' + esc(latest.body) + '</p><p class="note-meta">' + esc(latest.author_name || "Someone") + ' · ' + esc(fmtStamp(latest.created_at)) + (latest.edited_at ? ' · edited' : "") +
         (latest.kind === "note" && latest.author && S.session && S.session.user && latest.author === S.session.user.id && canEditNotes() ? '<button type="button" class="ev-x" data-ev-edit="' + latest.id + '" data-ev-entry="' + e.id + '">Edit</button>' : "") + '</p>' : '<p class="note-empty">No notes yet</p>') +
@@ -697,6 +718,7 @@ function paintFilters(){
 /* ---------- row actions ---------- */
 async function setStatus(id, st){
   var e = S.entries.find(function(x){ return x.id === id; }); if (!e || e.status === st) return;
+  keepInView(id);
   var old = e.status; e.status = st; render();
   try { var r = await API.update("entries", id, { status: st }); if (!r) throw new Error("GONE"); toast("Status changed to " + statusLabel(st)); }
   catch(err){ e.status = old; if (isGone(err)){ toast(GONE_MSG + " The status wasn't changed."); goneReload(); return; } render(); toast("Couldn't change the status. " + errMsg(err)); }
@@ -710,6 +732,7 @@ async function saveNote(id){
   var t = $("#nt-" + id), body = t.value.trim();
   if (!body){ t.focus(); return; }
   if (NOTE_SAVING.has(id)) return; NOTE_SAVING.add(id);
+  keepInView(id);
   var btn = $('[data-note-save="' + id + '"]'); if (btn){ btn.disabled = true; btn.textContent = "Saving…"; }
   try {
     await API.insert("entry_events", { entry_id: id, kind: "note", body: body.slice(0, 4000) });
@@ -843,7 +866,7 @@ $("#list").addEventListener("click", function(ev){
   }
   if ((b = ev.target.closest("[data-site]"))){ showSite(b.dataset.site); return; }
   if ((b = ev.target.closest("[data-got]"))){ resultIn(b.dataset.got); return; }
-  if ((b = ev.target.closest("[data-note]"))){ var id = b.dataset.note; S.openNote.add(id); render(); var t = $("#nt-" + id); if (t) t.focus(); return; }
+  if ((b = ev.target.closest("[data-note]"))){ var id = b.dataset.note; keepInView(id); S.openNote.add(id); render(); var t = $("#nt-" + id); if (t) t.focus(); return; }
   if ((b = ev.target.closest("[data-note-cancel]"))){ closeNote(b.dataset.noteCancel); render(); return; }
   if ((b = ev.target.closest("[data-note-save]"))){ saveNote(b.dataset.noteSave); return; }
   if ((b = ev.target.closest("[data-hist]"))){ var h = b.dataset.hist; if (S.openHist.has(h)) S.openHist.delete(h); else S.openHist.add(h); render(); return; }
@@ -964,6 +987,7 @@ function openEntry(id, focus){
         fld("fFile", "File Number", e && e.file_number, "From GDM", "Optional") +
         '<div class="fld"><label class="lbl" for="fSpec">Drug Specimen ID</label><input id="fSpec" autocomplete="off" value="' + esc(e ? e.specimen_id : "") + '" placeholder="CF12345678"><div id="specWarn" aria-live="polite"></div></div>' +
         fld("fColl", "Collected", e && e.collected, "11/30/2026 9:01 AM PT") +
+        '<div class="fld"><label class="lbl" for="fReason">Test Reason <span class="opt">Optional</span></label><input id="fReason" list="reasonList" autocomplete="off" value="' + esc(e ? e.test_reason || "" : "") + '" placeholder="Random"><datalist id="reasonList">' + TEST_REASONS.map(function(r){ return '<option value="' + r + '">'; }).join("") + '</datalist></div>' +
         '<div class="fld"><label class="lbl" for="fStatusEd">Status</label><select id="fStatusEd">' + stOpts + '</select></div>' +
         '<div class="fld full"><label class="lbl" for="fClientEd">Client</label><input id="fClientEd" list="clList" autocomplete="off" placeholder="Account number or client name" value="' + esc(e ? (e.client_name ? e.client_name + (e.client_account ? " (" + e.client_account + ")" : "") : e.client_account) : "") + '"><datalist id="clList">' + clOpts + '</datalist><div id="clRes" class="cl-res"></div></div>' +
         '<div class="fld"><label class="lbl" for="fSiteName">Collection Site</label><input id="fSiteName" list="siteList" autocomplete="off" value="' + esc(e ? e.site_name : "") + '"><datalist id="siteList">' + siteOpts + '</datalist></div>' +
@@ -1033,6 +1057,7 @@ function fillFields(o){
   if (o.dob){ var dd = parseDob(o.dob); setField("fDob", dd ? showDob(dd) : o.dob); }
   if (o.file) setField("fFile", o.file);
   if (o.pid){ setField("fPid", o.pid); trimPid(); }
+  if (o.reason) setField("fReason", fmtReason(o.reason));
   if (o.specimen) setField("fSpec", o.specimen.replace(/\s+/g, ""));
   if (o.collected) setField("fColl", o.collected);
   if (o.collector) setField("fCollector", titleCase(o.collector));
@@ -1048,12 +1073,21 @@ function fillFields(o){
   else if (o.client){ var inp = $("#fClientEd"); if (inp){ inp.value = o.client; paintClientRes(); } }
   checkDup();
 }
+/* Patch 1.53 (Josh): the test reason from page 1 of the results ("RANDOM", "PRE-EMPLOYMENT"), shown in title case */
+var REASON_RE = /^(random|pre[\s\-]?employment|post[\s\-]?accident|reasonable\s+(suspicion|cause)(\s*\/\s*(suspicion|cause))?|return[\s\-]+to[\s\-]+duty|follow[\s\-]?up|periodic|promotion|pre[\s\-]?placement|post[\s\-]?treatment|job\s+transfer|contractual|court\s+ordered|other)$/i;
+var TEST_REASONS = ["Random", "Pre-Employment", "Post-Accident", "Reasonable Suspicion", "Return to Duty", "Follow-Up", "Other"];
+function fmtReason(s){
+  s = String(s || "").trim().replace(/\s+/g, " ").slice(0, 60);
+  if (!s || /[a-z]/.test(s)) return s;   /* only ALL CAPS gets reworked; typing is kept as typed */
+  s = s.toLowerCase().replace(/(^|[\s\-\/])([a-z])/g, function(m, a, b){ return a + b.toUpperCase(); });
+  return s.replace(/ (To|Of|And|The|For|In|A) /g, function(w){ return w.toLowerCase(); });
+}
 /* the copy/paste template: "Donor Name: Last, First", "Account Number ...", "Collected ...", "site: ...", etc. */
 function parseTemplate(txt){
   var o = {}, map = [
     [/^donor\s*name/i, "donor"], [/^(account\s*(number|#)?|acct)/i, "account"], [/^client(\s*name)?/i, "client"], [/^collected/i, "collected"],
     [/^(drug\s*)?specimen\s*id/i, "specimen"], [/^(coll(ection)?\s*site\s*ph#?|site\s*phone|phone)/i, "phone"], [/^(collection\s*site\s*code|site\s*code)/i, "code"],
-    [/^(collection\s*site(\s*name)?|site)/i, "site"], [/^collector'?s?\s*name|^collector/i, "collector"], [/^(dob|date\s*of\s*birth)/i, "dob"], [/^file\s*(number|#)/i, "file"], [/^primary\s*id/i, "pid"], [/^passport/i, "skip"]
+    [/^(collection\s*site(\s*name)?|site)/i, "site"], [/^collector'?s?\s*name|^collector/i, "collector"], [/^(dob|date\s*of\s*birth)/i, "dob"], [/^file\s*(number|#)/i, "file"], [/^primary\s*id/i, "pid"], [/^(test\s*reason|reason(\s*for\s*test)?)/i, "reason"], [/^passport/i, "skip"]
   ];
   String(txt || "").split(/\r?\n/).forEach(function(line){
     line = cleanText(line); if (!line) return;
@@ -1132,6 +1166,13 @@ function parseResultPdf(p1, p2){
   /* Patch 1.47: the Primary ID is the first column of that table, on finished and pending results alike */
   var id1 = hi !== -1 && /^Primary ID$/i.test(p1[hi][0]) ? String(row1[0] || "").replace(/\s+/g, "") : "";
   o.pid = /^[A-Za-z0-9*\-]{3,30}$/.test(id1) && /\d/.test(id1) ? id1 : "";
+  /* Patch 1.53: Test Reason is a column of the same table. Taken by position when every column has a value; when one is
+     blank (pending results often have no Reported date) the row is shorter, so look for a known reason instead. */
+  var ri = hi !== -1 ? p1[hi].findIndex(function(s){ return /^Test Reason$/i.test(s); }) : -1;
+  var r1 = ri !== -1 && row1.length === p1[hi].length ? String(row1[ri] || "").trim() : "";
+  if (!/^[A-Za-z][A-Za-z \-\/]{1,40}$/.test(r1) || /^(collected|pending|final|negative|positive|cancel|dilute|invalid|reported)/i.test(r1)) r1 = "";
+  if (!r1 && ri !== -1) r1 = String(row1.find(function(s){ return REASON_RE.test(String(s).trim()); }) || "").trim();
+  o.reason = fmtReason(r1);
   if (!o.donor){
     o.donor = row1.find(function(s){ return /^[A-Za-z'\- .]+,\s*[A-Za-z'\- .]+$/.test(s); }) || "";
     if (!o.donor) p1.some(function(L){ var n = L.find(function(s){ return /^[A-Z'\- ]+,\s*[A-Z'\- ]+$/.test(s); }); if (n){ o.donor = n; return true; } return false; });
@@ -1142,7 +1183,7 @@ function parseResultPdf(p1, p2){
 }
 /* Patch 1.46 (Audit 2, B5): dropping a second PDF for a different donor puts the form back to how it was before the first
    one, so the first donor's birth date, site, city, phone or collector can't end up on the second entry. */
-var PDF_FIELDS = ["fDonor", "fDob", "fPid", "fFile", "fSpec", "fColl", "fClientEd", "fSiteName", "fSiteCity", "fSitePhone", "fSiteEmail", "fCollector", "fSiteCode"];
+var PDF_FIELDS = ["fDonor", "fDob", "fPid", "fFile", "fSpec", "fColl", "fReason", "fClientEd", "fSiteName", "fSiteCity", "fSitePhone", "fSiteEmail", "fCollector", "fSiteCode"];
 function pdfSnap(){ var o = { nameOk: ED.nameOk, noDob: $("#fNoDob").checked }; PDF_FIELDS.forEach(function(id){ o[id] = document.getElementById(id).value; }); return o; }
 function pdfUndo(o){
   PDF_FIELDS.forEach(function(id){ var el = document.getElementById(id), f = el.closest(".fld"); el.value = o[id]; if (f) f.classList.remove("filled"); });
@@ -1600,6 +1641,8 @@ function formRow(){
   if (city || S.entries.some(function(x){ return "site_city" in x; })) row.site_city = city;
   var pid = tidyPid(g("fPid"));
   if (pid || S.entries.some(function(x){ return "primary_id" in x; })) row.primary_id = pid;
+  var reason = fmtReason(g("fReason"));
+  if (reason || S.entries.some(function(x){ return "test_reason" in x; })) row.test_reason = reason;
   return row;
 }
 /* Patch 1.43 (A3): Escape asks for a second press when something was typed (a stray Escape lost a half-filled form) */
@@ -1649,9 +1692,11 @@ async function saveEntry(){
   /* From here the entry is saved, so the form closes whatever else happens (A5: a failed first note used to leave the
      form open, and Save again added a second copy). */
   var lost = [], sid = saved && saved.id, wasEdit = !!ed.id, noteLeft = "";
+  if (wasEdit) keepInView(ed.id);   /* 1.53: an edited row stays in a filtered list for a few minutes */
   if (noDob && res.dropped.indexOf("dob_missing") !== -1) lost.push("No DOB on the CCF (database update sql/06)");
   if (city && res.dropped.indexOf("site_city") !== -1) lost.push("the city and state (database update sql/07)");
   if (row.primary_id && res.dropped.indexOf("primary_id") !== -1) lost.push("the Primary ID (database update sql/14)");
+  if (row.test_reason && res.dropped.indexOf("test_reason") !== -1) lost.push("the test reason (database update sql/16)");
   if (!wasEdit){
     var note = g("fFirstNote");
     if (note && sid){ try { await API.insert("entry_events", { entry_id: sid, kind: "note", body: note.slice(0, 4000) }); } catch(e3){ noteLeft = note; } }
@@ -1795,12 +1840,12 @@ function csvCell(v, isId){
   if (/^[=@]/.test(v) || /^[+\-][^\d\s.]/.test(v)) v = "'" + v;
   return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 }
-var CSV_ID_COLS = [0, 3, 5, 12];  /* File Number, Primary ID, Drug Specimen ID, Client Account # */
+var CSV_ID_COLS = [0, 3, 5, 13];  /* File Number, Primary ID, Drug Specimen ID, Client Account # (1.53: Test Reason added after the specimen ID) */
 function exportCsv(){
-  var head = ["File Number","Donor Name","DOB","Primary ID","Collection Date","Drug Specimen ID","Collection Site Name","Collection Site City/State","Collection Site Phone","Collection Site Email","Collector's Name","Client Name","Client Account #","Status","Last Touched","Notes"];
+  var head = ["File Number","Donor Name","DOB","Primary ID","Collection Date","Drug Specimen ID","Test Reason","Collection Site Name","Collection Site City/State","Collection Site Phone","Collection Site Email","Collector's Name","Client Name","Client Account #","Status","Last Touched","Notes"];
   var rows = sortEntries(liveEntries()).map(function(e){
     var notes = eventsFor(e.id).filter(function(v){ return v.kind === "note"; }).map(function(v){ return fmtDay(v.created_at) + " (" + (v.author_name || "") + "): " + v.body; }).join("\n");
-    return [e.file_number, e.donor_name, e.dob ? showDob(e.dob) : e.dob_missing ? "No DOB on CCF" : "", e.primary_id || "", e.collected, e.specimen_id, siteName(e), cityOf(e), phoneOf(e), emailOf(e), e.collector, e.client_name, e.client_account, statusLabel(e.status), fmtStamp(e.touched_at), notes];
+    return [e.file_number, e.donor_name, e.dob ? showDob(e.dob) : e.dob_missing ? "No DOB on CCF" : "", e.primary_id || "", e.collected, e.specimen_id, e.test_reason || "", siteName(e), cityOf(e), phoneOf(e), emailOf(e), e.collector, e.client_name, e.client_account, statusLabel(e.status), fmtStamp(e.touched_at), notes];
   });
   var csv = [head].concat(rows).map(function(r, ri){ return r.map(function(v, ci){ return csvCell(v, ri > 0 && CSV_ID_COLS.indexOf(ci) !== -1); }).join(","); }).join("\r\n");
   var a = document.createElement("a"), d = new Date();

@@ -21,7 +21,7 @@
   var LOGIN = { "u-josh": true, "u-mayra": true, "u-john": false };  /* has picked their own password */
   function addEntry(o, ageDays){
     var e = Object.assign({ id: "e" + (T.entries.length + 1), file_number:"", donor_name:"", dob:null, collected:"", collected_on:null, specimen_id:"", site_code:"", site_name:"", site_phone:"",
-      collector:"", client_account:"", client_name:"", status:"new", dob_missing:false, site_city:"", primary_id:"", doc_path:"", created_at: iso(now - ageDays * day), created_by:null, touched_at: iso(now - ageDays * day), touched_by_name:"" }, o);
+      collector:"", client_account:"", client_name:"", status:"new", dob_missing:false, site_city:"", primary_id:"", test_reason:"", doc_path:"", created_at: iso(now - ageDays * day), created_by:null, touched_at: iso(now - ageDays * day), touched_by_name:"" }, o);
     T.entries.push(e); return e;
   }
   var a = addEntry({ donor_name:"Pat Example", dob:"1980-02-03", file_number:"600001", collected:"11/02/2026 9:00 AM PT", collected_on:"2026-11-02", specimen_id:"1000001", site_name:"Sample Health Clinic", site_phone:"555-201-0000", collector:"Alex Collector", client_account:"11140231", client_name:"COUNTY OF SANTA BARBARA", status:"voicemail" }, 9);

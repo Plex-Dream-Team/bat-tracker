@@ -247,6 +247,7 @@ select{cursor:pointer}
 .next{display:flex;align-items:flex-start;gap:6px;margin-top:6px;font-size:12.5px;font-weight:600;line-height:1.35}
 .next::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;margin-top:4.5px;background:currentColor}
 .next.never{color:var(--danger)}
+.kept-l{margin-top:6px;padding:4px 8px;border-radius:6px;background:var(--tint);color:var(--muted);font-size:12px;line-height:1.35;animation:qIn .16s ease-out}
 .next.due{color:var(--warn)}
 .next.wait,.next.young{color:var(--muted);font-weight:500}
 .next.wait::before,.next.young::before{background:transparent;box-shadow:inset 0 0 0 1.5px currentColor}
@@ -672,12 +673,12 @@ details.pz[open] summary{margin-bottom:8px}
 
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button type="button" id="toastAct" hidden></button></div>
 
-<script src="config.js?v=1.52"></script>
+<script src="config.js?v=1.53"></script>
 <script src="vendor/supabase.js"></script>
 <script src="vendor/pdf.min.js"></script>
-<script src="api.js?v=1.52"></script>
-<script src="app.js?v=1.52"></script>
-<script src="quest.js?v=1.52"></script>
-<script src="sugg.js?v=1.52"></script>
+<script src="api.js?v=1.53"></script>
+<script src="app.js?v=1.53"></script>
+<script src="quest.js?v=1.53"></script>
+<script src="sugg.js?v=1.53"></script>
 </body>
 </html>

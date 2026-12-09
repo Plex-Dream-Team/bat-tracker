@@ -2,6 +2,17 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.53 (Dec 9, 2026)
+
+Three requests from Josh in one afternoon, shipped together.
+
+- Labels. Josh: "Specimen should read as Specimen ID; ID should read as Primary ID". In `rowHTML` the subs now read "Primary ID" and "Specimen ID", with `&nbsp;` so a label never splits. At 1366 a 10-character Primary ID wraps under its label; checked at 1366, 1024 and 440 with no sideways scroll.
+- Test Reason. Josh: "we need to add a space for test reason. this information easily be pulled from the first page of the document uploads" (his example: Result Detail Report, Test Reason column, RANDOM). `REASON_RE`, `TEST_REASONS`, `fmtReason`; `parseResultPdf` sets `o.reason` by column index when the value row has as many cells as the header row, else the first cell matching `REASON_RE`; a value starting like a status (Collected, Pending, Negative and so on) is refused. `fReason` input with datalist after Collected; `fillFields`, `PDF_FIELDS`, paste key "reason"; `formRow` sends `test_reason` only when typed or the column exists; `saveEntry` names sql/16 when the column was dropped; row line under Specimen ID; CSV column "Test Reason" after Drug Specimen ID (`CSV_ID_COLS` now [0, 3, 5, 13]). Not added to search. sql/16-test-reason.sql adds `entries.test_reason`; the connector's safety check refused `apply_migration`, so it's not applied yet (see the file and HANDOFF Open Items).
+- Kept rows. Josh: "when i have filters on and make a new note, things are falling off the filter before i have a chance to update the status. not sure exactly what can be done there but it is a bit confusing currently". `KEEP_MS` (3 minutes), `KEEP`, `KEEP_SIG`, `filterSig`, `keepInView`, `matchesFilters`, `S.kept`; called from the note box opening, `saveNote`, `setStatus` and an edit's `saveEntry`. `.kept-l` line in the Status cell. Considered pausing all redraws while a row is being worked on and dropped it: live changes from teammates would stall, and the timer gives the same result with less to go wrong.
+- Tests: patch147.py adds 7 (reason by column, by name, status refused, unusual reason kept, paste, PDF fill, saved and shown; second-donor PDF clears it) plus the label check and three widths. patch149.py adds 6 kept-row checks (stays after a note, status still changes, no line on matching rows, leaves after the time, filter change clears, nothing kept with no filter). 463 pass.
+
+Usage: about 1.2M weighted tokens, 30 steps (chat total 2.26M, growth 206k). Three features in one patch, and the chat sat idle about 2 hours before it, so the whole conversation had to be loaded again.
+
 ## Patch 1.52 (Dec 9, 2026)
 
 Josh, testing 1.51 after Ctrl + F5: "turning off the pills is still clearing all of my filters. i tested it and it cleared them everytime". Pages was serving 1.51, so not a cache problem. Cause: since 1.37 the `#counts` click handler called `clearFilters()` before turning a never/due/wait pill ON. 1.51 changed only the second click, so filters picked before the pill were already gone by the time he turned it off. The 1.51 test picked the client after the pill, so it missed this.

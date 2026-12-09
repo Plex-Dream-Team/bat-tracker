@@ -12,6 +12,13 @@ def run(b, page_for, check, OUT):
     check("pending result (nothing under Reported) too", pid('["CAD0000001","Testcase, Penny","RANDOM","Collected","11135419","12/03/2026 PT"]') == "CAD0000001")
     check("a blank Primary ID doesn't pick up the donor's name", pid('["TESTCASE, PENNY","12/5/2026 CT","RANDOM","Negative","11135419","12/04/2026 PT"]') == "")
     check("no table, no ID and no error", p.evaluate('parseResultPdf([["Something else"]], []).pid') == "")
+    # Patch 1.53: Test Reason from the same table
+    rsn = lambda row: p.evaluate(f'parseResultPdf([["Result Detail Report"],{head},{row}], []).reason')
+    check("finished result: Test Reason read by its column, in title case (1.53)", rsn('["CAD0000001","TESTCASE, PENNY","12/5/2026 CT","PRE-EMPLOYMENT","Negative","11135419","12/04/2026 PT"]') == "Pre-Employment")
+    check("pending result with a blank column: found by name instead", rsn('["CAD0000001","Testcase, Penny","RETURN TO DUTY","Collected","11135419","12/03/2026 PT"]') == "Return to Duty")
+    check("a status never passes for a reason", rsn('["CAD0000001","Testcase, Penny","Pending MRO Review","11135419","12/03/2026 PT"]') == "")
+    check("an unusual reason in its own column is kept", rsn('["CAD0000001","TESTCASE, PENNY","12/5/2026 CT","PRE-SITE ACCESS","Negative","11135419","12/04/2026 PT"]') == "Pre-Site Access")
+    check("paste understands Test Reason", p.evaluate('parseTemplate("Test Reason: RANDOM").reason') == "RANDOM")
 
     pdf = os.path.join(OUT, "form-pending.pdf")
     if not os.path.exists(pdf): subprocess.run([sys.executable, os.path.join(os.path.dirname(OUT), "make_test_pdfs.py")])
@@ -19,15 +26,27 @@ def run(b, page_for, check, OUT):
         p.click("#addBtn"); p.set_input_files("#edFile", pdf)
         p.wait_for_function("document.getElementById('fPid').value !== ''", timeout=20000)
         check("dropping a PDF fills Primary ID in green", p.input_value("#fPid") == "CAD0000001" and p.evaluate("document.getElementById('fPid').closest('.fld').classList.contains('filled')"))
+        check("dropping a PDF fills Test Reason too (1.53)", p.input_value("#fReason") == "Random", p.input_value("#fReason"))
         p.wait_for_function("document.getElementById('fCollector').placeholder !== 'Reading the CCF…'", timeout=90000); p.wait_for_timeout(500)
         p.screenshot(path=os.path.join(OUT, "primary-id-form.png"))
         # a different donor's PDF must not keep the first one's ID
-        p.evaluate("pdfUndo(ED.snap)"); check("a second donor's PDF clears the first one's Primary ID", p.input_value("#fPid") == "")
-        p.evaluate("fillFields({pid: 'CAD0000001', specimen: '1000501', donor: 'Testcase, Penny', collected: '12/03/2026 PT'})")
+        p.evaluate("pdfUndo(ED.snap)"); check("a second donor's PDF clears the first one's Primary ID and Test Reason", p.input_value("#fPid") == "" and p.input_value("#fReason") == "")
+        p.evaluate("fillFields({pid: 'CAD0000001', specimen: '1000501', donor: 'Testcase, Penny', collected: '12/03/2026 PT', reason: 'RANDOM'})")
         p.click("#edSave"); p.wait_for_selector('.row:has-text("Penny Testcase")')
+        check("the test reason is saved and shown as Test Reason (1.53)", p.evaluate(f"{T}.entries.find(e => e.donor_name === 'Penny Testcase').test_reason") == "Random" and "Test Reason Random" in p.inner_text('.row:has-text("Penny Testcase")').replace("\xa0", " "))
         check("it's saved and shown on the row", p.evaluate(f"{T}.entries.find(e => e.donor_name === 'Penny Testcase').primary_id") == "CAD0000001" and "CAD0000001" in p.inner_text('.row:has-text("Penny Testcase")'))
     else:
-        p.evaluate(f"{T}.entries[0].donor_name = 'Penny Testcase'; {T}.entries[0].primary_id = 'CAD0000001'; refreshAll()"); p.wait_for_timeout(300)
+        p.evaluate(f"{T}.entries[0].donor_name = 'Penny Testcase'; {T}.entries[0].primary_id = 'CAD0000001'; {T}.entries[0].test_reason = 'Random'; refreshAll()"); p.wait_for_timeout(300)
+
+    # 1.53 (Josh): the row labels read "Primary ID" and "Specimen ID"
+    row = p.locator('.row:has-text("Penny Testcase")')
+    subs = [t.replace("\xa0", " ") for t in row.locator(".sub").all_inner_texts()]
+    check("the row says Primary ID and Specimen ID (1.53)", any(t.startswith("Primary ID CAD0000001") for t in subs) and any(t.startswith("Specimen ID ") for t in subs) and not any(t.startswith("ID ") or (t.startswith("Specimen ") and not t.startswith("Specimen ID")) for t in subs), subs)
+    for w in (1366, 1024, 440):
+        p.set_viewport_size({"width": w, "height": 900}); p.wait_for_timeout(200)
+        p.screenshot(path=os.path.join(OUT, f"labels-153-{w}.png"))
+        check(f"no sideways scroll with the longer labels at {w}", p.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+    p.set_viewport_size({"width": 1366, "height": 900}); p.wait_for_timeout(200)
 
     n = p.locator(".row").count()
     check("Clear Search is hidden with nothing typed", not p.is_visible("#qClear"))
