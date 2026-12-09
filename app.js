@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.53";
+var APP_BUILD = "1.54";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -241,6 +241,64 @@ function fmtEmails(s){ return String(s || "").split(/[\s,;]+/).map(function(x){ 
 function badEmails(s){ return fmtEmails(s).split(", ").filter(function(x){ return x && !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(x); }); }
 var MAIL_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg>';
 var PIN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z"/><circle cx="12" cy="10" r="2.3"/></svg>';
+/* Patch 1.54 (Josh): special instructions for calling a collection site ("Ask to be transferred to the lab", "Select
+   option 4"), kept on the remembered site (sites.instructions, sql/17) so every entry for that site shows them and
+   they outlive entries. An icon beside the phone: hover or focus shows them, click edits them. Hidden until the
+   column exists (siteInstrOn). */
+var INFO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.2"/></svg>';
+function siteInstrOn(){ return S.sites.some(function(x){ return "instructions" in x; }); }
+function siteOf(e){ return (e.site_code || e.site_phone || e.site_name) ? siteFor(e.site_code, e.site_phone, e.site_name) : null; }
+function instrOf(e){ var x = siteOf(e); return (x && x.instructions) || ""; }
+function siBtnHTML(e){
+  if (!siteInstrOn() || !siteName(e)) return "";
+  var t = instrOf(e);
+  if (t) return '<button type="button" class="si-btn has" data-si="' + e.id + '" data-tip="' + esc(t) + '" aria-label="Site instructions: ' + esc(t) + '. Click to edit.">' + INFO_SVG + '</button>';
+  return '<button type="button" class="si-btn" data-si="' + e.id + '" title="Add instructions for calling this site" aria-label="Add site instructions">' + INFO_SVG + '</button>';
+}
+function openSiteInstr(id){
+  var e = S.entries.find(function(x){ return x.id === id; }); if (!e) return;
+  var t = instrOf(e);
+  openAuxHTML('<div class="sheet-head"><h2>Site Instructions</h2><button type="button" class="btn ghost" data-aux-close>Cancel</button></div>' +
+    '<p class="hint"><b>' + esc(siteName(e)) + '</b>' + (phoneOf(e) ? " · " + esc(phoneOf(e)) : "") + '<br>Shown on every entry for this site, for the whole team.</p>' +
+    '<div class="fld"><label class="lbl" for="siText">Instructions</label><textarea id="siText" rows="4" maxlength="1000" placeholder="Select option 4, then ask to be transferred to the lab.">' + esc(t) + '</textarea></div>' +
+    '<p class="f-err" id="siErr" hidden></p>' +
+    '<div class="row-btns"><button type="button" class="btn primary" id="siSave" data-si-entry="' + e.id + '">Save Instructions</button></div>');
+  setTimeout(function(){ var a = $("#siText"); if (a){ a.focus(); a.setSelectionRange(a.value.length, a.value.length); } }, 50);
+}
+/* The hover card lives on the page body (one shared element), because the list clips anything that sticks out of it.
+   It opens below the icon, or above when there isn't room. */
+function siTipEl(){ var d = $("#siTip"); if (!d){ d = document.createElement("div"); d.id = "siTip"; d.className = "si-tip"; d.setAttribute("role", "tooltip"); d.hidden = true; document.body.appendChild(d); } return d; }
+function showSiTip(btn){
+  var d = siTipEl();
+  d.innerHTML = '<span class="si-tip-h">Site Instructions</span><span class="si-tip-t">' + esc(btn.dataset.tip) + '</span><span class="si-tip-f">Click to edit</span>';
+  d.hidden = false;
+  var r = btn.getBoundingClientRect(), w = d.offsetWidth, h = d.offsetHeight;
+  var left = Math.max(8, Math.min(r.left + r.width / 2 - 22, innerWidth - w - 8));
+  var top = r.bottom + 8 + h <= innerHeight - 8 ? r.bottom + 8 : Math.max(8, r.top - 8 - h);
+  d.style.left = left + "px"; d.style.top = top + "px"; d.classList.toggle("up", top < r.top);
+}
+function hideSiTip(){ var d = $("#siTip"); if (d) d.hidden = true; }
+document.addEventListener("mouseover", function(ev){ var b = ev.target.closest && ev.target.closest(".si-btn.has"); if (b) showSiTip(b); });
+document.addEventListener("mouseout", function(ev){ var b = ev.target.closest && ev.target.closest(".si-btn.has"); if (b && !b.contains(ev.relatedTarget)) hideSiTip(); });
+document.addEventListener("focusin", function(ev){ var b = ev.target.closest && ev.target.closest(".si-btn.has"); if (b && b.matches(":focus-visible")) showSiTip(b); else hideSiTip(); });
+window.addEventListener("scroll", hideSiTip, { passive: true });
+document.addEventListener("click", function(ev){ if (ev.target.closest && ev.target.closest("[data-si]")) hideSiTip(); }, true);
+var SI_SAVING = false;
+async function saveSiteInstr(id){
+  var e = S.entries.find(function(x){ return x.id === id; }), ta = $("#siText"), err = $("#siErr"); if (!e || !ta || SI_SAVING) return;
+  var text = ta.value.replace(/\r/g, "").trim().slice(0, 1000), ex = siteOf(e), btn = $("#siSave");
+  SI_SAVING = true; if (btn){ btn.disabled = true; btn.textContent = "Saving…"; }
+  try {
+    var res;
+    if (ex){ if ((ex.instructions || "") === text){ $("#auxDialog").close(); return; } res = await saveTolerant(function(r){ return API.update("sites", ex.id, r); }, { instructions: text, updated_at: new Date().toISOString() }); }
+    else res = await saveTolerant(function(r){ return API.insert("sites", r); }, { code: String(e.site_code || "").toUpperCase(), name: siteName(e), phone: fmtPhone(phoneOf(e)), instructions: text });
+    if (res && res.dropped && res.dropped.indexOf("instructions") !== -1) throw new Error("The database needs an update first (sql/17).");
+    $("#auxDialog").close();
+    await reloadFor(["sites"]);
+    toast(text ? "Site instructions saved" : "Site instructions removed");
+  } catch(x){ if (err){ err.textContent = "Couldn't save the instructions. " + errMsg(x); err.hidden = false; } }
+  finally { SI_SAVING = false; if (btn && document.body.contains(btn)){ btn.disabled = false; btn.textContent = "Save Instructions"; } }
+}
 async function rememberSite(code, name, phone, city, email, clearEmail){
   name = String(name || "").trim(); phone = fmtPhone(phone); code = String(code || "").trim().toUpperCase(); city = fmtCity(city); email = fmtEmails(email);
   if (!name) return;
@@ -454,12 +512,27 @@ function searchHit(e, q){
    its status. A row someone works on (opens the note box, saves a note, changes the status, saves the form) stays in that
    filtered list for KEEP_MS after the last action, with a line saying it no longer matches. Changing any filter or the
    search drops the kept rows. Only for the person doing the work; teammates' lists aren't affected. */
-var KEEP_MS = 3 * 60000, KEEP = new Map(), KEEP_SIG = "";
+var KEEP_MS = 3 * 60000, KEEP = new Map(), KEEP_SIG = "", KEEP_ORDER = [];
 function filterSig(){ var f = S.f; return [f.q.trim(), f.client, f.site, f.status, f.tier].join("|"); }
 function keepInView(id){
   var sig = filterSig(); if (sig === "||||") return;
   if (sig !== KEEP_SIG){ KEEP.clear(); KEEP_SIG = sig; }
   KEEP.set(id, Date.now() + KEEP_MS);
+  /* 1.54 (Josh): the row also keeps its place. Remember the order on screen right before the change. */
+  KEEP_ORDER = Array.from(document.querySelectorAll("#list .row[data-id]")).map(function(r){ return r.dataset.id; });
+}
+/* 1.54: rows being worked on (kept) go back to where they were on screen, right after the row that was above them,
+   instead of moving with the sort (a note moves a Next Up row from due to waiting, for example). */
+function holdPlaces(list){
+  var now = Date.now(), held = KEEP_ORDER.filter(function(id){ var t = KEEP.get(id); return t && t > now && list.some(function(e){ return e.id === id; }); });
+  if (!held.length) return list;
+  var hs = new Set(held), rest = list.filter(function(e){ return !hs.has(e.id); });
+  held.forEach(function(id){
+    var e = list.find(function(x){ return x.id === id; }), i = KEEP_ORDER.indexOf(id), at = 0;
+    for (var j = i - 1; j >= 0; j--){ var k = rest.findIndex(function(x){ return x.id === KEEP_ORDER[j]; }); if (k !== -1){ at = k + 1; break; } }
+    rest.splice(at, 0, e);
+  });
+  return rest;
 }
 function matchesFilters(e){
   var f = S.f;
@@ -471,7 +544,7 @@ function matchesFilters(e){
 }
 function filtered(){
   var sig = filterSig(), now = Date.now();
-  if (sig !== KEEP_SIG){ KEEP.clear(); KEEP_SIG = sig; }
+  if (sig !== KEEP_SIG){ KEEP.clear(); KEEP_SIG = sig; KEEP_ORDER = []; }
   S.kept = new Set();
   return liveEntries().filter(function(e){
     if (matchesFilters(e)) return true;
@@ -553,7 +626,7 @@ function render(){
     pill("wait", "wait", "waiting", "Waiting after a note, or too soon after collection") +
     (fOn ? '<button type="button" class="chip clear" data-chip="clear" title="Clear the search and every filter" aria-label="Clear All Filters"><span class="cf-w">Clear All Filters</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' : "");
   S.siteN = new Map(); all.forEach(function(e){ var k = norm(siteName(e)); if (k) S.siteN.set(k, (S.siteN.get(k) || 0) + 1); });
-  var list = sortEntries(filtered()), box = $("#list");
+  var list = holdPlaces(sortEntries(filtered())), box = $("#list");
   var anyF = S.f.q || S.f.client || S.f.site || S.f.status || S.f.tier;
   $("#fClear").hidden = !anyF;  /* 1.50: shown for any filter or search (1.47 hid it for a search alone when the toolbar was fuller) */
   $("#resultN").textContent = anyF ? "Showing " + list.length + " of " + all.length : "";
@@ -643,7 +716,7 @@ function rowHTML(e, cls){
     '<div class="c" data-l="Collection Site"><div class="main sq" style="font-weight:500"' + (qOf && qOf.hours ? ' title="Hours: ' + esc(String(qOf.hours).split("|").join(" · ")) + '"' : "") + '>' + (esc(siteName(e)) || '<span class="note-empty">No site yet</span>') + '</div>' +
       (qOf && qOf.removed_on ? '<div class="sub site-flag">Dropped from Quest’s site list ' + esc(fmtListDate(qOf.removed_on)) + (qOf.new_code ? " (new code " + esc(qOf.new_code) + ")" : "") + '</div>' : qOf && qOf.temp_closed ? '<div class="sub site-flag">Temporarily closed: ' + esc(questClosedNote(qOf)) + '</div>' : "") +
       (cityOf(e) ? '<div class="sub city">' + PIN_SVG + esc(cityOf(e)) + '</div>' : siteName(e) ? '<div class="sub"><button type="button" class="missing" data-edit="' + e.id + '" data-focus="fSiteCity">Add City</button></div>' : "") +
-      (sitePhone ? '<div class="sub"><b class="copyable mono" data-copy="' + esc(sitePhone) + '" title="Click to copy">' + esc(sitePhone) + '</b></div>' : "") +
+      (sitePhone ? '<div class="sub phone-l"><b class="copyable mono" data-copy="' + esc(sitePhone) + '" title="Click to copy">' + esc(sitePhone) + '</b>' + siBtnHTML(e) + '</div>' : instrOf(e) ? '<div class="sub phone-l">' + siBtnHTML(e) + '</div>' : "") +
       (emailOf(e) ? '<div class="sub site-email">' + MAIL_SVG + '<span class="emails">' + emailOf(e).split(", ").map(function(m){ return '<b class="copyable" data-copy="' + esc(m) + '" title="Click to copy">' + esc(m).replace("@", "@<wbr>") + '</b>'; }).join("") + '</span></div>' : "") +
       (e.collector ? '<div class="sub coll">Collector: ' + esc(e.collector) + '</div>' : "") + siteMoreHTML(e) + '</div>' +
     '<div class="c" data-l="Client"><div class="main sq" style="font-weight:500;font-size:14.5px">' + (esc(e.client_name) || '<span class="note-empty">No client</span>') + '</div>' +
@@ -853,6 +926,7 @@ window.addEventListener("beforeunload", function(ev){ if (S.docUp.size && !windo
 $("#list").addEventListener("keydown", function(ev){ if ((ev.key === "Enter" || ev.key === " ") && ev.target.classList.contains("name-edit")){ ev.preventDefault(); openEntry(ev.target.dataset.edit); } });
 $("#list").addEventListener("click", function(ev){
   var b;
+  if ((b = ev.target.closest("[data-si]"))){ openSiteInstr(b.dataset.si); return; }
   if ((b = ev.target.closest("[data-copy]"))){ copyText(b.dataset.copy); return; }
   if ((b = ev.target.closest("[data-doc]"))){ openDoc(b.dataset.doc); return; }
   if ((b = ev.target.closest("[data-edit]"))){
@@ -1952,6 +2026,7 @@ async function createWelcome(){
 }
 $("#auxDialog").addEventListener("click", function(ev){
   var b;
+  if ((b = ev.target.closest("#siSave"))){ saveSiteInstr(b.dataset.siEntry); return; }
   if (ev.target.closest("#wlGo")){ createWelcome(); return; }
   if (ev.target.closest("#wlCopy")){
     var ta = $("#wlBody"), txt = ta ? ta.value : "";

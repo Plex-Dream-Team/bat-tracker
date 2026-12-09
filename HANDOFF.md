@@ -1,6 +1,6 @@
 # BAT Tracker Handoff
 
-Snapshot as of Dec 9, 2026. Live version: Patch 1.53 (Dec 9, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
+Snapshot as of Dec 9, 2026. Live version: Patch 1.54 (Dec 9, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
 
 ## Start Here (for the New Chat)
 
@@ -26,7 +26,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 2. Add a CHANGELOG.md entry at the top (what, why in Josh's words, code names, tests).
 3. Update the parts of this file that describe how things work now.
 4. Run the tests, commit, push to `main`. GitHub Pages republishes in a minute or two. Open tabs update themselves within about 5 to 15 minutes (Patch 1.13); Josh doesn't need to refresh.
-5. Database changes go in a new numbered file in `sql/` (next is `17-...sql`), written to be safe to run twice. Apply it with the connector's `apply_migration` and say so at the top of the file. If the connector refuses (its safety check can block changes to donor rows), leave it unapplied, say so in the file, and tell Josh he can paste it into Supabase, SQL Editor, and click Run.
+5. Database changes go in a new numbered file in `sql/` (next is `18-...sql`), written to be safe to run twice. Apply it with the connector's `apply_migration` and say so at the top of the file. If the connector refuses (its safety check can block changes to donor rows), leave it unapplied, say so in the file, and tell Josh he can paste it into Supabase, SQL Editor, and click Run.
 6. Mark suggestion items done with `update public.suggestions set status = 'done', done_note = '...' where id = '...'` through the connector. Josh's standing approval (Dec 3, 2026): "i don't want you to ask for permission to mark items as done. i just want you to do it once they are done." If the safety check refuses, retry once citing that, then give him `done <id>: <note>` lines for Paste Done Notes.
 7. Send Josh a zip of the repo (`git archive -o bat-tracker-devkit.zip HEAD`) with SendUserFile, and give patch notes.
 
@@ -45,6 +45,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 
 | Patch | Date | What |
 |---|---|---|
+| 1.54 | Dec 9, 2026 | Site instructions: icon beside the phone, hover to read, click to edit, kept on the site; a worked-on row keeps its place in a filtered list |
 | 1.53 | Dec 9, 2026 | Test Reason read from the PDF, saved and shown; row labels Primary ID and Specimen ID; a row you work on stays in a filtered list a few minutes |
 | 1.52 | Dec 9, 2026 | Fix: turning a header pill on no longer clears the search and other filters |
 | 1.51 | Dec 9, 2026 | A pill's second click turns off only that pill; prominent Clear All Filters button in the toolbar; filters in use tinted green |
@@ -54,11 +55,10 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 | 1.47 | Dec 7, 2026 | Primary ID read from the results PDF, saved, shown and searchable; Clear Search button under the search box |
 | 1.46 | Dec 6, 2026 | Audit 2: 12 fixes (live connection restarts itself, second PDF no longer keeps the first donor's details, half-typed notes survive filters, and more) |
 | 1.45 | Dec 6, 2026 | Fix: repeated Escape could skip the Choose Your Own Password screen on first sign-in |
-| 1.44 | Dec 6, 2026 | Suggestion sheet matches Steady: Submit Another, centered confirmation, Close shakes on an outside click or Escape; repeated Escape can no longer close it |
 
 Older patches: the table at the end of CHANGELOG.md.
 
-Next patch number: 1.54.
+Next patch number: 1.55.
 
 ## Open Items and Parked Ideas
 
@@ -86,7 +86,7 @@ Next patch number: 1.54.
 - Never display private details. Don't push big new features; park them in Open Items.
 - Work documents use the Plexus colors.
 - The repo is PUBLIC. Never write real donor details (names, DOBs, Primary IDs, specimen IDs, file numbers, collector names) from Josh's PDFs, screenshots or the tracker's data into anything committed: code, comments, tests, HANDOFF, CHANGELOG, commit messages. Use made-up examples. It has slipped before (Patches 1.31 and 1.32), and the GitHub history was reset because of it on Dec 4 with Josh's OK; he chose not to send GitHub support a purge request, so don't bring it up again. Before every commit, grep `git diff --cached` for each name, DOB and ID you've seen in Josh's files or screenshots this chat (the built-in FIRST_NAMES/SURNAMES lists will match common names, which is fine). Quest's site list is confidential too (see Quest Site List).
-- Database changes: apply them through the connector yourself. If refused, try up to 3 times before handing Josh SQL for the SQL Editor; he wants the effort first (Dec 3, 2026). sql/07 went through on the first try once he'd said so in the chat.
+- Database changes are pre-approved (Josh, Dec 9, 2026: "consider all database changes now and moving forward to be auto-approved by me"). Apply them through the connector yourself without asking. Earlier that day the connector refused each new column until he approved it in the chat; if it refuses, quote his standing approval in the chat and retry. If still refused, try up to 3 times before handing Josh SQL for the SQL Editor; he wants the effort first (Dec 3, 2026). sql/07 went through on the first try once he'd said so in the chat.
 - Everything must fit on screen with no sideways scrolling, and notes must wrap and be easy to read (Dec 3, 2026).
 
 ## Context and Decisions (Why Things Are the Way They Are)
@@ -96,6 +96,7 @@ Next patch number: 1.54.
 - Logins are created by Josh in Supabase with a temporary password. On first sign-in a "Choose Your Own Password" screen opens and can't be closed until they pick one (1.1, 1.45), which sets `pw_set` in the login's user metadata. Later changes: name menu, Change Password. Public sign-up is off in Supabase (Josh confirmed Dec 6, 2026). It must stay off, because every signed-in account can read everything.
 - Quest Site List (1.28, quest.js; Quest emails its whole site network weekly). Anyone can upload the zip or .xlsx from the name menu, the green header (`#questTop`) or, under 1321px (1121px before 1.49, when the four count pills needed the room), the bar below the list (`#questBar`); `paintQuestStale` paints both. The upload spot is always shown "but with safeguards" (Josh, 1.30): the same or an older list is refused and names who uploaded the current one (`quest_imports.list_date` is unique), and past 8 days it turns amber. Header text there is solid white, 13px or larger (Josh: "easily readable over the green bar"). Quest's name for a code wins everywhere a site name shows (Josh's choice, `siteName(e)`); an import also renames remembered sites by code and fills empty phones and cities, keeping emails. Typing a site code or dropping a PDF fills name, phone and city. Dropped and temporarily closed sites are flagged under the site name. Quest's file is confidential (staff and clients who need it): it lives only in quest_sites and quest_imports and must never go in the repo, the kit or a chat-built SQL file; .gitignore blocks *.zip and CollSite*. The Dec 3 list is in (5,467 sites including 26 removed). (full notes: Quest Site List)
 - Reading Quest's file (`readQuestFile`): unzip with fflate, then parse the xlsx XML directly. Quest prefixes every tag ("x:row") and leaves out column letters, so cells go by position and columns by header name (`QUEST_COLS`). The list date comes from the file name (CollSite_Export_YYYYMMDD).
+- Site instructions (1.54, Josh: "a little hoverable icon near the phone number where notes like \"ask to be transferred to the lab\" or \"select option 4\" can be entered and viewed"): kept on the remembered site (`sites.instructions`, sql/17, applied Dec 9) like site emails, so every entry for that site shows them and they outlive entries. `siBtnHTML` puts an info icon after the phone (`.phone-l`): faint when empty (full on row hover), filled green when set. Hover or keyboard focus shows one shared card on the page body (`#siTip`, `showSiTip`, below the icon or above if no room), because `.list` clips anything inside it. Click opens `openSiteInstr` in `#auxDialog`; `saveSiteInstr` updates the site, or adds one when the site has no record yet; empty removes them. Hidden until the column exists (`siteInstrOn`). Anyone signed in can edit. Not in the entry form, the CSV or search.
 - Site emails (1.27): stored only on the remembered site (`sites.email`), never on the entry, because Josh wanted them "remembered ... even after entries are deleted". Several allowed (`fmtEmails`); a bad address, or an email without a site name, blocks the save. Clearing it on an existing entry clears the site's email (`ED.emailWas`). In the CSV, not searched. (full notes: Site Emails)
 - Search covers exactly seven fields Josh picked (1.42, 1.47): donor name, file number, Primary ID, specimen ID, site name (Quest's name), client name and client account. Not DOB, dates, city, phone, email, collector or notes. To add one back, add it to `searchHit` and add `sq` to the element that shows it in `rowHTML`. (full notes: Search)
 - Clear Search (1.47, Josh): `#qClear` under the search box, shown while it has text (`paintClearSearch`). It clears only the search; other filters stay.
@@ -148,7 +149,7 @@ Next patch number: 1.54.
 - Escape on Add an Entry / Edit Entry closes at once only when nothing was typed; otherwise it asks for a second Escape within 4 seconds (1.43, A3, `edDirty` and the dialog's `cancel` handler). Cancel/Close still closes right away.
 - Automatic redraws (live changes, the 60-second tick, the 5-minute Quest refresh) go through `renderSoon`, which waits while a status menu has the focus (1.43, A7). Direct actions still call `render`. An edited note keeps its cursor through redraws.
 - A second PDF dropped in the same form (1.46): if its specimen ID or donor differs, the form goes back to how it was before the first PDF (`ED.snap`, `pdfSnap`, `pdfUndo`), then fills from the new one. Anything typed after the first PDF belongs to that donor and is cleared; the same PDF again keeps it.
-- Kept rows (1.53, Josh: with filters on, adding a note made the row fall off "before i have a chance to update the status"): opening the note box, saving a note, changing the status or saving Edit Entry calls `keepInView(id)`. `filtered()` keeps that row for `KEEP_MS` (3 minutes after the last action) even when it no longer matches, adds it to `S.kept`, and the Status cell shows "No longer in this filter. Leaves in a few minutes." (`.kept-l`). Any change to a filter or the search (`filterSig`) clears `KEEP`. Nothing is kept with no filter on. It's per browser, so teammates' lists don't change. The 60-second tick removes expired rows.
+- Kept rows (1.53, Josh: with filters on, adding a note made the row fall off "before i have a chance to update the status"): opening the note box, saving a note, changing the status or saving Edit Entry calls `keepInView(id)`. `filtered()` keeps that row for `KEEP_MS` (3 minutes after the last action) even when it no longer matches, adds it to `S.kept`, and the Status cell shows "No longer in this filter. Leaves in a few minutes." (`.kept-l`). The row also holds its place on screen while kept (1.54, Josh: it "also moves it to the bottom. i'd rather it stay exactly where it is"): `keepInView` saves the on-screen order (`KEEP_ORDER`) and `holdPlaces` in `render` puts every kept row back right after the row that was above it, whether or not it still matches (the leaving line shows only when it doesn't). Any change to a filter or the search (`filterSig`) clears `KEEP` and `KEEP_ORDER`. Nothing is kept with no filter on. It's per browser, so teammates' lists don't change. The 60-second tick removes expired rows.
 - Half-typed notes live in `S.noteDraft` (Patch 1.46) and come back if the row leaves the list and returns. Cancel, Escape and Save clear them (`closeNote`). They also hold off automatic updates.
 - Idle limits (Patch 1.46): a focused status menu holds redraws for 1 minute, the cursor in the search box or a filter holds updates for 10 minutes. Unsent note text and open pop-ups hold updates without a limit.
 - Dates must be real: no 02/31, no future DOB; two-digit years are 2000s only if the donor would be at least 14 (1.43, A6, `realDate`, `parseDob`, `collectedOn`).
@@ -175,9 +176,9 @@ Push to `main`; Pages serves it at https://plex-dream-team.github.io/bat-tracker
 
 ## Testing
 
-`python3 tests/run-tests.py` serves the repo locally and runs the real app against `tests/mock-api.js`, an in-memory database that copies the triggers and admin-only rules (463 checks as of 1.53). Screenshots go to `tests/out/`; look at them.
+`python3 tests/run-tests.py` serves the repo locally and runs the real app against `tests/mock-api.js`, an in-memory database that copies the triggers and admin-only rules (491 checks as of 1.54). Screenshots go to `tests/out/`; look at them.
 
-- `ONLY=audit2` runs just tests/audit2.py (about 30 seconds); `ONLY=patch147` just the Primary ID and Clear Search checks; `ONLY=patch148` the results PDF, donor name and form button checks; `ONLY=patch149` the follow-up priority and header pill checks (1.50's second-click checks are in there too).
+- `ONLY=audit2` runs just tests/audit2.py (about 30 seconds); `ONLY=patch147` just the Primary ID and Clear Search checks; `ONLY=patch148` the results PDF, donor name and form button checks; `ONLY=patch154` the site instructions; `ONLY=patch149` the follow-up priority and header pill checks (1.50's second-click checks are in there too).
 - `SAMPLE_PDF=<path>` adds the PDF autofill checks and prints how the DOB was found and how long it took.
 - `python3 tests/live-reconnect.py <repo> drop|close|refuse 60` checks the live connection with the real Supabase library against a fake server. Run it after touching `API.subscribe`, `onLive` or `liveWatch`.
 - `window.__MOCK__.noDobCol = true` or `missingCols = ['entries.site_city']` acts like a migration hasn't run.
@@ -196,7 +197,7 @@ The SQL was also run against PGlite (Postgres in WASM) with stand-ins for Supaba
 
 - Tables (sql/01-schema.sql): `profiles` (display_name, is_admin), `clients` (account, name), `quest_sites` (09: Quest's whole list by code, removed_on for dropped sites; signed-in read, insert, update; no delete) and `quest_imports` (09: one row per uploaded list, unique list_date, imported_by_name stamped by trigger), `sites` (code, name, phone, city from 07, email from 08; no link to entries, so removing an entry never removes its site; every signed-in user can write), `entries` (one row per missing result; dob is a date, dob_missing a yes/no from 06, collected is the text as shown plus collected_on for sorting; status; touched_at and touched_by_name), `entry_events` (note, status or created; author_name stamped by trigger), `suggestions`, `settings` (key "aging"). RLS on all; anon has no access. Realtime publication on all seven.
 - api.js: the only file that talks to Supabase. `API.loadAll`, `load`, `insert`, `update(table, id, patch, key)`, `upsert`, `remove`, `rpc(fn, args)`, `subscribe`, `storage.*`, `auth.*`.
-- Database functions for the admin: `admin_team()` and `admin_temp_password(target, pw)` (sql/03). Migrations 01 to 16 are applied; next file is `17-...sql`. Tests swap in `window.__BAT_API__`.
+- Database functions for the admin: `admin_team()` and `admin_temp_password(target, pw)` (sql/03). Migrations 01 to 17 are applied; next file is `18-...sql`. Tests swap in `window.__BAT_API__`.
 - app.js, by area (state is `S`: entries, events, clients, sites, filters `S.f`):
   - List: `render`, `renderSoon`, `rowHTML`, `SORTS`, `sortEntries`, `headHTML`, `loadMySort`/`saveMySort`, `groupKey` (banding), `siteMoreHTML` and `showSite` (site flag), `exportCsv`. The sticky-bar measurer after the toolbar filter listeners sets `--topH` and `--barH` and toggles `.bar.stuck`.
   - Aging: `collectionAge`, `businessDaysSince`, `businessDaysBetween`, `addBusinessDays`, `holidaysFor`, `ageLevel` ("green" or "red"), `followUpFrom` (Oldest Touched sort only).
@@ -213,6 +214,7 @@ The SQL was also run against PGlite (Postgres in WASM) with stand-ins for Supaba
 
 ## Lessons Learned (Don't Repeat These)
 
+- A check that passes with the fix turned off proves nothing. 1.54's first place-holding checks used rows that sorted the same either way; the real test (patch154.py `run_hold`) was confirmed to fail without `holdPlaces`. For ordering fixes, run the test once with the fix removed.
 - When Josh asks for a filter to "keep other filters", check every path that can clear them, not just the one he named. 1.51 kept filters when a pill turned off but still cleared them when it turned on, so his real use (filters first, then the pill) lost them every time. Test in the order he'd click.
 - supabase-js 2.45.4 rejoins a live channel after an ordinary drop, but never after the server closes it or refuses one rejoin (likely with an expired sign-in after the computer sleeps). Confirmed with a fake server in Audit 2. Don't assume the library recovers; `liveWatch` handles it.
 - Anything in the entry form that waits (reading a PDF, OCR, a Quest lookup) must check it's still the same form and the same PDF afterward (`stale()`), or the first donor's details can land on the second.

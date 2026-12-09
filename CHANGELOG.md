@@ -2,6 +2,20 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.54 (Dec 9, 2026)
+
+Josh: "can we add a place for special instructions for collection sites as well? i'm thinking like a little hoverable icon near the phone number where notes like \"ask to be transferred to the lab\" or \"select option 4\" can be entered and viewed?"
+
+- Stored on the remembered site (`sites.instructions`, sql/17), like site emails (1.27), so they show on every entry for that site and stay after entries are removed. The feature hides itself until the column exists (`siteInstrOn`: any site row has the key). sql/17 was refused by the connector's safety check at first; Josh then said "consider all database changes now and moving forward to be auto-approved by me" and it went through.
+- Row: `.phone-l` wraps the phone and `siBtnHTML(e)` (`INFO_SVG`). Empty: faint icon (opacity .5, full on row hover), title "Add instructions for calling this site". Set: filled green circle, `data-tip` holds the text. With no phone the icon shows only when there are instructions.
+- Hover card: one `#siTip` on the page body, placed with getBoundingClientRect below the icon or flipped above (`.up`), kept on screen; heading "Site Instructions", the text with line breaks kept, "Click to edit". Body-level because `.list` has `overflow:clip`; a card inside the row would be cut off on the last rows. Shows on hover and keyboard focus, hides on mouse out, scroll and click.
+- Editor: `openSiteInstr` in `#auxDialog` (site name and phone, "Shown on every entry for this site, for the whole team.", textarea up to 1000 characters, Save Instructions, Cancel). `saveSiteInstr` updates the site through `saveTolerant`, or inserts a site record (code, Quest name, phone) when there's none; empty text removes them; a dropped column shows "The database needs an update first (sql/17)."
+- Not added to the entry form, CSV or search (not asked).
+- Kept rows hold their place. Josh, mid-patch: "when i add a note or change status to a filtered item, it stays there which is correct but also moves it to the bottom. i'd rather it stay exactly where it is with the note that it will leave in a few minutes". `KEEP_ORDER` (on-screen order saved by `keepInView`) and `holdPlaces` (in `render`, after `sortEntries`): each kept row goes back right after the row above it. Applies to every kept row, still matching or not, so a client filter with Next Up holds too; the leaving line still shows only for rows that no longer match. Cleared with `KEEP` when a filter changes.
+- Tests: new tests/patch154.py: `run` (15 site instruction checks) and `run_hold` (8 checks with four seeded Kings rows sorted by Next Up). `run_hold` fails 3 checks with `holdPlaces` removed and passes with it; two first-draft checks in patch149.py passed either way and were left in only as extra coverage. Wired into run-tests.py and `ONLY=patch154`. 491 pass.
+
+Usage: about 1.1M weighted tokens, 29 steps (chat total 3.37M, growth 251k). This chat is long, so every step re-reads a lot; the hold-place request arrived mid-patch and needed a second test design.
+
 ## Patch 1.53 (Dec 9, 2026)
 
 Three requests from Josh in one afternoon, shipped together.
