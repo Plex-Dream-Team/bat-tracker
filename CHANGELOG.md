@@ -11,7 +11,7 @@ Clinic Report. Josh: "my goal is to try and figure out which clinics are consist
 - Name menu: Clinic Report (`data-menu="report"`, two-line item like Quest's). `openReport` loads `clinic_log` with `API.query`; a missing table says the report isn't set up. `crGroups` groups and averages, `paintReport` draws, `reportCsv` downloads. `#auxDialog.wide` (820px), cleared by `openAuxHTML`. CSS under "Clinic Report (1.60)" in index.html; phones (620px and under) hide the heading row and label each number.
 - Live check: a rolled-back test of the trigger with a made-up entry was blocked waiting on Josh's confirmation in the connector, so it didn't run in this chat. The migration applied cleanly. First real Result In after this patch is the live test: check `select count(*) from public.clinic_log`.
 - Tests: tests/patch160.py (22 checks: donor-free log line, note count, mistake box, ranges, sorting, By Client, CSV, wide dialog reset, phone fit, empty states). tests/mock-api.js copies the trigger in `remove`. Full suite 598 passed.
-- Usage: see the patch notes in chat (reading taken at push).
+- Usage: about 970k weighted tokens, 32 steps (chat total 1.15M, growth 64k). Heavy because the full suite ran (about 10 minutes of output) and the report needed three screenshot rounds.
 
 ## Patch 1.59 (Dec 9, 2026)
 
