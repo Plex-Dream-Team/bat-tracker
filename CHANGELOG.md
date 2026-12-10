@@ -11,6 +11,7 @@ Fix for the Clinic Report (1.60). Josh removed an entry, opened the report as a 
 - Database: sql/20-clinic-log-grant.sql, applied through the connector after Josh approved it in chat (the first try was blocked pending his OK). Checked live as the team role in a rolled-back transaction: reads the 1 line.
 - Why 1.60's checks missed it: the live trigger test ran as the database owner, and the offline mock has no permissions. Lesson added to HANDOFF.md.
 - Tests: tests/patch162.py (7 checks, `ONLY=patch162`): a static check that every table created in sql/ is granted to `authenticated` somewhere in sql/ (confirmed it flags `clinic_log` with sql/20 removed), plus the four error messages and a normal open. Full suite 621 passed.
+- Usage: about 475k weighted tokens, 19 steps (chat total 640k, growth 30k). Lighter than 1.60 and 1.61 (about 900k each): small fix, one full-suite run.
 
 ## Patch 1.61 (Dec 10, 2026, main, build 1.61)
 
