@@ -12,6 +12,7 @@ Backwards names, two fixes. Josh: "I went to reupload this pdf so it could be re
 - index.html loads names.js before app.js; the version test now expects six `?v=` tags.
 - Checked against Josh's real PDF (kept outside the repo): dropped on a saved entry with the same backwards name, the question now shows with the right Change button.
 - Tests: tests/patch161.py (16 checks, `ONLY=patch161`), made-up names only. Full suite 614 passed.
+- Usage: about 910k weighted tokens, 31 steps (chat total 1.16M, growth 51k). Two full-suite runs (about 8 minutes each) and the name-scoring trials made it heavy.
 
 ## Patch 1.60 (Dec 10, 2026, main, build 1.60)
 
