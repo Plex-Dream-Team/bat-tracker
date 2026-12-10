@@ -62,7 +62,6 @@ Next patch number: 1.61.
 
 ## Open Items and Parked Ideas
 
-- Clinic Report (1.60) live check: confirm the first real Result In after Dec 10 added a line (`select count(*), max(removed_at) from public.clinic_log`). A rolled-back trigger test in the 1.60 chat was held for Josh's confirmation and didn't run.
 - Results PDF (1.48) confirmed on the live site Dec 7: Josh added an entry with a real PDF, opened it and removed it; Supabase's log showed the upload, the open and both deletes, with no files left. To check for leftovers (names only, don't open files): `select name from storage.objects o where bucket_id = 'result-pdfs' and not exists (select 1 from public.entries e where e.id::text = split_part(o.name, '.', 1))`.
 - Supabase's own warnings are expected: leaked password protection needs the Pro plan (Audit 1, A16); admin_team, admin_temp_password, is_admin and my_name are callable by signed-in users on purpose (the first two check for the admin; access rules need the last two); the three indexes from sql/13 may show as "unused". Not bugs.
 - Four imported entries were flagged to Josh on Dec 3 for a check in the app (a collection date that looks like a typo, a specimen ID that may have lost a leading zero, a name that may be reversed and a site name spelling). Details are in the chat, not here, because this repo is public.
