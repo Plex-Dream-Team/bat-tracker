@@ -610,6 +610,40 @@ details.pz[open] summary{margin-bottom:8px}
   #sugDialog{margin:auto auto 0;width:100%;max-width:100%;border-radius:20px 20px 0 0;max-height:calc(100dvh - 40px)}
   #sugDialog::before{content:"";display:block;width:42px;height:5px;border-radius:3px;background:color-mix(in srgb, var(--ink) 22%, transparent);margin:8px auto -4px}
 }
+
+/* Clinic Report (1.60) */
+dialog.sheet.wide{width:min(820px, calc(100vw - 24px))}
+#crBody{display:flex;flex-direction:column;gap:12px}
+.cr-tabs{display:flex;flex-wrap:wrap;gap:8px}
+.cr-tabs .tabs{flex:1 1 260px}
+.cr-list{border:1px solid var(--line);border-radius:10px;max-height:56vh;overflow:auto}
+.cr-row{display:grid;grid-template-columns:minmax(0,1fr) repeat(5, 104px);gap:6px;align-items:center;padding:8px 10px;border-top:1px solid var(--line)}
+.cr-row:nth-child(odd):not(.cr-head){background:#fafcfb}
+.cr-head{position:sticky;top:0;z-index:1;background:var(--bg);border-top:0;padding:4px 10px}
+.cr-head + .cr-row{border-top:0}
+.cr-sort{border:0;background:transparent;font:inherit;font-size:12.5px;white-space:nowrap;font-weight:600;color:var(--muted);text-align:right;padding:6px 0;cursor:pointer;line-height:1.2;display:flex;align-items:center;justify-content:flex-end;gap:3px}
+.cr-sort[data-cr-sort="label"]{justify-content:flex-start;text-align:left}
+.cr-sort.on{color:var(--ink)}
+.cr-sort i{font-style:normal;font-size:9px;color:#487f68}
+.cr-sort:hover{color:var(--ink)}
+.cr-name{display:flex;flex-direction:column;min-width:0}
+.cr-name b{font-weight:600;font-size:14.5px;overflow-wrap:anywhere}
+.cr-name small{font-size:12.5px;color:var(--muted)}
+.cr-v{text-align:right;font-variant-numeric:tabular-nums;font-size:14.5px}
+.cr-n{font-weight:600;color:#487f68}
+.cr-na{color:var(--muted);font-size:12.5px}
+.cr-empty{padding:14px 12px}
+.cr-note{margin:0;font-size:13px;color:var(--muted)}
+.ri-skip{display:flex;gap:10px;align-items:flex-start;font-size:14.5px;cursor:pointer}
+.ri-skip input{width:18px;height:18px;margin:2px 0 0;accent-color:#487f68;flex:none}
+.ri-skip small{display:block;font-size:13px;color:var(--muted)}
+@media (max-width:620px){
+  .cr-head{display:none}
+  .cr-row{grid-template-columns:repeat(5, minmax(0,1fr));gap:4px 6px}
+  .cr-name{grid-column:1 / -1}
+  .cr-v{text-align:left;font-size:14px}
+  .cr-v::before{content:attr(data-l);display:block;font-size:11px;font-weight:500;color:var(--muted);line-height:1.15}
+}
 </style>
 </head>
 <body>
@@ -645,6 +679,7 @@ details.pz[open] summary{margin-bottom:8px}
           <div class="menu" id="meMenu" role="menu" hidden>
             <div class="who"><b id="meMenuName"></b><span id="meMenuEmail"></span></div>
             <button type="button" role="menuitem" data-quest-open class="mi-2">Quest Site List<small id="questMenuSub">Upload the weekly list</small></button>
+            <button type="button" role="menuitem" data-menu="report" class="mi-2">Clinic Report<small>Which clinics we chase most</small></button>
             <button type="button" role="menuitem" data-menu="export">Download a Copy (CSV)</button>
             <button type="button" role="menuitem" data-menu="pw">Change Password</button>
             <button type="button" role="menuitem" data-menu="out">Sign Out</button>
@@ -692,12 +727,12 @@ details.pz[open] summary{margin-bottom:8px}
 
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button type="button" id="toastAct" hidden></button></div>
 
-<script src="config.js?v=1.59"></script>
+<script src="config.js?v=1.60"></script>
 <script src="vendor/supabase.js"></script>
 <script src="vendor/pdf.min.js"></script>
-<script src="api.js?v=1.59"></script>
-<script src="app.js?v=1.59"></script>
-<script src="quest.js?v=1.59"></script>
-<script src="sugg.js?v=1.59"></script>
+<script src="api.js?v=1.60"></script>
+<script src="app.js?v=1.60"></script>
+<script src="quest.js?v=1.60"></script>
+<script src="sugg.js?v=1.60"></script>
 </body>
 </html>

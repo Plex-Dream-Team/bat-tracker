@@ -2,6 +2,17 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.60 (Dec 10, 2026, main, build 1.60)
+
+Clinic Report. Josh: "my goal is to try and figure out which clinics are consistently giving us the most issues", with the clinic and client "retained without retaining the specific donor details". He floated keeping the donor name and collection date without the DOB; Claude recommended no donor name at all (it doesn't help rank clinics, and it would start the donor archive the tracker avoids) and he said "let's build it the way that you recommended".
+
+- Database (sql/19, applied through the connector under the standing approval): `entries.skip_log`, table `clinic_log`, BEFORE DELETE trigger `entries_bd_log` running `entries_log_removed` (security definer, execute revoked). BEFORE, so the entry's notes and status events still exist to count. Logs only when `auth.uid()` is set and `skip_log` is false. Access: everyone signed in reads; admin deletes; no insert or update rules.
+- Remove dialog: "Added by Mistake, Don't Count" checkbox (`#riSkip`, `.ri-skip`), unticked; `confirmResultIn` updates `skip_log` before deleting.
+- Name menu: Clinic Report (`data-menu="report"`, two-line item like Quest's). `openReport` loads `clinic_log` with `API.query`; a missing table says the report isn't set up. `crGroups` groups and averages, `paintReport` draws, `reportCsv` downloads. `#auxDialog.wide` (820px), cleared by `openAuxHTML`. CSS under "Clinic Report (1.60)" in index.html; phones (620px and under) hide the heading row and label each number.
+- Live check: a rolled-back test of the trigger with a made-up entry was blocked waiting on Josh's confirmation in the connector, so it didn't run in this chat. The migration applied cleanly. First real Result In after this patch is the live test: check `select count(*) from public.clinic_log`.
+- Tests: tests/patch160.py (22 checks: donor-free log line, note count, mistake box, ranges, sorting, By Client, CSV, wide dialog reset, phone fit, empty states). tests/mock-api.js copies the trigger in `remove`. Full suite 598 passed.
+- Usage: see the patch notes in chat (reading taken at push).
+
 ## Patch 1.59 (Dec 9, 2026)
 
 Josh, on Audit 3's three recommendations: "Do the first two. The phone one isn't necessary".

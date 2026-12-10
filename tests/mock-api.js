@@ -15,13 +15,14 @@
     entry_events: [],
     suggestions: [],
     quest_sites: [],
-    quest_imports: []
+    quest_imports: [],
+    clinic_log: []    /* 1.60: written only by the "trigger" in remove below */
   };
   var evId = 1;
   var LOGIN = { "u-josh": true, "u-mayra": true, "u-john": false };  /* has picked their own password */
   function addEntry(o, ageDays){
     var e = Object.assign({ id: "e" + (T.entries.length + 1), file_number:"", donor_name:"", dob:null, collected:"", collected_on:null, specimen_id:"", site_code:"", site_name:"", site_phone:"",
-      collector:"", client_account:"", client_name:"", status:"new", dob_missing:false, site_city:"", primary_id:"", test_reason:"", doc_path:"", created_at: iso(now - ageDays * day), created_by:null, touched_at: iso(now - ageDays * day), touched_by_name:"" }, o);
+      collector:"", client_account:"", client_name:"", status:"new", dob_missing:false, site_city:"", primary_id:"", test_reason:"", doc_path:"", skip_log:false, created_at: iso(now - ageDays * day), created_by:null, touched_at: iso(now - ageDays * day), touched_by_name:"" }, o);
     T.entries.push(e); return e;
   }
   var a = addEntry({ donor_name:"Pat Example", dob:"1980-02-03", file_number:"600001", collected:"11/02/2026 9:00 AM PT", collected_on:"2026-11-02", specimen_id:"1000001", site_name:"Sample Health Clinic", site_phone:"555-201-0000", collector:"Alex Collector", client_account:"11140231", client_name:"COUNTY OF SANTA BARBARA", status:"voicemail" }, 9);
@@ -118,9 +119,19 @@
       notify(t);
     },
     remove: async function(t, id, key){
-      var k = key || keyOf(t);
+      var k = key || keyOf(t), gone = t === "entries" ? T.entries.find(function(x){ return x.id === id; }) : null;
       T[t] = T[t].filter(function(x){ return x[k] !== id; });
-      if (t === "entries") T.entry_events = T.entry_events.filter(function(e){ return e.entry_id !== id; });
+      if (t === "entries"){
+        /* like entries_log_removed (sql/19): one line per removed entry, no donor details, unless skip_log is set */
+        if (gone && !gone.skip_log){
+          var evs = T.entry_events.filter(function(v){ return v.entry_id === id; });
+          T.clinic_log.push({ id: T.clinic_log.length + 1, site_code: gone.site_code || "", site_name: gone.site_name || "", site_city: gone.site_city || "", client_account: gone.client_account || "",
+            client_name: gone.client_name || "", test_reason: gone.test_reason || "", collected_on: gone.collected_on, added_at: gone.created_at, removed_at: new Date().toISOString(), removed_by_name: myName(),
+            notes: evs.filter(function(v){ return v.kind === "note"; }).length, escalated: gone.status === "escalate" || evs.some(function(v){ return v.kind === "status" && v.body === "escalate"; }),
+            last_status: gone.status, imported: !gone.created_by });
+        }
+        T.entry_events = T.entry_events.filter(function(e){ return e.entry_id !== id; });
+      }
       notify(t);
     },
     rpc: async function(fn, args){

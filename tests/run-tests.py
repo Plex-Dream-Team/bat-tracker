@@ -76,6 +76,10 @@ with sync_playwright() as pw:
         sys.path.insert(0, os.path.join(ROOT, "tests")); import patch156; patch156.run(b, page_for, check, OUT)
         print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
 
+    if os.environ.get("ONLY") == "patch160":
+        sys.path.insert(0, os.path.join(ROOT, "tests")); import patch160; patch160.run(b, page_for, check, OUT)
+        print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
+
     if os.environ.get("ONLY") == "patch159":
         sys.path.insert(0, os.path.join(ROOT, "tests")); import patch159; patch159.run(b, page_for, check, OUT)
         print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
@@ -981,6 +985,7 @@ with sync_playwright() as pw:
     import audit3; audit3.run(b, page_for, check, OUT); audit3.run_unit(b, page_for, check, OUT)
     import patch159; patch159.run(b, page_for, check, OUT)
     import patch156; patch156.run(b, page_for, check, OUT)
+    import patch160; patch160.run(b, page_for, check, OUT)
     b.close()
 
 httpd.shutdown()

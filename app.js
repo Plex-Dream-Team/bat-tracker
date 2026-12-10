@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.59";
+var APP_BUILD = "1.60";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -894,13 +894,16 @@ function resultIn(id){
     '<div class="confirm-who"><b>' + esc(e.donor_name || "This entry") + '</b>' + (bits ? '<span>' + esc(bits) + '</span>' : "") + '</div>' +
     '<p>Marking the result as in removes this row from the tracker for everyone, along with its notes' + (e.doc_path ? ", history and results PDF" : " and history") + '.</p>' +
     '<p class="confirm-warn">This can\'t be undone.</p>' +
+    ("skip_log" in e ? '<label class="ri-skip"><input type="checkbox" id="riSkip"><span>Added by Mistake, Don\'t Count<small>Leaves it out of the Clinic Report</small></span></label>' : "") +
     '<div class="row-btns"><button type="button" class="btn danger-fill" id="riYes" data-id="' + esc(id) + '">' + CHECK_I + 'Yes, Remove It</button><button type="button" class="btn ghost" data-aux-close id="riNo" autofocus>Cancel</button></div>');
   setTimeout(function(){ var n = $("#riNo"); if (n) n.focus(); }, 30);
 }
 async function confirmResultIn(id){
   var btn = $("#riYes"); if (btn){ btn.disabled = true; btn.textContent = "Removing…"; }
   var e = S.entries.find(function(x){ return x.id === id; }), name = (e && e.donor_name) || "the entry";
+  var skip = !!($("#riSkip") && $("#riSkip").checked);
   try {
+    if (skip) await API.update("entries", id, { skip_log: true });   /* 1.60: the database's log trigger leaves it out */
     await API.remove("entries", id);
     $("#auxDialog").close();
     var row = $('.row[data-id="' + id + '"]'); if (row) row.style.opacity = ".15";
@@ -1942,8 +1945,9 @@ $("#meMenu").addEventListener("click", function(e){
   if (b.dataset.menu === "out"){ API.auth.signOut().then(function(){ location.reload(); }); }
   if (b.dataset.menu === "pw") openPw();
   if (b.dataset.menu === "export") exportCsv();
+  if (b.dataset.menu === "report") openReport();
 });
-function openAuxHTML(html){ var d = $("#auxDialog"); $("#auxBody").innerHTML = html; if (!d.open) d.showModal(); var af = $("#auxBody [autofocus]"); if (af) af.focus(); return d; }
+function openAuxHTML(html){ var d = $("#auxDialog"); d.classList.remove("wide"); $("#auxBody").innerHTML = html; if (!d.open) d.showModal(); var af = $("#auxBody [autofocus]"); if (af) af.focus(); return d; }
 /* Logins start with a temporary password Josh creates in Supabase. Until someone picks their own (which sets pw_set
    on their login), this opens on sign-in and can't be closed. */
 var PW_FORCED = false;
@@ -1993,6 +1997,91 @@ function exportCsv(){
   document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   toast("Downloaded a copy of the tracker");
 }
+
+/* ---------- Clinic Report (Patch 1.60) ----------
+   Josh (Dec 10, 2026): "figure out which clinics are consistently giving us the most issues", kept after entries are
+   deleted but without donor details. The database writes one clinic_log line per entry removed (sql/19): site, client,
+   dates, note count, escalated, last status. Nothing about the donor. "Added by Mistake, Don't Count" in the Remove
+   dialog leaves an entry out. Entries counts removed entries in the range; Pending Now counts today's open entries. */
+var CR = { rows: null, err: "", range: 90, view: "site", sort: "n", desc: true };
+var CR_RANGES = [[30, "Last 30 Days"], [90, "Last 90 Days"], [0, "All Time"]];
+var CR_COLS = [["label", ""], ["n", "Entries"], ["days", "Avg Days"], ["notes", "Avg Follow-Ups"], ["esc", "Escalated"], ["pend", "Pending Now"]];
+var CR_TIPS = { n: "Entries removed with Result In in this period", days: "Average business days from collection to the result coming in", notes: "Average notes per entry, a stand-in for how many times we reached out", esc: "Entries that were escalated to Quest", pend: "Entries on the tracker right now" };
+async function openReport(){
+  openAuxHTML('<div class="sheet-head"><h2>Clinic Report</h2><button type="button" class="btn ghost" data-aux-close>Close</button></div><div id="crBody"><p class="hint">Loading the report…</p></div>');
+  $("#auxDialog").classList.add("wide");
+  try { CR.rows = await API.query("clinic_log", { order: "removed_at", desc: true }); CR.err = ""; }
+  catch(err){ CR.rows = null; CR.err = /clinic_log|relation|schema cache/i.test(errMsg(err)) ? "The Clinic Report isn't set up in the database yet." : "Couldn't load the report. " + errMsg(err); }
+  paintReport();
+}
+function crGroupOf(r){
+  if (CR.view === "client"){
+    var acct = String(r.client_account || "").replace(/\D/g, ""), c = acct ? clientByAccount(acct) : null;
+    return { key: acct ? "a:" + acct : "n:" + norm(r.client_name), label: (c && c.name) || r.client_name || "No Client", sub: acct ? "Account " + acct : "" };
+  }
+  var code = questKey(r.site_code), q = code ? questOf(code) : null;
+  return { key: code ? "c:" + code : "n:" + norm(r.site_name), label: (q && q.name) || r.site_name || "No Site Name", sub: cityOf(r) };
+}
+function crGroups(){
+  var cut = CR.range ? dayStart(new Date()).getTime() - CR.range * 86400000 : 0, map = new Map();
+  function g(r){ var o = crGroupOf(r), x = map.get(o.key); if (!x){ x = { label: o.label, sub: o.sub, n: 0, dsum: 0, dn: 0, nsum: 0, esc: 0, pend: 0 }; map.set(o.key, x); } else if (!x.sub && o.sub) x.sub = o.sub; return x; }
+  (CR.rows || []).forEach(function(r){
+    if (cut && new Date(r.removed_at).getTime() < cut) return;
+    var x = g(r), from = r.collected_on || r.added_at;
+    x.n++; x.nsum += +r.notes || 0; if (r.escalated) x.esc++;
+    if (from){ x.dsum += businessDaysBetween(from, new Date(r.removed_at)); x.dn++; }
+  });
+  liveEntries().forEach(function(e){ g(e).pend++; });
+  var out = Array.from(map.values()).map(function(x){ x.days = x.dn ? x.dsum / x.dn : null; x.notes = x.n ? x.nsum / x.n : null; return x; });
+  var k = CR.sort, dir = CR.desc ? -1 : 1;
+  out.sort(function(a, b){
+    if (k === "label") return a.label.localeCompare(b.label) * dir;
+    var av = a[k] == null ? -1 : a[k], bv = b[k] == null ? -1 : b[k];
+    return (av - bv) * dir || (b.n - a.n) || ((b.days || 0) - (a.days || 0)) || (b.pend - a.pend) || a.label.localeCompare(b.label);
+  });
+  return out;
+}
+function crFmt(v){ return v == null ? '<span class="cr-na">n/a</span>' : (Math.round(v * 10) / 10).toFixed(1); }
+function paintReport(){
+  var b = $("#crBody"); if (!b) return;
+  if (CR.err){ b.innerHTML = '<p class="hint">' + esc(CR.err) + '</p>'; return; }
+  var rows = crGroups(), logged = (CR.rows || []).length, first = logged ? CR.rows[logged - 1].removed_at : "";
+  var tabs = function(list, cur, attr){ return '<div class="tabs" role="tablist">' + list.map(function(t){ return '<button type="button" role="tab" ' + attr + '="' + t[0] + '" aria-selected="' + (String(cur) === String(t[0])) + '">' + t[1] + '</button>'; }).join("") + '</div>'; };
+  var head = '<div class="cr-row cr-head">' + CR_COLS.map(function(c){
+    var label = c[0] === "label" ? (CR.view === "client" ? "Client" : "Collection Site") : c[1], on = CR.sort === c[0];
+    return '<button type="button" class="cr-sort' + (on ? " on" : "") + '" data-cr-sort="' + c[0] + '"' + (CR_TIPS[c[0]] ? ' title="' + esc(CR_TIPS[c[0]]) + '"' : "") + ' aria-label="Sort by ' + esc(label) + '">' + esc(label) + (on ? '<i aria-hidden="true">' + (CR.desc ? "▼" : "▲") + '</i>' : "") + '</button>';
+  }).join("") + '</div>';
+  var body = rows.length ? rows.map(function(x){
+    return '<div class="cr-row"><span class="cr-name"><b>' + esc(x.label) + '</b>' + (x.sub ? '<small>' + esc(x.sub) + '</small>' : "") + '</span>' +
+      '<span class="cr-v cr-n" data-l="Entries">' + x.n + '</span><span class="cr-v" data-l="Avg Days">' + crFmt(x.days) + '</span><span class="cr-v" data-l="Follow-Ups">' + crFmt(x.notes) + '</span>' +
+      '<span class="cr-v" data-l="Escalated">' + x.esc + '</span><span class="cr-v" data-l="Pending">' + x.pend + '</span></div>';
+  }).join("") : '<p class="hint cr-empty">Nothing in this period yet. Each entry removed with Result In from now on is counted here.</p>';
+  b.innerHTML = '<div class="cr-tabs">' + tabs(CR_RANGES, CR.range, "data-cr-range") + tabs([["site", "By Site"], ["client", "By Client"]], CR.view, "data-cr-view") + '</div>' +
+    '<div class="cr-list">' + head + body + '</div>' +
+    '<p class="cr-note">' + (first ? "Counting since " + fmtDay(first) + ", " + new Date(first).getFullYear() + ". " : "Counting starts with the next entry removed. ") +
+      'Avg Days is business days from collection to the result coming in. Entries added by mistake aren\'t counted.</p>' +
+    '<div class="row-btns"><button type="button" class="btn ghost" id="crCsv"' + (rows.length ? "" : " disabled") + '>Download the Report (CSV)</button></div>';
+}
+function reportCsv(){
+  var rows = crGroups(), range = CR_RANGES.find(function(r){ return r[0] === CR.range; })[1];
+  var head = [CR.view === "client" ? "Client" : "Collection Site", CR.view === "client" ? "Account" : "City", "Entries", "Avg Business Days to Result", "Avg Follow-Ups (Notes)", "Escalated to Quest", "Pending Now"];
+  var num = function(v){ return v == null ? "" : (Math.round(v * 10) / 10).toFixed(1); };
+  var csv = [head].concat(rows.map(function(x){ return [x.label, x.sub, x.n, num(x.days), num(x.notes), x.esc, x.pend]; }))
+    .map(function(r){ return r.map(function(v){ return csvCell(v); }).join(","); }).join("\r\n");
+  var a = document.createElement("a"), d = new Date();
+  a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }));
+  a.download = "BAT Clinic Report " + d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + range + ".csv";
+  document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  toast("Downloaded the Clinic Report");
+}
+document.addEventListener("click", function(ev){
+  var t = ev.target.closest("[data-cr-range],[data-cr-view],[data-cr-sort],#crCsv"); if (!t || !$("#crBody")) return;
+  if (t.id === "crCsv") return reportCsv();
+  if (t.dataset.crRange != null) CR.range = +t.dataset.crRange;
+  if (t.dataset.crView) CR.view = t.dataset.crView;
+  if (t.dataset.crSort){ var k = t.dataset.crSort; if (CR.sort === k) CR.desc = !CR.desc; else { CR.sort = k; CR.desc = k !== "label"; } }
+  paintReport();
+});
 
 /* ---------- admin settings ---------- */
 var SET_TAB = "clients";
