@@ -1,6 +1,6 @@
 # BAT Tracker Handoff
 
-Snapshot as of Dec 9, 2026. Live version: Patch 1.57 (Dec 9, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
+Snapshot as of Dec 9, 2026. Live version: Patch 1.58 (Dec 9, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
 
 ## Start Here (for the New Chat)
 
@@ -45,6 +45,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 
 | Patch | Date | What |
 |---|---|---|
+| 1.58 | Dec 9, 2026 | Audit 3: 5 fixes (suggestions send without live updates, a bad second PDF keeps the first, new entries stay in a filtered list, kept rows follow a new sort, a pill at zero stays while on) |
 | 1.57 | Dec 9, 2026 | Simpler filtering: one Clear All Filters, x inside the search box, pills don't change the sort, pending is a plain count, N at This Site keeps other filters, Back to Previous View removed |
 | 1.56 | Dec 9, 2026 | Follow Up waits 2 days; New waits until 3 business days after collection; each site's local time beside its city |
 | 1.55 | Dec 9, 2026 | Back to Previous View after "N at This Site" restores filters, search, sort and your row |
@@ -54,11 +55,10 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 | 1.51 | Dec 9, 2026 | A pill's second click turns off only that pill; prominent Clear All Filters button in the toolbar; filters in use tinted green |
 | 1.50 | Dec 9, 2026 | Needs Follow-Up toggle removed from the toolbar; clicking a header pill that's on turns it off |
 | 1.49 | Dec 9, 2026 | Smarter follow-up: wait times by status, Next Up sort, a reason on each row, Never Contacted / Due Now / Waiting pills, escalation reminder, priority clients (Global Elite) |
-| 1.48 | Dec 7, 2026 | Donor name opens the entry; Save and Cancel/Close at the top of the form; results PDF kept with the entry and deleted with it |
 
 Older patches: the table at the end of CHANGELOG.md.
 
-Next patch number: 1.58.
+Next patch number: 1.59.
 
 ## Open Items and Parked Ideas
 
@@ -69,6 +69,7 @@ Next patch number: 1.58.
 - Possible later: OCR could also read printed DOBs on electronic CCFs and prefill them. Not offered yet; a wrong DOB matters, so it would need a "check this" step.
 - Possible later: real automatic emails would need custom email (SMTP) in Supabase. Josh won't pay, so welcome and reset emails go out from his Outlook (Patch 1.5).
 - Possible later: searching notes again. Dropped in Patch 1.42; Josh (Dec 4): "i don't think it's needed, but maybe will reconsider in the future". Don't push it.
+- Audit 3 recommendations, not built (Dec 9, 2026): (1) the database doesn't stop the same specimen ID being added twice if two people save it within about a second of each other (the form's duplicate check only knows what's loaded); a unique index on the tidied specimen ID would close it, but the window is tiny with three people. (2) The header counts are tracker-wide and don't follow the search or other filters (on purpose since 1.37); if that confuses the team, say "Showing X of Y" is the filtered number. (3) Site instructions and the local time's "?" explanation are hover-only, so on a phone a tap opens the editor and the time has no explanation. Don't push these.
 - Possible later: a "mine" filter, follow-up reminders by email, client aliases (Josh says "APC" for American Packaging).
 - Possible later (1.49 proposal, not built): in Next Up, raise a clinic with several due entries as one call. Today the "N at This Site" flag shows instead.
 
@@ -119,7 +120,7 @@ Next patch number: 1.58.
 - Aging (1.7, 1.12): the pill under the collection date counts business days since collection, skipping weekends and observed federal holidays (`collectionAge`, `holidaysFor`), because Josh cares more about time since collection than since the last touch. Green, then red at 5 by default; no amber, no ceiling. The Status column shows "Added by" until someone adds a note or changes the status, then "Touched by" (1.9), with display names from Admin Settings, Team. (full notes: Aging)
 - Follow-up priority (1.49, Josh: everything showed as needing follow-up "regardless of whether it has been there for 2 days or 30+ days"). `followState(e)` puts each entry in a tier: never (at least Needs Follow-Up After days past collection, no note yet), due (has notes, and the wait since the last note is over), wait (a note started a wait that isn't over) or young (too soon after collection). The wait depends on the current status (`aging().waits`, Admin Settings, Follow-Up Timing, "Wait After a Note"). All Josh's numbers: Left Voicemail 2, Results Incoming 1, Escalated to Quest 2, Emailed and Faxed 2, Follow Up 2 (1.56). New has no wait after a note (1.56, Josh: "if it is new, it should fall under the waiting category until we reach 3 business days since the collection"): a New entry is young (counted in Waiting, row says "Next follow-up <day>") until Needs Follow-Up After, which is now 3 in the live settings (`amber`, changed from 2 on Dec 9; code default 3, the mock still uses 2), then due or never contacted, note or not. New isn't in `WAIT_DEFAULT` or the Wait After a Note boxes. Only notes start a wait (1.36, Josh); a status change alone changes the length, counted from the last note. `needsFollowUp` (never or due) is now used only by tests and code checks; there is no Needs Follow-Up filter since 1.50. Each row says why under the status (`nextHTML`). The old single "Hide after a note for" setting is gone.
 - Next Up sort (1.49, default for anyone with no saved sort): due first (priority clients, then never contacted, then oldest collection), then waiting by the day due. Josh preferred a plain order everyone can follow over a hidden score.
-- Header pills (1.49): pending, Never Contacted (red), Due Now (amber), Waiting; the last three add up to pending, hide at zero, and filter (`S.f.tier`) when clicked. Since 1.57 they leave the sort alone (they used to switch to Next Up; Josh confirmed the column headings and Sort must keep working, and they do). They work on top of the search and other filters, turning on, switching and turning off (1.52). Clicking the one that's on turns just it off. History: 1.37 to 1.51 cleared every filter when a pill turned on, and 1.50 also on the second click; Josh asked for "only turns off the pill but keeps other filters", and 1.51 fixed only the off half, so he saw filters vanish on every test (he had done Ctrl + F5). Test both halves: filters picked BEFORE the pill, then on, then off.
+- Header pills (1.49): pending, Never Contacted (red), Due Now (amber), Waiting; the last three add up to pending, hide at zero, and filter (`S.f.tier`) when clicked. Since 1.57 they leave the sort alone (they used to switch to Next Up; Josh confirmed the column headings and Sort must keep working, and they do). They work on top of the search and other filters, turning on, switching and turning off (1.52). Clicking the one that's on turns just it off. The pill in use stays even at 0 until it's turned off (Audit 3, C5: it used to vanish, leaving a hidden filter on). History: 1.37 to 1.51 cleared every filter when a pill turned on, and 1.50 also on the second click; Josh asked for "only turns off the pill but keeps other filters", and 1.51 fixed only the off half, so he saw filters vanish on every test (he had done Ctrl + F5). Test both halves: filters picked BEFORE the pill, then on, then off.
 - No Needs Follow-Up toggle in the toolbar (1.50, Josh: "with the new filters that we created, i don't think we need this needs follow-up tab anymore"). Never Contacted plus Due Now is the same set. `S.f.due`, `#fDue` and the `.toggle` style are gone; to bring it back, see Patch 1.50 in CHANGELOG.md.
 - Priority clients (1.49, Josh named Global Elite): starred in Admin Settings, Client List; stored by account in settings "priority" so client lists stay out of the repo. They lead Next Up and show a "Priority" tag.
 - Escalation reminder (1.49): after 3 notes (Admin Settings, 0 is off) with a status other than Escalated or Results Incoming, the row asks "Escalate to Quest?". Josh: no set rule, "it really only applies when we are not making any progress with the clinic or if they are unwilling to send the results directly to plexus", so it never does anything on its own.
@@ -149,8 +150,9 @@ Next patch number: 1.58.
 - An entry whose account isn't on the client list keeps its saved client name when edited (1.43, `ED.clientOrig` in `paintClientRes`), so removing a client leaves old entries alone.
 - Escape on Add an Entry / Edit Entry closes at once only when nothing was typed; otherwise it asks for a second Escape within 4 seconds (1.43, A3, `edDirty` and the dialog's `cancel` handler). Cancel/Close still closes right away.
 - Automatic redraws (live changes, the 60-second tick, the 5-minute Quest refresh) go through `renderSoon`, which waits while a status menu has the focus (1.43, A7). Direct actions still call `render`. An edited note keeps its cursor through redraws.
+- A PDF that can't be read, dropped after one that could (Audit 3, C2): the earlier PDF stays in use, file included (`wasFile` in `readPdfInto`), and the drop box says "Couldn't read <name>. ... Still using <first>." Before, its file was dropped, so the entry saved without its PDF.
 - A second PDF dropped in the same form (1.46): if its specimen ID or donor differs, the form goes back to how it was before the first PDF (`ED.snap`, `pdfSnap`, `pdfUndo`), then fills from the new one. Anything typed after the first PDF belongs to that donor and is cleared; the same PDF again keeps it.
-- Kept rows (1.53, Josh: with filters on, adding a note made the row fall off "before i have a chance to update the status"): opening the note box, saving a note, changing the status or saving Edit Entry calls `keepInView(id)`. `filtered()` keeps that row for `KEEP_MS` (3 minutes after the last action) even when it no longer matches, adds it to `S.kept`, and the Status cell shows "No longer in this filter. Leaves in a few minutes." (`.kept-l`). The row also holds its place on screen while kept (1.54, Josh: it "also moves it to the bottom. i'd rather it stay exactly where it is"): `keepInView` saves the on-screen order (`KEEP_ORDER`) and `holdPlaces` in `render` puts every kept row back right after the row that was above it, whether or not it still matches (the leaving line shows only when it doesn't). Any change to a filter or the search (`filterSig`) clears `KEEP` and `KEEP_ORDER`. Nothing is kept with no filter on. It's per browser, so teammates' lists don't change. The 60-second tick removes expired rows.
+- Kept rows (1.53, Josh: with filters on, adding a note made the row fall off "before i have a chance to update the status"): opening the note box, saving a note, changing the status, saving Edit Entry or (Audit 3, C3) adding a new entry calls `keepInView(id)`. A new entry that doesn't match says "Doesn’t match this filter" instead of "No longer in this filter". Changing the sort (Sort or a column heading) empties `KEEP_ORDER` (Audit 3, C4), so kept rows stay listed but take their place in the new order. `filtered()` keeps that row for `KEEP_MS` (3 minutes after the last action) even when it no longer matches, adds it to `S.kept`, and the Status cell shows "No longer in this filter. Leaves in a few minutes." (`.kept-l`). The row also holds its place on screen while kept (1.54, Josh: it "also moves it to the bottom. i'd rather it stay exactly where it is"): `keepInView` saves the on-screen order (`KEEP_ORDER`) and `holdPlaces` in `render` puts every kept row back right after the row that was above it, whether or not it still matches (the leaving line shows only when it doesn't). Any change to a filter or the search (`filterSig`) clears `KEEP` and `KEEP_ORDER`. Nothing is kept with no filter on. It's per browser, so teammates' lists don't change. The 60-second tick removes expired rows.
 - Half-typed notes live in `S.noteDraft` (Patch 1.46) and come back if the row leaves the list and returns. Cancel, Escape and Save clear them (`closeNote`). They also hold off automatic updates.
 - Idle limits (Patch 1.46): a focused status menu holds redraws for 1 minute, the cursor in the search box or a filter holds updates for 10 minutes. Unsent note text and open pop-ups hold updates without a limit.
 - Dates must be real: no 02/31, no future DOB; two-digit years are 2000s only if the donor would be at least 14 (1.43, A6, `realDate`, `parseDob`, `collectedOn`).
@@ -165,6 +167,7 @@ Deliberate differences for this app:
 - The sheet bar's first button reads "View Open" (eye icon) for teammates and "Edit Open" for the admin.
 - Rows show who sent them ("from Tracker · Mayra").
 - The sheet hint for teammates reads "Jot it down now. The Admin will see it and will send it to Claude." (Josh's wording, Patch 1.5). The admin's reads "Jot it down now. Have Claude review the box whenever you’re ready."
+- Sending doesn't wait for live updates (Audit 3, C1): `suggSyncOk` is just `S.loaded`. It used to need the live connection too, so on a network that blocks it nothing ever left the computer. Failed sends retry every 20 seconds.
 - Claude reads and marks items done through the Supabase connector. Paste Done Notes (`done <id>: <note>` lines) stays as the fallback.
 - Screenshots still can't be opened from a chat (the connector has no storage access); ask Josh to attach any that matter.
 - No swipe-to-close on phones (desktop tool).
@@ -177,9 +180,9 @@ Push to `main`; Pages serves it at https://plex-dream-team.github.io/bat-tracker
 
 ## Testing
 
-`python3 tests/run-tests.py` serves the repo locally and runs the real app against `tests/mock-api.js`, an in-memory database that copies the triggers and admin-only rules (535 checks as of 1.57). Screenshots go to `tests/out/`; look at them.
+`python3 tests/run-tests.py` serves the repo locally and runs the real app against `tests/mock-api.js`, an in-memory database that copies the triggers and admin-only rules (566 checks as of 1.58). Screenshots go to `tests/out/`; look at them.
 
-- `ONLY=audit2` runs just tests/audit2.py (about 30 seconds); `ONLY=patch147` just the Primary ID and Clear Search checks; `ONLY=patch148` the results PDF, donor name and form button checks; `ONLY=patch156` follow-up timing and site local time; `ONLY=patch157` the simpler filtering; `ONLY=patch154` the site instructions; `ONLY=patch149` the follow-up priority and header pill checks (1.50's second-click checks are in there too).
+- `ONLY=audit2` runs just tests/audit2.py (about 30 seconds); `ONLY=patch147` just the Primary ID and Clear Search checks; `ONLY=patch148` the results PDF, donor name and form button checks; `ONLY=patch156` follow-up timing and site local time; `ONLY=patch157` the simpler filtering; `ONLY=audit3` Audit 3's fixes and helper edge cases; `ONLY=patch154` the site instructions; `ONLY=patch149` the follow-up priority and header pill checks (1.50's second-click checks are in there too).
 - `SAMPLE_PDF=<path>` adds the PDF autofill checks and prints how the DOB was found and how long it took.
 - `python3 tests/live-reconnect.py <repo> drop|close|refuse 60` checks the live connection with the real Supabase library against a fake server. Run it after touching `API.subscribe`, `onLive` or `liveWatch`.
 - `window.__MOCK__.noDobCol = true` or `missingCols = ['entries.site_city']` acts like a migration hasn't run.
@@ -215,6 +218,8 @@ The SQL was also run against PGlite (Postgres in WASM) with stand-ins for Supaba
 
 ## Lessons Learned (Don't Repeat These)
 
+- Don't make anything wait for the live connection that works over the normal one. The suggestion box waited for `S.live`, so on a network that blocks live updates (which the tracker otherwise handles) nothing was ever sent (Audit 3, C1).
+- When restoring after a failure, restore everything that was cleared. `readPdfInto` put back the old preview but not its file (Audit 3, C2).
 - A check that passes with the fix turned off proves nothing. 1.54's first place-holding checks used rows that sorted the same either way; the real test (patch154.py `run_hold`) was confirmed to fail without `holdPlaces`. For ordering fixes, run the test once with the fix removed.
 - When Josh asks for a filter to "keep other filters", check every path that can clear them, not just the one he named. 1.51 kept filters when a pill turned off but still cleared them when it turned on, so his real use (filters first, then the pill) lost them every time. Test in the order he'd click.
 - supabase-js 2.45.4 rejoins a live channel after an ordinary drop, but never after the server closes it or refuses one rejoin (likely with an expired sign-in after the computer sleeps). Confirmed with a fake server in Audit 2. Don't assume the library recovers; `liveWatch` handles it.

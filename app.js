@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.57";
+var APP_BUILD = "1.58";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -250,6 +250,8 @@ var TZ_SPLIT = "OR ID KS NE ND SD TX TN MI IN KY FL".split(" ");
 var TZ_CITY = (function(){
   var z = {}, put = function(st, tz, list){ list.split(",").forEach(function(c){ z[st + ":" + c.trim()] = tz; }); };
   put("OR", "America/Boise", "ontario, nyssa, vale");
+  /* Audit 3: the Navajo Nation in Arizona changes its clocks like Mountain time; the rest of Arizona doesn't */
+  put("AZ", "America/Denver", "window rock, tuba city, chinle, kayenta, ganado, fort defiance, shiprock");
   put("ID", "America/Los_Angeles", "coeur d'alene, post falls, hayden, sandpoint, moscow, lewiston, grangeville, bonners ferry, kellogg, rathdrum, orofino");
   put("KS", "America/Denver", "goodland, sharon springs, tribune, syracuse");
   put("NE", "America/Denver", "scottsbluff, gering, alliance, sidney, chadron, kimball, ogallala, mitchell, bridgeport");
@@ -673,7 +675,8 @@ function render(){
      1.57 (Josh): pending is a plain count, the pills no longer change the sort, and the header's own Clear Filters pill is
      gone (Clear All Filters in the toolbar is the one way to clear). */
   var fOn = !!(S.f.q || S.f.client || S.f.site || S.f.status || S.f.tier), CHK = '<svg class="chip-chk" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
-  var pill = function(k, cls, word, tip){ var on = S.f.tier === k; return nT[k] ? '<button type="button" class="chip ' + cls + (on ? " on" : "") + '" data-chip="' + k + '" aria-pressed="' + on + '" title="' + tip + '">' + (on ? CHK : "") + '<b>' + nT[k] + '</b> ' + word + '</button>' : ""; };
+  /* Audit 3 (C5): the pill in use stays, showing 0, until it's turned off; it used to vanish and leave a hidden filter on */
+  var pill = function(k, cls, word, tip){ var on = S.f.tier === k; return nT[k] || on ? '<button type="button" class="chip ' + cls + (on ? " on" : "") + '" data-chip="' + k + '" aria-pressed="' + on + '" title="' + tip + '">' + (on ? CHK : "") + '<b>' + nT[k] + '</b> ' + word + '</button>' : ""; };
   $("#counts").innerHTML = '<span class="chip total" title="Every entry still waiting on a result"><b>' + all.length + '</b> pending</span>' +
     pill("never", "hot", "never contacted", "Old enough to chase and nobody has added a note yet") +
     pill("due", "due", "due now", "Contacted before, and the wait after the last note is over") +
@@ -777,7 +780,7 @@ function rowHTML(e, cls){
        label and the real dropdown sits invisibly on top of it (clicks and keyboard still open the normal list). */
     '<div class="c" data-l="Status"><label class="sr" for="st-' + e.id + '">Status</label><div class="status-wrap"><span class="status-face s-' + e.status + '" aria-hidden="true"><span class="sf-l">' + esc(statusLabel(e.status)) + '</span>' + CHEV_SVG + '</span><select class="status-sel s-' + e.status + '" id="st-' + e.id + '" data-status="' + e.id + '">' + opts + '</select></div>' +
       '<div class="sub">' + touched + '</div>' + nextHTML(e, fs) +
-      (S.kept && S.kept.has(e.id) ? '<div class="kept-l" title="It stays a few minutes after your last change so you can finish, then leaves this filtered list.">No longer in this filter. Leaves in a few minutes.</div>' : "") + '</div>' +
+      (S.kept && S.kept.has(e.id) ? '<div class="kept-l" title="It stays a few minutes after your last change so you can finish, then leaves this filtered list.">' + (KEEP_ORDER.indexOf(e.id) === -1 && !eventsFor(e.id).some(function(v){ return v.kind !== "created"; }) ? "Doesn’t match this filter" : "No longer in this filter") + '. Leaves in a few minutes.</div>' : "") + '</div>' +
     '<div class="c c-notes" data-l="Notes">' +
       (latest ? '<p class="note">' + esc(latest.body) + '</p><p class="note-meta">' + esc(latest.author_name || "Someone") + ' · ' + esc(fmtStamp(latest.created_at)) + (latest.edited_at ? ' · edited' : "") +
         (latest.kind === "note" && latest.author && S.session && S.session.user && latest.author === S.session.user.id && canEditNotes() ? '<button type="button" class="ev-x" data-ev-edit="' + latest.id + '" data-ev-entry="' + e.id + '">Edit</button>' : "") + '</p>' : '<p class="note-empty">No notes yet</p>') +
@@ -986,7 +989,7 @@ $("#list").addEventListener("click", function(ev){
     openEntry(b.dataset.edit, b.dataset.focus); return;
   }
   if ((b = ev.target.closest("[data-sort]"))){
-    var k = b.dataset.sort; S.f.dir = S.f.sort === k && S.f.dir === "asc" ? "desc" : "asc"; S.f.sort = k; saveMySort(); render();
+    var k = b.dataset.sort; S.f.dir = S.f.sort === k && S.f.dir === "asc" ? "desc" : "asc"; S.f.sort = k; KEEP_ORDER = []; saveMySort(); render();
     var nb = $('.lh [data-sort="' + k + '"]'); if (nb) nb.focus({ preventScroll: true });
     return;
   }
@@ -1030,7 +1033,9 @@ $("#fSearch").addEventListener("input", function(){ paintClearSearch(); clearTim
 $("#fClient").addEventListener("change", function(){ S.f.client = this.value; render(); });
 $("#fSite").addEventListener("change", function(){ S.f.site = this.value; render(); });
 $("#fStatus").addEventListener("change", function(){ S.f.status = this.value; render(); });
-$("#fSort").addEventListener("change", function(){ S.f.sort = this.value; S.f.dir = "asc"; saveMySort(); render(); });
+/* Audit 3 (C4): a new sort lets rows being worked on take their place in it (they stay in the list, but stop holding the
+   spot they had under the old sort) */
+$("#fSort").addEventListener("change", function(){ S.f.sort = this.value; S.f.dir = "asc"; KEEP_ORDER = []; saveMySort(); render(); });
 /* Patch 1.50 (Josh): the toolbar's Needs Follow-Up toggle is gone; the Never Contacted and Due Now pills cover it. */
 /* Patch 1.39: measure the sticky header and toolbar so the column headings stick right under them */
 (function(){
@@ -1318,7 +1323,7 @@ async function readPdfInto(file){
   if (!window.pdfjsLib){ toast("The PDF reader didn't load. Refresh and try again."); return; }
   /* 1.46 (B6): stop if the form closed or another PDF was dropped while this one was being read, and put the old picture
      away at once so the first donor's birth date never sits next to the second donor's name */
-  var ed = ED, n = ed.readN = (ed.readN || 0) + 1, stale = function(){ return ED !== ed || ed.readN !== n; }, was = ed.pdf;
+  var ed = ED, n = ed.readN = (ed.readN || 0) + 1, stale = function(){ return ED !== ed || ed.readN !== n; }, was = ed.pdf, wasFile = ed.file;
   ed.pdf = null; ed.file = null; $("#edPrev").hidden = true; $("#edGrid").classList.add("no-prev");
   $("#edDropT").textContent = "Reading " + file.name + "…";
   try {
@@ -1327,7 +1332,7 @@ async function readPdfInto(file){
     if (stale()) return;
     var o = parseResultPdf(p1, p2), key = specKey(o.specimen) || norm(o.donor);
     if (!ed.snap) ed.snap = pdfSnap(); else if (!key || key !== ed.pdfKey) pdfUndo(ed.snap);
-    ed.pdfKey = key; ed.view = "dob"; ed.siteMissing = false; was = null;
+    ed.pdfKey = key; ed.view = "dob"; ed.siteMissing = false; was = null; wasFile = null;
     var got = ["donor", "collected", "specimen", "account", "phone", "collector"].filter(function(k){ return o[k]; }).length;
     fillFields(o);
     var qs = o.code && typeof questFillForm === "function" ? await questFillForm(o.code) : null;
@@ -1370,8 +1375,9 @@ async function readPdfInto(file){
     else if ($("#fSiteName") && !$("#fSiteName").value) $("#fSiteName").focus();
   } catch(err){
     if (stale()) return;
-    if (was){ ed.pdf = was; $("#edGrid").classList.remove("no-prev"); $("#edPrev").hidden = false; paintPreview(); }
-    $("#edDropT").textContent = "Couldn't read that PDF"; $("#edDropS").textContent = errMsg(err);
+    /* Audit 3 (C2): the PDF read before this one is still the one kept with the entry (its file used to be dropped) */
+    if (was){ ed.pdf = was; ed.file = wasFile; $("#edGrid").classList.remove("no-prev"); $("#edPrev").hidden = false; paintPreview(); }
+    $("#edDropT").textContent = "Couldn't read " + file.name; $("#edDropS").textContent = errMsg(err) + (was && wasFile ? " Still using " + wasFile.name + "." : "");
   }
 }
 /* Patch 1.11: the CCF isn't always page 4. It can be page 5, or missing. Pages 3 on are checked, best match first:
@@ -1815,7 +1821,9 @@ async function saveEntry(){
   /* From here the entry is saved, so the form closes whatever else happens (A5: a failed first note used to leave the
      form open, and Save again added a second copy). */
   var lost = [], sid = saved && saved.id, wasEdit = !!ed.id, noteLeft = "";
-  if (wasEdit) keepInView(ed.id);   /* 1.53: an edited row stays in a filtered list for a few minutes */
+  /* 1.53: an edited row stays in a filtered list for a few minutes. Audit 3 (C3): a new one too; it used to vanish at once
+     when it didn't match the filter (a brand-new entry is Waiting), so "added" pointed at nothing */
+  if (sid) keepInView(sid);
   if (noDob && res.dropped.indexOf("dob_missing") !== -1) lost.push("No DOB on the CCF (database update sql/06)");
   if (city && res.dropped.indexOf("site_city") !== -1) lost.push("the city and state (database update sql/07)");
   if (row.primary_id && res.dropped.indexOf("primary_id") !== -1) lost.push("the Primary ID (database update sql/14)");

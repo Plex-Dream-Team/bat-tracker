@@ -16,7 +16,9 @@ var suggAtt = { sq:[], sp:[], se:[] }, ATT_MAX = 10, sheetFrom = "tracker", shee
 var SUGG_LS = "bat.sugg";
 var suggLocal = (function(){ try { var v = JSON.parse(localStorage.getItem(SUGG_LS) || "[]"); return Array.isArray(v) ? v : []; } catch(e){ return []; } })();
 var suggFlushing = false;
-function suggSyncOk(){ return S.loaded && S.live; }
+/* Audit 3 (C1): sending doesn't wait for live updates. On a network that blocks them (the list still refreshes), the
+   box used to keep every suggestion on the computer for good. A failed send just tries again every 20 seconds. */
+function suggSyncOk(){ return S.loaded; }
 function myId(){ return S.session && S.session.user && S.session.user.id; }
 function canChange(x){ return isAdmin() || (!!x.author && x.author === myId()); }
 

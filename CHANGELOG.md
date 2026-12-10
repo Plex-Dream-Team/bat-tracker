@@ -2,6 +2,23 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.58 (Dec 9, 2026): Audit 3
+
+Josh, after 1.57: "can you also go ahead and do a full bug audit of everything, make sure everything's working good? ... be thorough." Claude read app.js, quest.js, api.js, the suggestion box's storage and edit code and the newer SQL (14 to 17) in full, checked every place typed text is shown (all escaped), checked the live database with counts only, ran Supabase's advisors, and wrote tests/audit3.py. Each bug below was reproduced on 1.57 with its check first, then fixed.
+
+- C1 (medium) suggestions never sent on a network that blocks live updates. `suggSyncOk` needed `S.live`, though sending uses the normal connection; the tracker already copes with blocked live updates (1.46), so the box kept everything "waiting to sync" for good there. Now just `S.loaded`; failures retry every 20 s.
+- C2 (medium) a second PDF that can't be read dropped the first PDF's file. `readPdfInto` restored the preview (`was`) but not `ed.file`, so the entry saved without its results PDF and nothing said so. Now `wasFile` is restored too, and the drop box says "Couldn't read <name>" and "Still using <first>."
+- C3 (low) a new entry added with a filter on vanished at once (a brand-new entry is Waiting), so "added to the tracker" and the row flash pointed at nothing. `saveEntry` now calls `keepInView(sid)` for new entries too; the label reads "Doesn’t match this filter. Leaves in a few minutes." for an entry that was never in the list.
+- C4 (low) with kept rows, changing the sort left them in their old spots for 3 minutes, so the list looked unsorted (more likely since 1.57's pills no longer change the sort). Sort and the column headings now empty `KEEP_ORDER`; kept rows stay listed in sorted order.
+- C5 (low) the pill in use vanished when its count reached 0 (working through Due Now), leaving a filter on that the header no longer showed. `pill()` shows it while it's on, at 0, until clicked off.
+- Also: Navajo Nation towns in Arizona (Window Rock, Tuba City, Chinle, Kayenta, Ganado, Fort Defiance, Shiprock) show Mountain time with daylight saving (`TZ_CITY` AZ).
+- Checked and fine: helper edge cases (leap days, holidays across New Year and on Saturdays, two-digit years, impossible dates, names, IDs, CSV cells, time zones; 22 checks in `run_unit`); escaping of names, notes, site instructions, suggestions and Quest names; results PDF links and storage rules; Quest import; sign-in and forced password.
+- Live database (counts only, no donor details read): 10 entries, 35 history lines, 0 orphaned notes, 0 duplicate specimen IDs, 0 missing or future collection dates, 2 PDFs kept, 0 PDF links without a file, 0 leftover PDF files, 17 sites with no duplicate codes or phones, 0 entries with unknown accounts or statuses, 0 SSN-shaped Primary IDs, 0 orphaned screenshots, 0 people on a temporary password, Quest list of Dec 7 (5,474 sites; 2 entry codes not on it). Supabase advisors: only the known ones (see Open Items).
+- Recommended, not built (in HANDOFF Open Items): a database unique rule for specimen IDs; header counts don't follow filters (on purpose); hover-only details on phones.
+- Tests: new tests/audit3.py (`run`, 9 checks; `run_unit`, 22 checks), `ONLY=audit3`. 566 pass.
+
+Usage: about 1.78M weighted tokens, 35 steps (chat total 3.68M, growth 386k). An audit means reading all the code, and this chat was long, so each step cost about 50k to carry.
+
 ## Patch 1.57 (Dec 9, 2026)
 
 Josh: "Help I think we've over-complicated the filtering system". Claude listed everything that filters or clears (four ways to clear, pending wiping every filter, pills silently switching the sort) and proposed four changes; Josh agreed to all four. His question on #2: "would I still be able to click on the column headers ... in order to sort? If that will still be the case, then I'm okay". Yes. On kept rows: "I like the way that that's functioning, so let's keep that."
@@ -12,7 +29,7 @@ Josh: "Help I think we've over-complicated the filtering system". Claude listed 
 - Kept rows (1.53, 1.54) unchanged.
 - Tests: new tests/patch157.py (16 checks), `ONLY=patch157`. Updated: run-tests.py (pills keep the sort, no header clear pill, pending is a span, site flag keeps the client filter), patch149.py (Due Now keeps the sort; the sort and column headings still work with a pill on; pending clears nothing), patch147.py (x inside the box at 1366, 1920, 1180, 1024 and 440). 535 pass.
 
-Usage: about 600k weighted tokens, 14 steps (no reading taken; measured with Audit 3's catch-up below). This chat was long by now, so each step cost about 40k to carry.
+Usage: about 1.05M weighted tokens, 23 steps (chat total 1.9M, growth 242k). Long chat by now: each step cost about 45k just to carry.
 
 ## Patch 1.56 (Dec 9, 2026)
 
