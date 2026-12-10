@@ -80,6 +80,10 @@ with sync_playwright() as pw:
         sys.path.insert(0, os.path.join(ROOT, "tests")); import patch160; patch160.run(b, page_for, check, OUT)
         print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
 
+    if os.environ.get("ONLY") == "patch161":
+        sys.path.insert(0, os.path.join(ROOT, "tests")); import patch161; patch161.run(b, page_for, check, OUT)
+        print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
+
     if os.environ.get("ONLY") == "patch159":
         sys.path.insert(0, os.path.join(ROOT, "tests")); import patch159; patch159.run(b, page_for, check, OUT)
         print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
@@ -95,8 +99,8 @@ with sync_playwright() as pw:
     print("New versions load without a hard refresh (Patch 1.10)")
     import re as _re
     _html = open(os.path.join(ROOT, "index.html")).read(); _build = _re.search(r'APP_BUILD = "([^"]+)"', open(os.path.join(ROOT, "app.js")).read()).group(1)
-    _vers = _re.findall(r'src="(?:config|api|app|quest|sugg)\.js\?v=([^"]+)"', _html)
-    check("index.html loads config, api, app, quest and sugg with ?v= matching APP_BUILD", len(_vers) == 5 and all(v == _build for v in _vers), (_build, _vers))
+    _vers = _re.findall(r'src="(?:config|api|names|app|quest|sugg)\.js\?v=([^"]+)"', _html)
+    check("index.html loads config, api, names, app, quest and sugg with ?v= matching APP_BUILD", len(_vers) == 6 and all(v == _build for v in _vers), (_build, _vers))
     _vj = json.load(open(os.path.join(ROOT, "version.json")))["build"]
     check("version.json matches APP_BUILD (bump both on every push)", _vj == _build, (_vj, _build))
 
@@ -986,6 +990,7 @@ with sync_playwright() as pw:
     import patch159; patch159.run(b, page_for, check, OUT)
     import patch156; patch156.run(b, page_for, check, OUT)
     import patch160; patch160.run(b, page_for, check, OUT)
+    import patch161; patch161.run(b, page_for, check, OUT)
     b.close()
 
 httpd.shutdown()

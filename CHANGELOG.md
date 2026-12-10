@@ -2,6 +2,17 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.61 (Dec 10, 2026, main, build 1.61)
+
+Backwards names, two fixes. Josh: "I went to reupload this pdf so it could be retained with this entry, but there was no recommendation to correct the donor name, even though it is clearly transposed". The lab's result had the name as "FIRST , LAST", so the comma flip gave last name first, and that's how the entry was saved.
+
+- Why it missed, cause 1: the question only ran when the name differed from the saved one (`v !== ED.nameOk`). A re-uploaded PDF gives back the same (backwards) name, so it never asked. Now `fillFields` (PDF drop and pasted details) clears `ED.nameOk` before `askName`, so a name from a file is always checked. `ED.nameKept` (set by Keep) stops a second question in the same form. Clearing `nameOk` (rather than passing a flag to `askName`) matters: `askName()` also runs on blur and at save, and a flag would have let tabbing through the box hide the question and save unchecked. If the form already holds the same words in another order (someone fixed it before), that order stays and nothing is asked. Opening an existing entry still never asks.
+- Why it missed, cause 2: neither word was on the short `FIRST_NAMES`/`SURNAMES` lists, and the old rule needed a known first name. New `names.js` (110 KB, made by tests/make_names.py from the US Census Bureau's public-domain 1990 lists: 5,494 first names, top 10,000 surnames, from the `names` PyPI package) stores how common each word is as a first name and as a surname, in quarter-log buckets. `reversedName` now uses `nameOdds(a, b)`: it asks when the other order is at least `NAME_ODDS` (20) times likelier. Unknown words count as rare surnames more than rare first names (`NAME_RARE_FIRST` 0.0001, `NAME_RARE_LAST` 0.0005). The old lists stay as extras (`NAME_EXTRA` 0.01), plus 39 newer first names the 1990 lists lack (Jayden, Harper, Nevaeh, Ximena and so on). Sampled 30,000 made-up names from the Census lists: backwards names asked about 93 in 100 (old: 61), normal names asked wrongly under 1 in 1,000 (old: about 8). Tried and dropped: the bigger lists as plain sets with the old rule (catches 83, and unknown last names after surname-like first names still asked); unknown words as more first-name-like (made "Quinn Questtest" ask).
+- Known asks that are arguably fine: Vietnamese names written family name first ("Nguyen Thi Lan") ask; Keep handles it.
+- index.html loads names.js before app.js; the version test now expects six `?v=` tags.
+- Checked against Josh's real PDF (kept outside the repo): dropped on a saved entry with the same backwards name, the question now shows with the right Change button.
+- Tests: tests/patch161.py (16 checks, `ONLY=patch161`), made-up names only. Full suite 614 passed.
+
 ## Patch 1.60 (Dec 10, 2026, main, build 1.60)
 
 Clinic Report. Josh: "my goal is to try and figure out which clinics are consistently giving us the most issues", with the clinic and client "retained without retaining the specific donor details". He floated keeping the donor name and collection date without the DOB; Claude recommended no donor name at all (it doesn't help rank clinics, and it would start the donor archive the tracker avoids) and he said "let's build it the way that you recommended".
@@ -901,6 +912,7 @@ Word for word as they stood at Patch 1.46. HANDOFF.md has the short, current ver
 
 ### Backwards Names
 
+- Patch 1.61: rebuilt on Census name frequencies (`names.js`, `nameOdds`, `NAME_ODDS`) and asks on every PDF or paste fill, including a re-upload that gives back the saved name. See the Patch 1.61 entry.
 - Backwards names (Patch 1.11, Josh asked after "Garza Sofia" came in reversed): when a name with no comma looks last name first, an amber box under Donor Name asks "Is this name backwards?" with Change to <flipped> and Keep <as is>. Save waits until one is picked. It asks when the name is typed, pasted or read from a PDF, never just from opening an existing entry. Names with a comma are checked too, after the flip (Patch 1.15): Josh's real PDF had "SOFIA , GARZA", entered backwards upstream, which flipped to "Garza Sofia" without a question. `reversedName` uses two built-in lists in app.js (`FIRST_NAMES`, `SURNAMES`; common US and Hispanic names, plus nicknames like Freddy). It asks only when the first word is a surname or not a known first name and the next word is a known first name; names that work both ways ("Thomas James", "Jordan Ramos") are left alone. If it misses a name or asks wrongly, add the word to the right list.
 
 ### Site City and State

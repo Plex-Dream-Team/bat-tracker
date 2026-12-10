@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.60";
+var APP_BUILD = "1.61";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -88,25 +88,47 @@ function fixName(s){
 }
 /* Patch 1.11: a name with no comma is taken as "First Last", but some come in last name first ("Garza Sofia").
    reversedName() returns the flipped name when the order looks backwards, else null. It never changes anything
-   itself; the entry form asks. It only asks when the first word looks like a surname (or isn't a known first name)
-   and the next word is a known first name. Names that work both ways ("Thomas James", "Jordan Ramos") are left alone. */
+   itself; the entry form asks.
+   Patch 1.61 (Josh: a re-uploaded PDF's transposed name got no question): it now weighs how common each word is as a
+   first name and as a surname (NAME_FREQ in names.js, from the Census lists) instead of checking two short lists. It
+   asks when the other order is at least NAME_ODDS times likelier. Names that work both ways ("Thomas James", "Jordan
+   Ramos") stay below that and are left alone. FIRST_NAMES and SURNAMES below are extras the Census lists miss
+   (nicknames, newer and Hispanic names): a word in them counts as fairly common (NAME_EXTRA). A word on no list is
+   treated as a rare surname more than a rare first name, since the Census has 88,000 surnames but only 5,500 first
+   names. On made-up samples: about 93 in 100 backwards names asked, under 1 in 1,000 normal names asked wrongly (the
+   old lists: 61 and 8). If it misses a name or asks wrongly, add the word to the right extra list. */
 var FIRST_NAMES = new Set(("aaron abel abigail abraham adam adan adela adolfo adrian adriana agustin aida aidan aiden alan albert alberto alejandra alejandro alex alexa alexander alexandra alexis alfonso alfredo alice alicia alison allison alma alondra alyssa amanda amber amelia amy ana andre andrea andres andrew andy angel angela angelica angelina angie anita ann anna anne annette anthony antonio april araceli ariana ariel armando arturo ashley audrey austin ava barbara beatriz becky ben benjamin bernardo beth betty beverly bianca bill billy blanca bobby brad bradley brandon brandy brenda brendan brett brian briana brianna bridget brittany brooke bryan caitlin caleb cameron camila candace carina carla carlos carmen carol carolina caroline carrie casey cassandra catherine cecilia cesar chad charlene charles charlotte chelsea cheryl chloe chris christian christina christine christopher cindy claire clara claudia cody colin connor courtney cristian cristina crystal cynthia daisy dakota dale dalia dana daniel daniela danielle danny darlene darren david dawn debbie deborah debra denise dennis derek diana diane diego dolores dominic donald donna dora doris dorothy dustin dylan eddie edgar eduardo edward edwin efrain eileen elaine elena eli elijah elisa elizabeth ella ellen emily emma emmanuel enrique eric erica erik erika erin ernesto esmeralda esperanza esteban estela esther ethan eva evan evelyn fabian fatima felipe felix fernanda fernando frances francisco frank gabriel gabriela gabriella gary genesis george gerardo gilbert gina gisela gladys gloria grace graciela greg gregory guadalupe guillermo gustavo haley hannah heather hector heidi helen hilda hugo humberto ian irene iris isaac isabel isabella isaiah ismael israel itzel ivan jack jackie jacob jacqueline jaime jake jamie jared jasmin jasmine jason javier jeffrey jenna jennifer jenny jeremiah jeremy jerry jesse jessica jesus jill jimmy joan joann joanna joaquin jocelyn joe joel johanna john johnny jon jonathan jorge jose josefina joseph josephine joshua josue juan juana julia julian juliana julie julio justin karen karina karla katherine kathleen kathy katie kayla keith kelsey kenneth kevin kim kimberly kristen kristin kyle laura lauren leah leonardo leslie leticia liliana lillian linda lindsay lindsey lisa liz lizbeth lorena lorenzo lori lourdes lucas lucia luis luisa luz lydia madison maggie manuel marcela marcia marco marcos margaret margarita maria mariah mariana maribel marie marilyn mario marisol marissa mark marlene martha mary matthew maya mayra megan melanie melissa mercedes miguel michael michelle miranda miriam moises monica monique nancy naomi natalia natalie nathan nathaniel nayeli nestor nicholas nick nicole noah noemi nora norma octavio olga olivia omar orlando oscar pablo pamela patricia patrick paul paula pedro peggy peter priscilla rachel rafael ramiro randy raquel raul rebecca regina ricardo richard rita robert roberto rocio rodolfo rodrigo rogelio ronald rosa rosalba rosario rose rosemary ruben ruth sabrina salvador samantha samuel sandra sara sarah sergio shannon sharon shawn sheila shirley silvia sofia sonia sophia stacy stephanie stephen steven susan susana sylvia tamara tammy tanya teresa terri tiffany timothy tina tony tracy travis valeria valerie vanessa veronica vicente victor victoria virginia wendy william xavier yesenia yolanda yvette yvonne zachary " +
   "abby al alfie ally beto bob bobbie cathy charlie chuck dan dave don ed fred freddie freddy greg jen jess jim jose luis kate katy ken larry lupe mandy matt meg mike mikey mindy nacho nate pancho paco pat patty pete phil rich rick ricky rob ron sam sandy steve sue ted terry tom tommy toni val vicky " +
+  "jayden brayden kayden jaden jaylen jalen jaylin ayden caden kaden nevaeh makenzie harper peyton payton yaritza ximena aaliyah skylar skyler makayla mikayla addison braden liam brooklyn jaylene jayla anahi abril dayana yareli jazlyn arely yamileth devante dashawn jaylon keanu " +
   "allen bailey bruce carter cole cooper craig dean douglas glenn gordon grant henry howard hunter james jordan kelly lee lewis marshall martin mason mitchell morgan murray nelson parker ray ross russell scott spencer taylor thomas tyler wade warren wayne").split(" "));
 var SURNAMES = new Set(("acosta aguilar aguirre alvarado alvarez anderson avila ayala baker barajas barrera bautista bell benitez brooks brown bustamante cabrera calderon campbell campos cardenas carrillo castaneda castillo castro cervantes chavez chen clark collins contreras cortez cruz davis delacruz delgado diaz dominguez duran edwards espinoza estrada evans fernandez figueroa flores fuentes gallegos garcia garza gomez gonzales gonzalez gray green guerrero gutierrez guzman hall harris hernandez herrera hill huerta ibarra jackson jimenez johnson jones juarez kim king lara le lopez lozano luna macias maldonado marquez martinez medina mejia mendez mendoza meza miller miranda molina montes montoya mora morales moreno munoz murphy navarro nguyen nunez ochoa ortega ortiz pacheco padilla patel perez pham phillips ramirez ramos rangel reyes rios rivera robinson rodriguez rojas romero rosales ruiz salas salazar salinas sanchez sandoval santiago santos serrano silva smith solis soto suarez tran trujillo valdez valencia valenzuela vargas vasquez vazquez vega velasquez velazquez villa villanueva walker white williams wilson wright young zamora " +
   "allen bailey bruce carter cole cooper craig dean douglas glenn gordon grant henry howard hunter james jordan kelly lee lewis marshall martin mason mitchell morgan murray nelson parker ray ross russell scott spencer taylor thomas tyler wade warren wayne").split(" "));
 function nameKey(w){ return String(w || "").toLowerCase().normalize("NFD").replace(/[^a-z]/g, ""); }
+var NAME_ODDS = 20, NAME_EXTRA = 0.01, NAME_RARE_FIRST = 0.0001, NAME_RARE_LAST = 0.0005, NAME_MAPS = null;
+function nameMaps(){
+  if (NAME_MAPS) return NAME_MAPS;
+  var read = function(packed, extra){
+    var m = new Map();
+    String(packed || "").split("|").forEach(function(g){ var i = g.indexOf(":"); if (i < 1) return; var pct = Math.pow(10, -(+g.slice(0, i)) / 4); g.slice(i + 1).split(" ").forEach(function(n){ if (n) m.set(n, pct); }); });
+    extra.forEach(function(n){ if (!m.has(n)) m.set(n, NAME_EXTRA); });
+    return m;
+  };
+  var nf = window.NAME_FREQ || {};
+  return (NAME_MAPS = { first: read(nf.first, FIRST_NAMES), last: read(nf.last, SURNAMES) });
+}
+/* how many times likelier "b a" is than "a b" */
+function nameOdds(a, b){
+  var m = nameMaps(), f = function(x){ return m.first.get(nameKey(x)) || NAME_RARE_FIRST; }, l = function(x){ return m.last.get(nameKey(x)) || NAME_RARE_LAST; };
+  return (f(b) * l(a)) / (f(a) * l(b));
+}
 function reversedName(name){
   var w = String(name || "").replace(/\s+/g, " ").trim().split(" "), suf = "";
   if (!w[0] || /,/.test(name)) return null;
   if (w.length > 2 && /^(jr|sr|ii|iii|iv)\.?$/i.test(w[w.length - 1])) suf = " " + w.pop();
   if (w.length < 2 || w.length > 4) return null;
-  var first = function(x){ return FIRST_NAMES.has(nameKey(x)); }, sur = function(x){ return SURNAMES.has(nameKey(x)); };
   var a = w[0], b = w[1], z = w[w.length - 1];
-  if (first(a) && !sur(a)) return null;            /* starts with a plain first name: fine */
-  if (first(a) && sur(b)) return null;             /* works either way, leave it */
-  if (first(b) && (sur(a) || !sur(b))) return w.slice(1).join(" ") + " " + a + suf;
-  if (w.length > 2 && sur(a) && first(z) && !sur(z)) return z + " " + w.slice(0, -1).join(" ") + suf;
+  if (nameOdds(a, b) >= NAME_ODDS) return w.slice(1).join(" ") + " " + a + suf;                       /* "Garza Sofia Maria" */
+  if (w.length > 2 && nameOdds(a, z) >= NAME_ODDS) return z + " " + w.slice(0, -1).join(" ") + suf;   /* "Garza Lopez Sofia" */
   return null;
 }
 function fmtPhone(s){
@@ -1094,7 +1116,7 @@ var FIELDS = [
 function openEntry(id, focus){
   var e = id ? S.entries.find(function(x){ return x.id === id; }) : null;
   if (id && !e) return;
-  ED = { clientOrig: e ? { account: e.client_account || "", name: e.client_name || "" } : null, emailWas: e ? emailOf(e) : "", view: "dob", siteMissing: false, id: id, pdf: null, page: 4, pages: 0, full: false, filled: {}, dobPage: 0, dobHow: "", nameOk: e ? e.donor_name : null, nameAsk: null, client: e ? { account: e.client_account, name: e.client_name } : null };
+  ED = { clientOrig: e ? { account: e.client_account || "", name: e.client_name || "" } : null, emailWas: e ? emailOf(e) : "", view: "dob", siteMissing: false, id: id, pdf: null, page: 4, pages: 0, full: false, filled: {}, dobPage: 0, dobHow: "", nameOk: e ? e.donor_name : null, nameKept: null, nameAsk: null, client: e ? { account: e.client_account, name: e.client_name } : null };
   var siteOpts = S.sites.slice().sort(function(a, b){ return a.name.localeCompare(b.name); }).map(function(s){ return '<option value="' + esc(s.name) + '">'; }).join("");
   var clOpts = S.clients.map(function(c){ return '<option value="' + esc(c.name + " (" + c.account + ")") + '">'; }).join("");
   var stOpts = STATUSES.map(function(s){ return '<option value="' + s.k + '"' + ((e ? e.status : "new") === s.k ? " selected" : "") + '>' + s.label + '</option>'; }).join("");
@@ -1188,7 +1210,14 @@ function trimPid(){
   el.value = v; if (h) h.textContent = cut ? "That looked like a Social Security number, so only the last four are kept." : "";
 }
 function fillFields(o){
-  if (o.donor){ setField("fDonor", fixName(o.donor)); askName(); }
+  /* Patch 1.61: a name from a PDF or pasted details is checked even when it matches the saved one (Josh re-uploaded a
+     PDF to an entry saved last name first and got no question). Only a Keep picked in this form stops the question.
+     If the form already has the same words in another order (someone fixed it before), that order stays. */
+  if (o.donor){
+    var nn = fixName(o.donor), cur = $("#fDonor").value.replace(/\s+/g, " ").trim(), words = function(x){ return x.toLowerCase().split(" ").sort().join(" "); };
+    if (!(cur && cur !== nn && words(cur) === words(nn))) setField("fDonor", nn);
+    ED.nameOk = ED.nameKept || null; askName();
+  }
   if (o.dob){ var dd = parseDob(o.dob); setField("fDob", dd ? showDob(dd) : o.dob); }
   if (o.file) setField("fFile", o.file);
   if (o.pid){ setField("fPid", o.pid); trimPid(); }
@@ -1864,7 +1893,7 @@ $("#entryDialog").addEventListener("click", function(ev){
   if ((b = ev.target.closest("[data-doc]"))){ openDoc(b.dataset.doc); return; }
   if (ev.target.closest("#edSave")){ saveEntry(); return; }
   if (ev.target.closest("[data-name-flip]") && ED.nameAsk){ var nf = $("#fDonor"); nf.value = ED.nameAsk.to; ED.nameOk = nf.value; askName(); $("#edErr").hidden = true; nf.closest(".fld").classList.add("filled"); return; }
-  if (ev.target.closest("[data-name-keep]") && ED.nameAsk){ ED.nameOk = ED.nameAsk.from; askName(); $("#edErr").hidden = true; return; }
+  if (ev.target.closest("[data-name-keep]") && ED.nameAsk){ ED.nameOk = ED.nameKept = ED.nameAsk.from; askName(); $("#edErr").hidden = true; return; }
   if (ev.target.closest("#edPasteGo")){ var o = parseTemplate($("#edPaste").value); if (!Object.keys(o).length){ toast("Couldn't find any details in that text"); return; } fillFields(o); toast("Filled in from the pasted details"); return; }
   if ((b = ev.target.closest("[data-pick]"))){ setClientInput(b.dataset.pick); return; }
   if ((b = ev.target.closest("[data-ed-goto]"))){ d.close(); var r = $('.row[data-id="' + b.dataset.edGoto + '"]'); if (r){ r.scrollIntoView({ block: "center", behavior: "smooth" }); r.classList.add("flash"); } return; }

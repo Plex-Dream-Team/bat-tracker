@@ -1,6 +1,6 @@
 # BAT Tracker Handoff
 
-Snapshot as of Dec 10, 2026. Live version: Patch 1.60 (Dec 10, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
+Snapshot as of Dec 10, 2026. Live version: Patch 1.61 (Dec 10, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
 
 ## Start Here (for the New Chat)
 
@@ -22,7 +22,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 
 ### After Every Published Change
 
-1. Bump `APP_BUILD` in app.js, the `?v=` on the four script tags in index.html and `build` in version.json (all the same number; tests check), and the "Live version" line above. Add a row to Recent Patches.
+1. Bump `APP_BUILD` in app.js, the `?v=` on the six script tags in index.html and `build` in version.json (all the same number; tests check), and the "Live version" line above. Add a row to Recent Patches.
 2. Add a CHANGELOG.md entry at the top (what, why in Josh's words, code names, tests).
 3. Update the parts of this file that describe how things work now.
 4. Run the tests, commit, push to `main`. GitHub Pages republishes in a minute or two. Open tabs update themselves within about 5 to 15 minutes (Patch 1.13); Josh doesn't need to refresh.
@@ -37,7 +37,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 - Replaced: a shared Excel sheet in SharePoint (`BAT_Followup_Tracker.xlsx`).
 - Hosting: GitHub Pages from public repo `Plex-Dream-Team/bat-tracker`, free. Josh made the free GitHub organization "Plex Dream Team" (handle Plex-Dream-Team, owned by his personal account jgordon899) on Dec 3 so the address doesn't show his username, and transferred the repo into it. The old jgordon899 address no longer serves the site. The Claude GitHub App must be installed on the organization for Claude to push. Josh won't pay for anything (Dec 3, 2026).
 - Data: Supabase free plan, project URL in config.js. Free projects pause after about a week of no use; Dashboard, project, Resume brings everything back.
-- Files: `index.html` (markup and CSS), `app.js` (tracker), `quest.js` (Quest Site List, 1.28: `QUEST`, `questOf`, `questRefresh`, `questHistory`, `questLookup`, `questFillForm`, `importQuest`, `openQuest`, `paintQuestStale`), `sugg.js` (suggestion box), `api.js` (data layer), `config.js` (public URL and key), `vendor/` (supabase-js 2.45.4, pdf.js 3.11.174 legacy build, `vendor/ocr/` Tesseract.js 5.1.1 with the SIMD and plain LSTM cores and eng best_int data, Apache 2.0), `sql/01-schema.sql`, `tests/`.
+- Files: `index.html` (markup and CSS), `app.js` (tracker), `quest.js` (Quest Site List, 1.28: `QUEST`, `questOf`, `questRefresh`, `questHistory`, `questLookup`, `questFillForm`, `importQuest`, `openQuest`, `paintQuestStale`), `sugg.js` (suggestion box), `api.js` (data layer), `config.js` (public URL and key), `names.js` (1.61, Census name frequencies for `reversedName`, generated), `vendor/` (supabase-js 2.45.4, pdf.js 3.11.174 legacy build, `vendor/ocr/` Tesseract.js 5.1.1 with the SIMD and plain LSTM cores and eng best_int data, Apache 2.0), `sql/01-schema.sql`, `tests/`.
 - Logo (Patch 1.2, supplied by Josh): `logo.png` (full Plexus Global logo with tagline, cropped from his 397x105 image) on the white sign-in card only, because its gray text doesn't read on the green header. `emblem.png` (the round P mark, 64px) in the header and as the browser tab icon. Both are small rasters; don't show them larger than about 220px and 40px wide or they blur. Ask Josh for a vector (SVG) if bigger is needed.
 - Look: Plexus green `#4f8c72` (header a shade darker, `#487f68`, so white text passes contrast), tint `#EAF2EE`, ink `#2B2F2D`, IBM Plex Sans. Matches Task Hub's Plexus theme.
 
@@ -45,6 +45,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 
 | Patch | Date | What |
 |---|---|---|
+| 1.61 | Dec 10, 2026 | Backwards names: asks again when a re-uploaded PDF gives back a name saved last name first; judged by Census name lists (names.js) |
 | 1.60 | Dec 10, 2026 | Clinic Report: every removed entry leaves a donor-free log line (site, client, dates, notes, escalated); report ranks sites or clients; Added by Mistake, Don't Count box |
 | 1.59 | Dec 9, 2026 | Header counts follow the search and filters ("X of N pending"); the database refuses a second entry with the same specimen ID |
 | 1.58 | Dec 9, 2026 | Audit 3: 5 fixes (suggestions send without live updates, a bad second PDF keeps the first, new entries stay in a filtered list, kept rows follow a new sort, a pill at zero stays while on) |
@@ -54,11 +55,10 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 | 1.54 | Dec 9, 2026 | Site instructions: icon beside the phone, hover to read, click to edit, kept on the site; a worked-on row keeps its place in a filtered list |
 | 1.53 | Dec 9, 2026 | Test Reason read from the PDF, saved and shown; row labels Primary ID and Specimen ID; a row you work on stays in a filtered list a few minutes |
 | 1.52 | Dec 9, 2026 | Fix: turning a header pill on no longer clears the search and other filters |
-| 1.51 | Dec 9, 2026 | A pill's second click turns off only that pill; prominent Clear All Filters button in the toolbar; filters in use tinted green |
 
 Older patches: the table at the end of CHANGELOG.md.
 
-Next patch number: 1.61.
+Next patch number: 1.62.
 
 ## Open Items and Parked Ideas
 
@@ -139,7 +139,7 @@ Next patch number: 1.61.
 - PDF autofill reads the first two pages' text in the browser with pdf.js; and since 1.48 the file is also kept with the entry (see Results PDF). It fills donor (flipped to First Last), collected, specimen ID, account (and so the client), site phone, collector and site code. Site names come from Quest's list, the remembered sites (table `sites`, by code, phone or name) or the CCF.
 - Clients: the account number decides the client. COUNTY OF KINGS has two accounts: 11135419 (DOT) and 11141116, named "COUNTY OF KINGS - NON DOT" to match the list's other NON DOT names. SIERRA COUNTY has two accounts with the same name; typing the name asks which. CITY OF DIXON is one client (Josh dropped the FMCSA and FTA split, Aug 2026). The full list is in Supabase, not the repo.
 - Name rule: "Last, First" (with a comma) flips to "First Last"; no comma means it's already First Last. ALL CAPS names get title case.
-- Backwards names (1.11, 1.15): when a name looks last name first, an amber box asks "Is this name backwards?" and Save waits for an answer. It asks when a name is typed, pasted or read from a PDF (comma names too, after the flip), never just from opening an existing entry. `reversedName` uses `FIRST_NAMES` and `SURNAMES` in app.js and leaves names that work both ways alone. If it misses a name or asks wrongly, add the word to the right list. (full notes: Backwards Names)
+- Backwards names (1.11, 1.15, 1.61): when a name looks last name first, an amber box asks "Is this name backwards?" and Save waits for an answer. It asks when a name is typed, pasted or read from a PDF (comma names too, after the flip), including a re-uploaded PDF that gives back the saved name (1.61, Josh: a transposed name got no question on re-upload; `fillFields` clears `ED.nameOk`, Keep sets `ED.nameKept`). Never just from opening an existing entry. If the form already has the same words in another order, the PDF doesn't undo it. `reversedName` weighs how common each word is as a first name and a surname (`nameOdds`, Census lists in names.js, made by tests/make_names.py; don't edit by hand) and asks when the other order is 20 times likelier (`NAME_ODDS`). `FIRST_NAMES` and `SURNAMES` in app.js are extras for words the Census lists miss. If it misses a name or asks wrongly, add the word to the right extra list. (full notes: Backwards Names, Patch 1.61)
 - Same phone number means the same site (Josh, Aug 2026): spellings are matched to the existing site.
 - Site local time (1.56, Josh: "BUILD IT"): `siteTimeHTML(e)` adds a clock and the time now (e.g. "3:25 PM MT") after the city on each row, from the state in `cityOf(e)` via `siteZone`, never from ESP's zone (Josh, Dec 3: "ESP always defaults to central time regardless"). `TZ_STATE` gives each state its main zone; `TZ_CITY` lists well-known cities on the other side in split states (El Paso, Knoxville, Pensacola, Gary, Bowling Green, Rapid City and so on); any other city in a `TZ_SPLIT` state shows a "?" in gray, and the tooltip says "most of TX". Arizona uses Phoenix time (no daylight saving). Wraps under the city in narrow columns (1366), beside it at 1920. Updates with the 60-second tick. No city or no state, no time. Not in the CSV or search. To fix a wrong city, add it to `TZ_CITY` in lowercase.
 - Site city and state (1.17, 1.19; helps pick call times): typed once per site, or read off the CCF when a PDF is dropped and the site has no remembered city (the first "City, ST 12345" line after "G. Collection Site Address"; requiring that label keeps the employer's address out). Never overwrites typing. Saved on the entry (`site_city`) and the remembered site (`sites.city`); `cityOf` falls back to the site's. `fmtCity` tidies it. In the CSV, not searched. Saves go through `saveTolerant`, which drops a column the database lacks, retries, and says what wasn't kept. (full notes: Site City and State)
@@ -245,6 +245,7 @@ The SQL was also run against PGlite (Postgres in WASM) with stand-ins for Supaba
 - Pending results (1.31, 1.32) are 2 pages: the Result Detail table and the CCF scan, no MRO report. `parseResultPdf` takes the donor and collection date from page 1's table. The phone comes from Quest's list and the collector off the CCF: `collectorFromCcf` reads `COLLECTOR_AREA` at four sizes and `voteWord` settles the name, because one read alone got two of five real CCFs wrong. It runs only when the PDF text has no collector and never overwrites typing.
 - Real CCFs come in at least three layouts (paper federal, eScreen federal, non-DOT), with the DOB in three different places, so no fixed position can work; read the scan. On page 2, "Collection Site: <code> <city>, <ST>" is the client's address, never the site's city. Some results put a ZIP in the code spot, so `parseResultPdf` drops a bare 5-digit code unless `questOf` knows it.
 - Misreads aren't the same on every computer. A PDF that reads fine in the cloud browser can fail on Josh's. Match fuzzily and retry at other sizes rather than adding one misspelling at a time.
+- The name question compared against the saved name, so a re-uploaded PDF that gave back the same backwards name never asked (1.61). Anything a file fills in should be checked as new. `askName()` reruns on blur and at save, so its state has to live in `ED` (not a one-off argument) or tabbing through the box quietly clears the question.
 - The preview's hint shows the "Zoomed to the date of birth" text before anything loads. Tests must wait for something that only appears after the work is done.
 - Playwright's route() doesn't catch the reader's downloads from inside its Web Worker. To fake a reader failure, swap `window.ocrWorker`.
 - Quest's real xlsx broke the first reader twice: prefixed tags and data cells without column letters. tests/make_test_quest.py writes week 2 the same way, and every cell even when blank (openpyxl drops None cells, which shifted columns). If a new Quest export fails, look at its raw XML first.
