@@ -73,7 +73,7 @@ def run(b, page_for, check, OUT):
     p.select_option("#fClient", index=1); p.wait_for_timeout(200)
     cv = p.eval_on_selector("#fClient", "s => s.value")
     p.click('#counts [data-chip="due"]'); p.wait_for_timeout(250)
-    check("turning a pill off keeps a filter added after it (1.50, Josh)", cv != "" and p.eval_on_selector("#fClient", "s => s.value") == cv and p.get_attribute('#counts [data-chip="due"]', "aria-pressed") == "false" and p.evaluate("S.f.tier") == "", cv)
+    check("turning a pill off keeps a filter added after it (1.50, Josh)", cv != "" and p.eval_on_selector("#fClient", "s => s.value") == cv and p.locator('#counts [data-chip="due"][aria-pressed="true"]').count() == 0 and p.evaluate("S.f.tier") == "", cv)
     check("the filter in use is tinted and Clear All Filters shows in the toolbar", p.eval_on_selector("#fClient", "s => s.classList.contains('on')") and p.is_visible("#fClear") and "Clear All Filters" in p.inner_text("#fClear"))
     p.select_option("#fStatus", index=1); p.select_option("#fSite", index=1); p.fill("#fSearch", "a"); p.wait_for_timeout(300)
     for w in (1366, 1920, 1024, 440):
@@ -88,14 +88,15 @@ def run(b, page_for, check, OUT):
     p.set_viewport_size({"width": 1366, "height": 900}); p.wait_for_timeout(200)
     # 1.52 (Josh): turning a pill ON must not clear filters either. Filters picked first, then the pill on and off.
     p.click("#fClear"); p.wait_for_timeout(250)
-    p.select_option("#fClient", index=1); p.select_option("#fStatus", "new"); p.fill("#fSearch", "o"); p.wait_for_timeout(300)
+    # 1.59: the pills count within the filters, so these are picked to leave both a Never Contacted and a Waiting entry
+    p.select_option("#fStatus", "new"); p.fill("#fSearch", "o"); p.wait_for_timeout(300)
     before = p.evaluate("JSON.stringify([S.f.client, S.f.status, S.f.q])")
     p.click('#counts [data-chip="never"]'); p.wait_for_timeout(250)
     check("turning a pill on keeps the search and filters already picked (1.52)", p.evaluate("JSON.stringify([S.f.client, S.f.status, S.f.q])") == before and p.evaluate("S.f.tier") == "never" and p.input_value("#fSearch") == "o", before)
     p.click('#counts [data-chip="wait"]'); p.wait_for_timeout(250)
     check("switching to another pill keeps them too", p.evaluate("JSON.stringify([S.f.client, S.f.status, S.f.q])") == before and p.evaluate("S.f.tier") == "wait")
     p.click('#counts [data-chip="wait"]'); p.wait_for_timeout(250)
-    check("and turning it off keeps them", p.evaluate("JSON.stringify([S.f.client, S.f.status, S.f.q])") == before and p.evaluate("S.f.tier") == "" and p.eval_on_selector("#fClient", "s => s.value") != "" and p.is_visible("#fClear"))
+    check("and turning it off keeps them", p.evaluate("JSON.stringify([S.f.client, S.f.status, S.f.q])") == before and p.evaluate("S.f.tier") == "" and p.eval_on_selector("#fStatus", "s => s.value") != "" and p.is_visible("#fClear"))
     p.click("#counts .chip.total"); p.wait_for_timeout(250)
     check("clicking pending clears nothing (1.57)", p.evaluate("JSON.stringify([S.f.client, S.f.status, S.f.q])") == before)
     p.click("#fClear"); p.wait_for_timeout(250)

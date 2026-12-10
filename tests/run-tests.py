@@ -76,6 +76,10 @@ with sync_playwright() as pw:
         sys.path.insert(0, os.path.join(ROOT, "tests")); import patch156; patch156.run(b, page_for, check, OUT)
         print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
 
+    if os.environ.get("ONLY") == "patch159":
+        sys.path.insert(0, os.path.join(ROOT, "tests")); import patch159; patch159.run(b, page_for, check, OUT)
+        print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
+
     if os.environ.get("ONLY") == "audit3":
         sys.path.insert(0, os.path.join(ROOT, "tests")); import audit3; audit3.run(b, page_for, check, OUT); audit3.run_unit(b, page_for, check, OUT)
         print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
@@ -121,9 +125,10 @@ with sync_playwright() as pw:
     rows = p.evaluate("Array.from(document.querySelectorAll('.row')).map(r => ({c: r.className, site: r.querySelector('[data-l=\"Collection Site\"] .main').textContent}))")
     check("sorted by site, bands switch at each new site", rows[0]["site"] == "Another Test Site" and "b1" not in rows[0]["c"] and "b1" in rows[1]["c"] and "b1" in rows[2]["c"], rows)
     check("header shows pending and never contacted counts (Patch 1.49)", "3" in p.inner_text("#counts") and "never contacted" in p.inner_text("#counts"))
-    p.fill("#fSearch", "zzz-nothing"); p.wait_for_timeout(250)
+    q = p.evaluate("liveEntries().find(e => tierGroup(e) === 'never').donor_name.split(' ')[0]")
+    p.fill("#fSearch", q); p.wait_for_timeout(250)
     p.click('#counts [data-chip="never"]'); p.wait_for_timeout(250)
-    check("clicking never contacted keeps the search on top of it (Patch 1.52)", p.input_value("#fSearch") == "zzz-nothing" and p.locator(".row").count() == 0)
+    check("clicking never contacted keeps the search on top of it (Patch 1.52)", p.input_value("#fSearch") == q and p.locator(".row").count() == p.evaluate("filtered().length") == p.evaluate(f"liveEntries().filter(e => tierGroup(e) === 'never' && searchHit(e, {q!r})).length") > 0)
     p.fill("#fSearch", ""); p.wait_for_timeout(300)
     check("clicking never contacted shows just those and keeps the sort you picked (Patch 1.37, 1.57)", p.input_value("#fSort") == "site" and p.locator(".row").count() == p.evaluate("liveEntries().filter(e => tierGroup(e) === 'never').length") > 0)
     check("the pill shows it's on; the header has no Clear Filters pill (Patch 1.38, 1.57)", p.get_attribute('#counts [data-chip="never"]', "aria-pressed") == "true" and p.locator('#counts [data-chip="never"].on .chip-chk').count() == 1 and p.locator('#counts [data-chip="clear"]').count() == 0 and p.is_visible("#fClear"))
@@ -974,6 +979,7 @@ with sync_playwright() as pw:
     import patch154; patch154.run(b, page_for, check, OUT); patch154.run_hold(b, page_for, check, OUT)
     import patch157; patch157.run(b, page_for, check, OUT)
     import audit3; audit3.run(b, page_for, check, OUT); audit3.run_unit(b, page_for, check, OUT)
+    import patch159; patch159.run(b, page_for, check, OUT)
     import patch156; patch156.run(b, page_for, check, OUT)
     b.close()
 

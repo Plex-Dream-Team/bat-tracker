@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.58";
+var APP_BUILD = "1.59";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -586,12 +586,12 @@ function holdPlaces(list){
   });
   return rest;
 }
-function matchesFilters(e){
+function matchesFilters(e, skipTier){
   var f = S.f;
   if (f.client && e.client_account + "|" + e.client_name !== f.client) return false;
   if (f.site && norm(siteName(e)) !== f.site) return false;
   if (f.status && e.status !== f.status) return false;
-  if (f.tier && tierGroup(e) !== f.tier) return false;
+  if (f.tier && !skipTier && tierGroup(e) !== f.tier) return false;
   return searchHit(e, f.q.trim());
 }
 function filtered(){
@@ -668,8 +668,11 @@ function render(){
   var keep = keepNoteDrafts();
   paintFilters(); paintSync();
   FS_CACHE = new Map(); Promise.resolve().then(function(){ FS_CACHE = null; });   /* one render's worth of caching */
-  var all = liveEntries(), nT = { never: 0, due: 0, wait: 0 };
-  all.forEach(function(e){ nT[tierGroup(e)]++; });
+  /* 1.59 (Josh, from Audit 3's list): the header counts follow the search and the Client, Site and Status filters. The pills
+     don't narrow each other, so they still add up to the pending number shown. The site flag still counts everything. */
+  var all = liveEntries(), nT = { never: 0, due: 0, wait: 0 }, nf = !!(S.f.q.trim() || S.f.client || S.f.site || S.f.status);
+  var base = nf ? all.filter(function(e){ return matchesFilters(e, true); }) : all;
+  base.forEach(function(e){ nT[tierGroup(e)]++; });
   /* Patch 1.37 (Josh): the header counts are buttons. 1.49 (Josh): Never Contacted, Due Now and Waiting (they add up to
      pending); clicking one filters to it, the one in use is filled in with a check, clicking it again turns it off.
      1.57 (Josh): pending is a plain count, the pills no longer change the sort, and the header's own Clear Filters pill is
@@ -677,7 +680,8 @@ function render(){
   var fOn = !!(S.f.q || S.f.client || S.f.site || S.f.status || S.f.tier), CHK = '<svg class="chip-chk" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
   /* Audit 3 (C5): the pill in use stays, showing 0, until it's turned off; it used to vanish and leave a hidden filter on */
   var pill = function(k, cls, word, tip){ var on = S.f.tier === k; return nT[k] || on ? '<button type="button" class="chip ' + cls + (on ? " on" : "") + '" data-chip="' + k + '" aria-pressed="' + on + '" title="' + tip + '">' + (on ? CHK : "") + '<b>' + nT[k] + '</b> ' + word + '</button>' : ""; };
-  $("#counts").innerHTML = '<span class="chip total" title="Every entry still waiting on a result"><b>' + all.length + '</b> pending</span>' +
+  $("#counts").innerHTML = (nf ? '<span class="chip total" title="Entries matching your search and filters, out of every entry still waiting on a result"><b>' + base.length + '</b> of ' + all.length + ' pending</span>'
+                              : '<span class="chip total" title="Every entry still waiting on a result"><b>' + all.length + '</b> pending</span>') +
     pill("never", "hot", "never contacted", "Old enough to chase and nobody has added a note yet") +
     pill("due", "due", "due now", "Contacted before, and the wait after the last note is over") +
     pill("wait", "wait", "waiting", "Waiting after a note, or too soon after collection");
@@ -1815,7 +1819,11 @@ async function saveEntry(){
     } else saved = S.entries.find(function(x){ return x.id === ed.id; }) || { id: ed.id };
   } catch(e2){
     ed.saving = false; btn.disabled = false; btn.textContent = ed.id ? "Save Changes" : "Add to the Tracker";
-    err.textContent = isGone(e2) ? GONE_MSG + " Your changes weren't saved." : "Couldn't save. " + errMsg(e2); err.hidden = false;
+    /* 1.59: the database refuses a second entry with the same specimen ID (entries_specimen_key_uq), which catches two
+       people adding it at the same moment, before either tracker knows about the other's */
+    var dupSpec = /entries_specimen_key_uq/.test(errMsg(e2) + " " + ((e2 && e2.details) || ""));
+    err.textContent = isGone(e2) ? GONE_MSG + " Your changes weren't saved." : dupSpec ? "Specimen ID " + (send.specimen_id || ed.specimen_id || "") + " is already in the tracker. Someone may have just added it. It will show up in a moment; nothing was saved." : "Couldn't save. " + errMsg(e2); err.hidden = false;
+    if (dupSpec) refreshAll();
     return;
   }
   /* From here the entry is saved, so the form closes whatever else happens (A5: a failed first note used to leave the

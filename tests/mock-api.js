@@ -33,6 +33,9 @@
   var listeners = [];
   function notify(t){ listeners.forEach(function(fn){ setTimeout(function(){ fn(t); }, 0); }); }
   function clone(x){ return JSON.parse(JSON.stringify(x)); }
+  /* like the database's entries_specimen_key_uq (1.59): one entry per tidied specimen ID */
+  function specKeyM(v){ return String(v || "").replace(/[^A-Za-z0-9]/g, "").replace(/^0+/, "").toUpperCase(); }
+  function specTaken(v, exceptId){ var k = specKeyM(v); return !!k && T.entries.some(function(x){ return x.id !== exceptId && specKeyM(x.specimen_id) === k; }); }
   function myName(){ var p = T.profiles.find(function(p){ return p.id === ME.id; }); return p ? p.display_name : "Someone"; }
   function isAdmin(){ var p = T.profiles.find(function(p){ return p.id === ME.id; }); return !!(p && p.is_admin); }
   function keyOf(t){ return t === "clients" ? "account" : t === "settings" ? "key" : t === "quest_sites" ? "code" : "id"; }
@@ -64,6 +67,7 @@
       if (t === "clients" && !isAdmin()) throw new Error("not allowed");
       colCheck(t, row);
       var r = clone(row);
+      if (t === "entries" && specTaken(r.specimen_id, null)) throw new Error('duplicate key value violates unique constraint "entries_specimen_key_uq"');
       if (t === "entries"){
         if (!T.entries.length || T.entries.some(function(x){ return "doc_path" in x; })) r = Object.assign({ doc_path: "" }, r);  /* like the real database, a new row comes back with every column */
         r = Object.assign({ id: "e" + Date.now() + Math.floor(Math.random() * 1000), created_at: new Date().toISOString(), touched_at: new Date().toISOString(), touched_by_name: myName(), created_by: ME.id, dob:null, dob_missing:false }, r);
@@ -83,6 +87,7 @@
       if (t === "entry_events"){ if (r.kind !== "note" || r.author !== ME.id) throw new Error('new row violates row-level security policy for table "entry_events"'); patch = { body: patch.body, edited_at: new Date().toISOString() }; }
       if (t === "suggestions" && (("status" in patch) || ("done_note" in patch)) && !isAdmin()) throw new Error("Only the admin can mark suggestions done");
       if ((t === "clients" || t === "settings" || t === "profiles") && !isAdmin()) throw new Error("not allowed");
+      if (t === "entries" && "specimen_id" in patch && specTaken(patch.specimen_id, r.id)) throw new Error('duplicate key value violates unique constraint "entries_specimen_key_uq"');
       var old = r.status; Object.assign(r, clone(patch));
       if (t === "entries" && "status" in patch && patch.status !== old) addEvent({ entry_id: r.id, kind:"status", body: patch.status });
       notify(t); return clone(r);
