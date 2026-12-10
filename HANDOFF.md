@@ -1,6 +1,6 @@
 # BAT Tracker Handoff
 
-Snapshot as of Dec 9, 2026. Live version: Patch 1.58 (Dec 9, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
+Snapshot as of Dec 9, 2026. Live version: Patch 1.59 (Dec 9, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
 
 ## Start Here (for the New Chat)
 
@@ -45,6 +45,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 
 | Patch | Date | What |
 |---|---|---|
+| 1.59 | Dec 9, 2026 | Header counts follow the search and filters ("X of N pending"); the database refuses a second entry with the same specimen ID |
 | 1.58 | Dec 9, 2026 | Audit 3: 5 fixes (suggestions send without live updates, a bad second PDF keeps the first, new entries stay in a filtered list, kept rows follow a new sort, a pill at zero stays while on) |
 | 1.57 | Dec 9, 2026 | Simpler filtering: one Clear All Filters, x inside the search box, pills don't change the sort, pending is a plain count, N at This Site keeps other filters, Back to Previous View removed |
 | 1.56 | Dec 9, 2026 | Follow Up waits 2 days; New waits until 3 business days after collection; each site's local time beside its city |
@@ -54,11 +55,10 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 | 1.52 | Dec 9, 2026 | Fix: turning a header pill on no longer clears the search and other filters |
 | 1.51 | Dec 9, 2026 | A pill's second click turns off only that pill; prominent Clear All Filters button in the toolbar; filters in use tinted green |
 | 1.50 | Dec 9, 2026 | Needs Follow-Up toggle removed from the toolbar; clicking a header pill that's on turns it off |
-| 1.49 | Dec 9, 2026 | Smarter follow-up: wait times by status, Next Up sort, a reason on each row, Never Contacted / Due Now / Waiting pills, escalation reminder, priority clients (Global Elite) |
 
 Older patches: the table at the end of CHANGELOG.md.
 
-Next patch number: 1.59.
+Next patch number: 1.60.
 
 ## Open Items and Parked Ideas
 
@@ -69,7 +69,7 @@ Next patch number: 1.59.
 - Possible later: OCR could also read printed DOBs on electronic CCFs and prefill them. Not offered yet; a wrong DOB matters, so it would need a "check this" step.
 - Possible later: real automatic emails would need custom email (SMTP) in Supabase. Josh won't pay, so welcome and reset emails go out from his Outlook (Patch 1.5).
 - Possible later: searching notes again. Dropped in Patch 1.42; Josh (Dec 4): "i don't think it's needed, but maybe will reconsider in the future". Don't push it.
-- Audit 3 recommendations, not built (Dec 9, 2026): (1) the database doesn't stop the same specimen ID being added twice if two people save it within about a second of each other (the form's duplicate check only knows what's loaded); a unique index on the tidied specimen ID would close it, but the window is tiny with three people. (2) The header counts are tracker-wide and don't follow the search or other filters (on purpose since 1.37); if that confuses the team, say "Showing X of Y" is the filtered number. (3) Site instructions and the local time's "?" explanation are hover-only, so on a phone a tap opens the editor and the time has no explanation. Don't push these.
+- Audit 3's third recommendation, declined by Josh (Dec 9: "The phone one isn't necessary"): site instructions and the local time's "?" explanation are hover-only on phones. Don't bring it up again. (The first two were built in 1.59.)
 - Possible later: a "mine" filter, follow-up reminders by email, client aliases (Josh says "APC" for American Packaging).
 - Possible later (1.49 proposal, not built): in Next Up, raise a clinic with several due entries as one call. Today the "N at This Site" flag shows instead.
 
@@ -112,6 +112,7 @@ Next patch number: 1.59.
 - The Result In button carries a small "Removes Entry" line (`.got-l`, 1.25, Josh: it "also serves as a way to delete"). There is no Undo.
 - Statuses (1.33, 1.35): New, Left Voicemail, Follow Up (`follow_up`, purple), Emailed Request (`emailed`), Faxed Request (`faxed`), Escalated to Quest (`escalate`), Results Incoming (Fax) (`incoming_fax`), Results Incoming (Email) (`incoming_email`). No "Received": once the result is in, the entry is deleted. Adding one needs a migration (the database check allows only these keys), `STATUSES` in app.js and a `.status-sel.s-<key>` color. The status shows as a wrapping pill (`.status-face`) with the real `<select>` invisible on top (`.status-sel`), because a native dropdown can't wrap and cut off long labels. (full notes: Statuses)
 - Editing notes (1.34): people can edit only their own notes, admin included; Remove is author or admin. Edits happen in place, keep the draft through live redraws (`S.editEv`, `S.editDraft`), refuse an empty note and mark it "edited".
+- Header counts follow the search and the Client, Site and Status filters (1.59, Josh chose it from Audit 3's list). `render` counts `matchesFilters(e, true)` (true skips the pill's own filter, so the three pills don't narrow each other and still add up to pending). With any of those on, pending reads "X of N pending"; otherwise "N pending". A pill at 0 hides unless it's the one in use. The "N at This Site" flag still counts the whole tracker.
 - Header pills: since 1.57 pending is a plain count (`.chip.total`, a span, not clickable); Never Contacted, Due Now and Waiting are buttons (`[data-chip]`, see Header pills below), the active one filled in with a check.
 - History shows notes only (1.33, Josh: "we don't need to indicate status changes anymore"). Status changes and the "created" event are still recorded in entry_events, and a status change still counts as a touch.
 - The note box (Add Note) has only the text box, Save Note and Cancel. Its "Keep status / Change to" menu was removed in Patch 1.40 (Josh: "we don't need this keep status option"); status changes only through the status pill.
@@ -129,6 +130,7 @@ Next patch number: 1.59.
 - Self-updating (1.13): tabs stay open all day, so the app reads `version.json` at start, every 5 minutes and when the tab comes back into view. If the build differs, a green line offers Update Now, and the tab reloads by itself when it's in the background or untouched for a minute and nobody is mid-work (no pop-up open, no cursor in a box, no unsent text). It loads `index.html?u=<build>`; sessionStorage `bat.updTried` stops reload loops. There's no Refresh button: Josh finds Ctrl + F5 surest and wanted it "indicated very clearly", so the strip under the toolbar (`#hardRefresh`, `HARD_KEYS`) says so. Keep that strip plain text; an icon there looked clickable (1.21). (full notes: Self-Updating)
 - Live data comes through Supabase realtime. The line under the toolbar shows Live (green) or reconnecting (amber); saves still work while it reconnects. A connection down for 20 seconds is restarted with a full refresh (1.46, `liveWatch`, every 5 seconds while the tab is visible, and when the computer comes back online). `API.subscribe` is safe to call again. Failed refreshes retry after `RETRY_MS` (`syncFailed`).
 - Layout (Dec 3): related fields stack in one cell (donor with DOB and File #; collected with specimen; site with phone and collector; client with account; status with who touched it and the age). Below 1120px wide each entry becomes a card. Never scroll sideways.
+- One entry per specimen ID in the database too (1.59, sql/18-specimen-unique.sql): unique index `entries_specimen_key_uq` on the same tidied key as `specKey` (blank and all-zero IDs not covered). If two people save the same specimen at nearly the same moment, the second gets "Specimen ID X is already in the tracker. Someone may have just added it. It will show up in a moment; nothing was saved.", the form stays open and the tracker refreshes. The mock enforces it too (`specTaken`).
 - Duplicates (1.16, Josh: the specimen ID "is always a unique identifier"): `checkDup` compares `specKey` (uppercase, no spaces, dashes or leading zeros) against every other entry. A match shows a red box under Drug Specimen ID, with Open That One on new entries, and blocks the save, new or edited.
 - File Number is typed by hand; it comes from GDM and is in no document.
 - DOB is needed because clinics always ask for it on follow-up calls. It's often handwritten on the CCF page of the results PDF, so it isn't read automatically; the app zooms that page to just the Date of Birth line beside the DOB box. How `dobBox` finds the line, in order: the page's text; on scans, OCR (`ocrDobBox`, Tesseract in vendor/ocr, on the computer, nothing uploaded) over `OCR_AREA`, matched loosely by `findDobLabel` (within 2 edits of "of birth"); landmarks on the same read (`anchorDobBox`: the Evening/Daytime phone row, then the collection date); the same again at 2x and 4x; then `scanInfo` with `DOB_IN_FORM`; last resort `DOB_BOX`. The hint says which was used (`page._dobHow`, `page._ocrBy`), and a failure names the reason and offers Try Reading Again (`#pvRetry`). The form never waits for it. Typing a DOB adds the slashes. Converting the page to pure black and white before reading was tried and was worse. The name menu shows "Version <APP_BUILD>" so Josh can say which one he's on. (full notes: DOB Zoom)
@@ -180,9 +182,9 @@ Push to `main`; Pages serves it at https://plex-dream-team.github.io/bat-tracker
 
 ## Testing
 
-`python3 tests/run-tests.py` serves the repo locally and runs the real app against `tests/mock-api.js`, an in-memory database that copies the triggers and admin-only rules (566 checks as of 1.58). Screenshots go to `tests/out/`; look at them.
+`python3 tests/run-tests.py` serves the repo locally and runs the real app against `tests/mock-api.js`, an in-memory database that copies the triggers and admin-only rules (576 checks as of 1.59). Screenshots go to `tests/out/`; look at them.
 
-- `ONLY=audit2` runs just tests/audit2.py (about 30 seconds); `ONLY=patch147` just the Primary ID and Clear Search checks; `ONLY=patch148` the results PDF, donor name and form button checks; `ONLY=patch156` follow-up timing and site local time; `ONLY=patch157` the simpler filtering; `ONLY=audit3` Audit 3's fixes and helper edge cases; `ONLY=patch154` the site instructions; `ONLY=patch149` the follow-up priority and header pill checks (1.50's second-click checks are in there too).
+- `ONLY=audit2` runs just tests/audit2.py (about 30 seconds); `ONLY=patch147` just the Primary ID and Clear Search checks; `ONLY=patch148` the results PDF, donor name and form button checks; `ONLY=patch156` follow-up timing and site local time; `ONLY=patch157` the simpler filtering; `ONLY=audit3` Audit 3's fixes and helper edge cases; `ONLY=patch159` counts that follow filters and the specimen rule; `ONLY=patch154` the site instructions; `ONLY=patch149` the follow-up priority and header pill checks (1.50's second-click checks are in there too).
 - `SAMPLE_PDF=<path>` adds the PDF autofill checks and prints how the DOB was found and how long it took.
 - `python3 tests/live-reconnect.py <repo> drop|close|refuse 60` checks the live connection with the real Supabase library against a fake server. Run it after touching `API.subscribe`, `onLive` or `liveWatch`.
 - `window.__MOCK__.noDobCol = true` or `missingCols = ['entries.site_city']` acts like a migration hasn't run.

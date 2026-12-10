@@ -2,6 +2,17 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.59 (Dec 9, 2026)
+
+Josh, on Audit 3's three recommendations: "Do the first two. The phone one isn't necessary".
+
+- Header counts follow the search and the Client, Site and Status filters. `matchesFilters(e, skipTier)`; `render` counts the entries matching everything except the pill's own filter, so turning a pill on doesn't change the other pills and they still add up to the pending number. With a search or filter on, pending reads "X of N pending" (tooltip says so); with none, "N pending". Pills at 0 hide unless in use (Audit 3, C5). The site flag still counts the whole tracker. Claude's reading of "do it": the recommendation said the counts don't follow filters, so they now do.
+- The database refuses a second entry with the same specimen ID: unique index `entries_specimen_key_uq` (sql/18-specimen-unique.sql, applied through the connector; there were no duplicates). Same key as `specKey`; blank and all-zero IDs aren't covered. `saveEntry` turns the refusal into "Specimen ID X is already in the tracker. Someone may have just added it. It will show up in a moment; nothing was saved.", keeps the form open and calls `refreshAll()`. The mock enforces it (`specTaken` on insert and on changing a specimen ID).
+- Tests: new tests/patch159.py (10 checks), `ONLY=patch159`. run-tests.py's "never contacted keeps the search" now searches a real name (a search that matches nothing now hides the pill). patch149.py: a pill turned off under a client filter may hide; the 1.52 block uses Status New plus a search so both a Never Contacted and a Waiting entry remain. 576 pass. First try at the duplicate test used RACE-00777 and RACE777, which really are different IDs (only leading zeros of the whole ID are dropped), so the test changed, not the rule.
+- The first push of 1.59 (9344be1) had the code but not these docs; a second commit added them.
+
+Usage: about 1.13M weighted tokens, 22 steps (chat total 4.81M, growth 562k). Each step cost about 55k to carry in this long chat.
+
 ## Patch 1.58 (Dec 9, 2026): Audit 3
 
 Josh, after 1.57: "can you also go ahead and do a full bug audit of everything, make sure everything's working good? ... be thorough." Claude read app.js, quest.js, api.js, the suggestion box's storage and edit code and the newer SQL (14 to 17) in full, checked every place typed text is shown (all escaped), checked the live database with counts only, ran Supabase's advisors, and wrote tests/audit3.py. Each bug below was reproduced on 1.57 with its check first, then fixed.
