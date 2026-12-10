@@ -2,6 +2,18 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.57 (Dec 9, 2026)
+
+Josh: "Help I think we've over-complicated the filtering system". Claude listed everything that filters or clears (four ways to clear, pending wiping every filter, pills silently switching the sort) and proposed four changes; Josh agreed to all four. His question on #2: "would I still be able to click on the column headers ... in order to sort? If that will still be the case, then I'm okay". Yes. On kept rows: "I like the way that that's functioning, so let's keep that."
+
+- One clear button. The header's "Clear All Filters ×" pill (`data-chip="clear"`, `.chip.clear`, `.cf-w`) is gone; the toolbar's `#fClear` is the only way to clear everything. The Clear Search button under the box became a small x inside the search box (`#qClear`, now `.q-x`, absolutely placed in `.search-w`, which got `position:relative`; the input has 34px right padding). Chrome's own search x is hidden (`::-webkit-search-cancel-button`). `.bar.has-q` (the flex-start alignment for the old button) removed.
+- Header pills only filter. The `#counts` handler sets or clears `S.f.tier` and nothing else: no `S.f.sort = "next"`, no `saveMySort`, no scroll. Pending is now `<span class="chip total">`, not a button, so it can't clear anything (`data-chip="all"` is gone).
+- "N at This Site" sets `S.f.site` only (`showSite(k)`); the search, client, status and pill stay. Toast: "Showing <site> (X of its N match your other filters). Pick All Sites to go back." (the bracket only when some are hidden). 1.55's Back to Previous View is removed: `SITE_BACK`, `siteBack`, `paintSiteBack`, `#fBack`, `.back-f`, `.bar.has-back`, the `rowFlash` keyframes. tests/patch155.py deleted (its checks covered only that button).
+- Kept rows (1.53, 1.54) unchanged.
+- Tests: new tests/patch157.py (16 checks), `ONLY=patch157`. Updated: run-tests.py (pills keep the sort, no header clear pill, pending is a span, site flag keeps the client filter), patch149.py (Due Now keeps the sort; the sort and column headings still work with a pill on; pending clears nothing), patch147.py (x inside the box at 1366, 1920, 1180, 1024 and 440). 535 pass.
+
+Usage: about 600k weighted tokens, 14 steps (no reading taken; measured with Audit 3's catch-up below). This chat was long by now, so each step cost about 40k to carry.
+
 ## Patch 1.56 (Dec 9, 2026)
 
 Josh, answering the 1.49 check on Claude's two wait picks: "FOLLOW UP SHOULD WAIT 2 DAYS. FOR NEW I DON'T FORSEE MANY SCENARIOS WHERE THIS WON'T HAVE A NOTE. I WOULD SAY THAT IF IT IS NEW, IT SHOULD FALL UNDER THE WAITING CATEGORY UNTIL WE REACH 3 BUSINESS DAYS SINCE THE COLLECTION." And on the parked site local time idea: "BUILD IT."

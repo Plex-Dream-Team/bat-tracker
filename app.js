@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.56";
+var APP_BUILD = "1.57";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -650,49 +650,34 @@ function siteMoreHTML(e){
   if (!k || n < 2 || S.f.sort === "site" || S.f.site) return "";
   return '<button type="button" class="site-more" data-site="' + esc(k) + '" title="Show every pending result at this site">' + STACK_I + n + ' at This Site</button>';
 }
-/* Patch 1.55 (Josh): after "N at This Site", getting back meant Clear All Filters, which lost his filters and his place.
-   `SITE_BACK` remembers the filters, the search and the row he clicked from; Back to Previous View (`#fBack`) puts them
-   back and scrolls to that row. It stays offered while the list is still on that site; changing the site filter or
-   clearing filters forgets it. */
-var SITE_BACK = null;
-function showSite(k, fromId){
-  var n = (S.siteN && S.siteN.get(k)) || 0, e = liveEntries().find(function(x){ return norm(siteName(x)) === k; });
-  SITE_BACK = { f: Object.assign({}, S.f), y: window.scrollY, id: fromId || "", site: k };
-  S.f.q = ""; S.f.client = ""; S.f.status = ""; S.f.tier = ""; S.f.site = k; $("#fSearch").value = "";
-  render(); window.scrollTo({ top: 0, behavior: window.__nofx ? "auto" : "smooth" });
-  toast("Showing all " + n + " pending at " + (e ? siteName(e) : "this site") + ". Click Back to return to where you were.");
-}
-function siteBack(){
-  var b = SITE_BACK; if (!b) return; SITE_BACK = null;
-  Object.assign(S.f, b.f); $("#fSearch").value = S.f.q || ""; render();
-  var row = b.id && $('#list .row[data-id="' + b.id + '"]');
-  if (row) row.scrollIntoView({ block: "center", behavior: "auto" }); else window.scrollTo({ top: b.y, behavior: "auto" });
-  if (row){ row.classList.add("flash"); setTimeout(function(){ row.classList.remove("flash"); }, 1600); }
-}
-function paintSiteBack(){
-  if (SITE_BACK && S.f.site !== SITE_BACK.site) SITE_BACK = null;
-  var el = $("#fBack"); if (el) el.hidden = !SITE_BACK;
-  $(".bar").classList.toggle("has-back", !!SITE_BACK);   /* the two "All ..." filters narrow so Back fits on one line */
+/* Patch 1.57 (Josh, "I think we've over-complicated the filtering system"): "N at This Site" just picks that site in the
+   Site filter and leaves the search and other filters alone. All Sites (or Clear All Filters) is the way back. 1.55's
+   Back to Previous View (`SITE_BACK`, `siteBack`, `#fBack`) was removed with it; see Patch 1.55 in CHANGELOG.md. */
+function showSite(k){
+  var e = liveEntries().find(function(x){ return norm(siteName(x)) === k; });
+  S.f.site = k; render(); window.scrollTo({ top: 0, behavior: window.__nofx ? "auto" : "smooth" });
+  var shown = filtered().length, n = (S.siteN && S.siteN.get(k)) || 0;
+  toast("Showing " + (e ? siteName(e) : "this site") + (shown < n ? " (" + shown + " of its " + n + " match your other filters)" : "") + ". Pick All Sites to go back.");
 }
 var EDIT_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg>';
 function render(){
-  paintClearSearch(); paintSiteBack();
+  paintClearSearch();
   if (!S.loaded) return;
   var keep = keepNoteDrafts();
   paintFilters(); paintSync();
   FS_CACHE = new Map(); Promise.resolve().then(function(){ FS_CACHE = null; });   /* one render's worth of caching */
   var all = liveEntries(), nT = { never: 0, due: 0, wait: 0 };
   all.forEach(function(e){ nT[tierGroup(e)]++; });
-  /* Patch 1.37 (Josh): the header counts are buttons. 1.38: the one in use is filled in with a check, and a Clear Filters
-     pill shows whenever any filter is on. 1.49 (Josh): one need follow-up count became Never Contacted, Due Now and Waiting
-     (they add up to pending); clicking one filters to it and sorts by Next Up. */
+  /* Patch 1.37 (Josh): the header counts are buttons. 1.49 (Josh): Never Contacted, Due Now and Waiting (they add up to
+     pending); clicking one filters to it, the one in use is filled in with a check, clicking it again turns it off.
+     1.57 (Josh): pending is a plain count, the pills no longer change the sort, and the header's own Clear Filters pill is
+     gone (Clear All Filters in the toolbar is the one way to clear). */
   var fOn = !!(S.f.q || S.f.client || S.f.site || S.f.status || S.f.tier), CHK = '<svg class="chip-chk" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
   var pill = function(k, cls, word, tip){ var on = S.f.tier === k; return nT[k] ? '<button type="button" class="chip ' + cls + (on ? " on" : "") + '" data-chip="' + k + '" aria-pressed="' + on + '" title="' + tip + '">' + (on ? CHK : "") + '<b>' + nT[k] + '</b> ' + word + '</button>' : ""; };
-  $("#counts").innerHTML = '<button type="button" class="chip' + (!fOn ? " on" : "") + '" data-chip="all" aria-pressed="' + !fOn + '" title="Show all pending entries">' + (!fOn ? CHK : "") + '<b>' + all.length + '</b> pending</button>' +
+  $("#counts").innerHTML = '<span class="chip total" title="Every entry still waiting on a result"><b>' + all.length + '</b> pending</span>' +
     pill("never", "hot", "never contacted", "Old enough to chase and nobody has added a note yet") +
     pill("due", "due", "due now", "Contacted before, and the wait after the last note is over") +
-    pill("wait", "wait", "waiting", "Waiting after a note, or too soon after collection") +
-    (fOn ? '<button type="button" class="chip clear" data-chip="clear" title="Clear the search and every filter" aria-label="Clear All Filters"><span class="cf-w">Clear All Filters</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' : "");
+    pill("wait", "wait", "waiting", "Waiting after a note, or too soon after collection");
   S.siteN = new Map(); all.forEach(function(e){ var k = norm(siteName(e)); if (k) S.siteN.set(k, (S.siteN.get(k) || 0) + 1); });
   var list = holdPlaces(sortEntries(filtered())), box = $("#list");
   var anyF = S.f.q || S.f.client || S.f.site || S.f.status || S.f.tier;
@@ -1005,7 +990,7 @@ $("#list").addEventListener("click", function(ev){
     var nb = $('.lh [data-sort="' + k + '"]'); if (nb) nb.focus({ preventScroll: true });
     return;
   }
-  if ((b = ev.target.closest("[data-site]"))){ var fr = b.closest(".row"); showSite(b.dataset.site, fr && fr.dataset.id); return; }
+  if ((b = ev.target.closest("[data-site]"))){ showSite(b.dataset.site); return; }
   if ((b = ev.target.closest("[data-got]"))){ resultIn(b.dataset.got); return; }
   if ((b = ev.target.closest("[data-note]"))){ var id = b.dataset.note; keepInView(id); S.openNote.add(id); render(); var t = $("#nt-" + id); if (t) t.focus(); return; }
   if ((b = ev.target.closest("[data-note-cancel]"))){ closeNote(b.dataset.noteCancel); render(); return; }
@@ -1037,8 +1022,9 @@ $("#list").addEventListener("keydown", function(ev){
   if (ev.key === "Escape"){ var g = ev.target.closest("[data-noteform]"); if (g){ closeNote(g.dataset.noteform); render(); } }
 });
 var qT = null;
-/* Patch 1.47 (Josh): Clear Search under the search box, shown while it has text. Clears only the search; other filters stay. */
-function paintClearSearch(){ var on = !!$("#fSearch").value; $("#qClear").hidden = !on; $(".bar").classList.toggle("has-q", on); }
+/* Patch 1.47 (Josh): a way to clear just the search, shown while it has text; other filters stay. 1.57: a small x inside the
+   box instead of a Clear Search button under it (Chrome's own x is hidden so there's only one). */
+function paintClearSearch(){ $("#qClear").hidden = !$("#fSearch").value; }
 $("#qClear").addEventListener("click", function(){ clearTimeout(qT); $("#fSearch").value = ""; S.f.q = ""; render(); $("#fSearch").focus(); });
 $("#fSearch").addEventListener("input", function(){ paintClearSearch(); clearTimeout(qT); var v = this.value; qT = setTimeout(function(){ S.f.q = v; render(); }, 120); });
 $("#fClient").addEventListener("change", function(){ S.f.client = this.value; render(); });
@@ -1057,19 +1043,14 @@ $("#counts").addEventListener("click", function(ev){
   var c = ev.target.closest("[data-chip]"); if (!c) return;
   if (location.hash && location.hash !== "#") location.hash = "";   /* from the Suggestion Box page, come back to the tracker */
   /* Patch 1.52 (Josh): the never/due/wait pills work on top of the search and other filters, both turning on and off.
-     Clicking the one that's on turns just it off; clicking another swaps to it. Only pending and Clear All Filters
-     clear everything. (1.37 to 1.51 cleared every filter when a pill turned on.) */
-  var k = c.dataset.chip;
-  if (k === "clear"){ clearFilters(); return; }
-  if (/^(never|due|wait)$/.test(k)){
-    if (S.f.tier === k){ S.f.tier = ""; render(); return; }
-    S.f.tier = k; S.f.sort = "next"; S.f.dir = "asc"; saveMySort(); render();
-  } else clearFilters();
+     Clicking the one that's on turns just it off; clicking another swaps to it. 1.57 (Josh): they leave the sort alone
+     (the column headings and Sort still decide the order), and nothing in the header clears filters any more. */
+  var k = c.dataset.chip; if (!/^(never|due|wait)$/.test(k)) return;
+  S.f.tier = S.f.tier === k ? "" : k; render();
   var tb = $(".bar") || $("#list"); if (tb) tb.scrollIntoView({ behavior: window.__nofx ? "auto" : "smooth", block: "start" });
 });
 function clearFilters(){ S.f.q = ""; S.f.client = ""; S.f.site = ""; S.f.status = ""; S.f.tier = ""; $("#fSearch").value = ""; render(); }
 $("#fClear").addEventListener("click", clearFilters);
-$("#fBack").addEventListener("click", function(){ siteBack(); });
 $("#addBtn").addEventListener("click", function(){ openEntry(null); });
 
 /* drop a results PDF anywhere on the tracker to start a new entry with it */

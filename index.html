@@ -59,9 +59,6 @@ button.chip.due{background:#fff;color:var(--warn)}
 button.chip.due:hover{background:#fff;box-shadow:0 0 0 3px color-mix(in srgb, #fff 35%, transparent)}
 button.chip.due.on{background:var(--warn);color:#fff;box-shadow:0 0 0 2px #fff}
 button.chip.wait.on{background:#fff;color:var(--green-strong)}
-button.chip.clear{background:transparent;box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--on-green) 55%, transparent);font-size:13.5px}
-button.chip.clear svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
-button.chip.clear:hover{background:color-mix(in srgb, var(--on-green) 16%, transparent)}
 /* Patch 1.40 (Josh): the Quest site list line moved up into the green header. All text is solid white (no faded
    text on the green) and at least 13px. Under 1121px the header is too tight, so the old bar under the list shows instead. */
 .q-top{margin-left:auto;display:flex;align-items:center;gap:10px;min-width:0;padding:5px 6px 5px 12px;border-radius:12px;background:color-mix(in srgb, #fff 9%, transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb, #fff 28%, transparent);color:#fff;transition:background .15s, box-shadow .15s}
@@ -87,7 +84,7 @@ button.chip.clear:hover{background:color-mix(in srgb, var(--on-green) 16%, trans
 @media (max-width:1440px){.q-top .q-up-w,.q-top .q-date{display:none}}
 /* 1.49: four count pills need the room, so the tagline goes under 1600px and the pills tighten under 1560px */
 @media (max-width:1600px){.brand p{display:none}}
-@media (max-width:1560px){.counts{gap:6px;margin-left:4px}.counts .chip{padding:3px 9px;font-size:13.5px}.counts .chip b{font-size:14px}.counts .chip.clear .cf-w{display:none}.counts .chip.clear{padding:3px 8px}}
+@media (max-width:1560px){.counts{gap:6px;margin-left:4px}.counts .chip{padding:3px 9px;font-size:13.5px}.counts .chip b{font-size:14px}}
 @media (min-width:1121px){.counts{flex-wrap:nowrap}}
 @media (min-width:1321px){#questBar{display:none !important}}
 @media (max-width:1320px){.q-top{display:none !important}}  /* 1.49: was 1120px; four count pills need the room */
@@ -146,30 +143,23 @@ select{cursor:pointer}
   .bar.stuck{box-shadow:0 6px 14px -10px rgba(0,0,0,.25)}
   #list .lh{top:calc(var(--topH,60px) + var(--barH,0px))}
 }
-.search-w{flex:1 1 216px;max-width:300px;min-width:0}
+.search-w{flex:1 1 216px;max-width:300px;min-width:0;position:relative}
 .search{position:relative;display:block}
-/* Patch 1.47: Clear Search sits under the box; the other controls stay level with the box while it shows */
-.bar.has-q{align-items:flex-start}
-.q-clear{display:inline-flex;align-items:center;gap:5px;margin-top:6px;min-height:28px;padding:3px 11px 3px 8px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--green-strong);font:inherit;font-size:13px;font-weight:600;cursor:pointer;animation:qIn .16s ease-out}
-.q-clear[hidden]{display:none}
-.q-clear:hover{background:var(--tint)}
-.q-clear svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+/* Patch 1.57: the x inside the search box clears just the search */
+.q-x{position:absolute;right:5px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:50%;background:transparent;color:var(--muted);cursor:pointer;animation:qIn .16s ease-out;transition:background .15s,color .15s}
+.q-x[hidden]{display:none}
+.q-x:hover{background:var(--tint);color:var(--green-strong)}
+.q-x:focus-visible{outline:2px solid var(--green);outline-offset:1px}
+.q-x svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+#fSearch::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none;display:none}
 @keyframes qIn{from{opacity:0;transform:translateY(-3px)}}
-@media (prefers-reduced-motion:reduce){.q-clear,.clear-f,.si-tip,.back-f,.row.flash{animation:none}}
-.search input{width:100%;padding-left:34px}
+@media (prefers-reduced-motion:reduce){.q-x,.clear-f,.si-tip,.row.flash{animation:none}}
+.search input{width:100%;padding-left:34px;padding-right:34px}
 .search svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:16px;height:16px;fill:none;stroke:var(--muted);stroke-width:1.8;stroke-linecap:round}
 .bar select{max-width:185px;width:auto}
 .bar .sp{flex:1 1 0}
 .clear-f{display:inline-flex;align-items:center;gap:6px;min-height:38px;border:1px solid var(--green-strong);border-radius:999px;background:var(--green-strong);color:#fff;font:inherit;font-weight:600;cursor:pointer;padding:6px 14px 6px 11px;white-space:nowrap;box-shadow:0 1px 2px rgb(0 0 0 / .12);animation:qIn .16s ease-out;transition:background .15s,transform .1s}
 .clear-f[hidden]{display:none}
-.back-f{display:inline-flex;align-items:center;gap:5px;min-height:38px;border:1.5px solid var(--green-strong);border-radius:999px;background:var(--surface);color:var(--green-strong);font:inherit;font-weight:600;cursor:pointer;padding:6px 14px 6px 9px;white-space:nowrap;animation:qIn .16s ease-out;transition:background .15s,transform .1s}
-.back-f[hidden]{display:none}
-@media (max-width:1600px){.back-f .bk-w{display:none}.back-f{padding-right:13px}.bar.has-back #fClient,.bar.has-back #fStatus{max-width:140px}}
-.back-f:hover{background:var(--tint)}
-.back-f:active{transform:scale(.97)}
-.back-f svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
-.row.flash{animation:rowFlash 1.6s ease-out}
-@keyframes rowFlash{0%,30%{background:var(--tint);box-shadow:inset 3px 0 0 var(--green-strong)}}
 .clear-f:hover{background:color-mix(in srgb, var(--green-strong) 86%, #000)}
 .clear-f:active{transform:scale(.97)}
 .clear-f svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
@@ -669,7 +659,7 @@ details.pz[open] summary{margin-bottom:8px}
     <div id="offline" class="offline" hidden>Live updates are reconnecting. Changes still save; other people's changes show up when it reconnects. If this doesn't clear in a minute, press <b data-hard-text>Ctrl + F5</b>.</div>
     <div class="bar" role="search">
       <div class="search-w"><label class="search"><span class="sr">Search</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input type="search" id="fSearch" placeholder="Name, ID, site, client" title="Searches donor name, file number, Primary ID, specimen ID, site name, client name and account number"></label>
-        <button type="button" class="q-clear" id="qClear" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Clear Search</button></div>
+        <button type="button" class="q-x" id="qClear" hidden title="Clear the search" aria-label="Clear the search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button></div>
       <label class="sr" for="fClient">Client</label><select id="fClient"></select>
       <label class="sr" for="fSite">Collection site</label><select id="fSite"></select>
       <label class="sr" for="fStatus">Status</label><select id="fStatus"></select>
@@ -682,7 +672,6 @@ details.pz[open] summary{margin-bottom:8px}
         <option value="donor">Sort: Donor</option>
         <option value="status">Sort: Status</option>
       </select>
-      <button type="button" class="back-f" id="fBack" hidden title="Back to Previous View"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Back<span class="bk-w"> to Previous View</span></button>
       <button type="button" class="clear-f" id="fClear" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>Clear All Filters</button>
       <span class="sp"></span>
       <button type="button" class="btn primary" id="addBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add Entry</button>
@@ -703,12 +692,12 @@ details.pz[open] summary{margin-bottom:8px}
 
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button type="button" id="toastAct" hidden></button></div>
 
-<script src="config.js?v=1.56"></script>
+<script src="config.js?v=1.57"></script>
 <script src="vendor/supabase.js"></script>
 <script src="vendor/pdf.min.js"></script>
-<script src="api.js?v=1.56"></script>
-<script src="app.js?v=1.56"></script>
-<script src="quest.js?v=1.56"></script>
-<script src="sugg.js?v=1.56"></script>
+<script src="api.js?v=1.57"></script>
+<script src="app.js?v=1.57"></script>
+<script src="quest.js?v=1.57"></script>
+<script src="sugg.js?v=1.57"></script>
 </body>
 </html>

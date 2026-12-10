@@ -68,8 +68,8 @@ with sync_playwright() as pw:
         sys.path.insert(0, os.path.join(ROOT, "tests")); import patch154; patch154.run(b, page_for, check, OUT); patch154.run_hold(b, page_for, check, OUT)
         print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
 
-    if os.environ.get("ONLY") == "patch155":
-        sys.path.insert(0, os.path.join(ROOT, "tests")); import patch155; patch155.run(b, page_for, check, OUT)
+    if os.environ.get("ONLY") == "patch157":
+        sys.path.insert(0, os.path.join(ROOT, "tests")); import patch157; patch157.run(b, page_for, check, OUT)
         print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
 
     if os.environ.get("ONLY") == "patch156":
@@ -121,15 +121,17 @@ with sync_playwright() as pw:
     p.click('#counts [data-chip="never"]'); p.wait_for_timeout(250)
     check("clicking never contacted keeps the search on top of it (Patch 1.52)", p.input_value("#fSearch") == "zzz-nothing" and p.locator(".row").count() == 0)
     p.fill("#fSearch", ""); p.wait_for_timeout(300)
-    check("clicking never contacted shows just those and sorts by Next Up (Patch 1.37, 1.49)", p.input_value("#fSort") == "next" and p.locator(".row").count() == p.evaluate("liveEntries().filter(e => tierGroup(e) === 'never').length") > 0)
-    check("the pill shows it's on, with a Clear Filters pill (Patch 1.38)", p.get_attribute('#counts [data-chip="never"]', "aria-pressed") == "true" and p.locator('#counts [data-chip="never"].on .chip-chk').count() == 1 and p.locator('#counts [data-chip="clear"]').count() == 1 and p.get_attribute('#counts [data-chip="all"]', "aria-pressed") == "false")
+    check("clicking never contacted shows just those and keeps the sort you picked (Patch 1.37, 1.57)", p.input_value("#fSort") == "site" and p.locator(".row").count() == p.evaluate("liveEntries().filter(e => tierGroup(e) === 'never').length") > 0)
+    check("the pill shows it's on; the header has no Clear Filters pill (Patch 1.38, 1.57)", p.get_attribute('#counts [data-chip="never"]', "aria-pressed") == "true" and p.locator('#counts [data-chip="never"].on .chip-chk').count() == 1 and p.locator('#counts [data-chip="clear"]').count() == 0 and p.is_visible("#fClear"))
     p.screenshot(path=os.path.join(OUT, "chips-due.png"), clip={"x": 0, "y": 0, "width": 900, "height": 60})
-    p.click('#counts [data-chip="clear"]'); p.wait_for_timeout(250)
-    check("Clear Filters clears everything and goes away; pending shows as on", p.locator('#counts [data-chip="clear"]').count() == 0 and p.get_attribute('#counts [data-chip="all"]', "aria-pressed") == "true" and p.locator(".row").count() == p.evaluate("liveEntries().length"))
+    p.click("#fClear"); p.wait_for_timeout(250)
+    check("Clear All Filters clears everything and goes away", not p.is_visible("#fClear") and p.locator(".row").count() == p.evaluate("liveEntries().length"))
     p.fill("#fSearch", "case"); p.wait_for_timeout(300)
-    check("any filter (even a search) shows Clear Filters and un-fills pending", p.locator('#counts [data-chip="clear"]').count() == 1 and p.get_attribute('#counts [data-chip="all"]', "aria-pressed") == "false")
-    p.click('#counts [data-chip="all"]'); p.wait_for_timeout(250)
-    check("clicking pending shows everything", p.locator("#fDue").count() == 0 and p.input_value("#fSearch") == "" and p.locator(".row").count() == p.evaluate("liveEntries().length"))
+    check("pending is a plain count, not a button (1.57)", p.locator('#counts [data-chip="all"]').count() == 0 and p.locator("#counts .chip.total").count() == 1 and "pending" in p.inner_text("#counts .chip.total"))
+    p.click("#counts .chip.total"); p.wait_for_timeout(250)
+    check("clicking pending does nothing to the search", p.input_value("#fSearch") == "case")
+    p.click("#fClear"); p.wait_for_timeout(250)
+    check("Clear All Filters shows everything", p.locator("#fDue").count() == 0 and p.input_value("#fSearch") == "" and p.locator(".row").count() == p.evaluate("liveEntries().length"))
     check("old untouched entry is red", p.locator('.row[data-id="e1"] .age.red').count() == 1)
     check("under 5 business days the count is green, never amber (Patch 1.12)", p.evaluate("liveEntries().every(e => !!document.querySelector('.row[data-id=\"' + e.id + '\"] .age.' + (collectionAge(e) < 5 ? 'green' : 'red')))") and p.locator(".age.amber").count() == 0)   # 1.49: was tied to e3's fixed date, which turned red on Dec 8
     check("long note wraps inside its column", p.evaluate("(() => { const n = document.querySelector('.row[data-id=\"e1\"] .note'); return n.scrollWidth <= n.clientWidth + 1 && n.getBoundingClientRect().height > 30; })()"))
@@ -230,10 +232,10 @@ with sync_playwright() as pw:
     p.select_option("#fClient", label="GLOBAL ELITE")
     p.click(".row .site-more"); p.wait_for_timeout(300)
     sites = p.evaluate("Array.from(document.querySelectorAll('.row [data-l=\"Collection Site\"] .main')).map(x => x.textContent)")
-    check("clicking it shows every pending result at that site", sites == ["Sample Health Clinic", "Sample Health Clinic"], sites)
-    check("it clears the client filter and picks the site in the filter", p.eval_on_selector("#fClient", "s => s.value") == "" and p.eval_on_selector("#fSite", "s => s.value") == "samplehealthclinic")
+    check("clicking it shows that site's entries that still match the client filter (1.57: other filters stay)", sites == ["Sample Health Clinic"], sites)
+    check("it keeps the client filter and picks the site in the Site filter (1.57)", p.eval_on_selector("#fClient", "s => s.value") != "" and p.eval_on_selector("#fSite", "s => s.value") == "samplehealthclinic")
     check("flags hide once filtered to that site", p.locator(".site-more").count() == 0)
-    check("a toast says what's showing", toast_visible(p) and "Showing all 2 pending at Sample Health Clinic" in p.inner_text("#toast"))
+    check("a toast says what's showing and how to go back", toast_visible(p) and "Showing Sample Health Clinic (1 of its 2 match your other filters)" in p.inner_text("#toast") and "All Sites" in p.inner_text("#toast"), p.inner_text("#toast"))
     p.click("#fClear")
     p.fill("#fSearch", "CF0000002"); p.wait_for_timeout(250)
     check("search finds a specimen ID", p.locator(".row").count() == 1)
@@ -966,7 +968,7 @@ with sync_playwright() as pw:
     import patch148; patch148.run(b, page_for, check, OUT)
     import patch149; patch149.run(b, page_for, check, OUT)
     import patch154; patch154.run(b, page_for, check, OUT); patch154.run_hold(b, page_for, check, OUT)
-    import patch155; patch155.run(b, page_for, check, OUT)
+    import patch157; patch157.run(b, page_for, check, OUT)
     import patch156; patch156.run(b, page_for, check, OUT)
     b.close()
 

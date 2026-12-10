@@ -1,9 +1,12 @@
 """Patch 1.47 checks (Primary ID, Clear Search), called by run-tests.py. `ONLY=patch147 python3 tests/run-tests.py` runs just these.
 All IDs are made up."""
+
+# 1.57: the clear x lives inside the search box (it was a Clear Search button under the box)
+QX_INSIDE = "(() => { const s = document.getElementById('fSearch').getBoundingClientRect(), c = document.getElementById('qClear').getBoundingClientRect(), t = document.elementFromPoint(c.left + c.width/2, c.top + c.height/2); return { inside: c.top >= s.top && c.bottom <= s.bottom && c.left > s.left, right: s.right - c.right < 10, hit: !!t && !!t.closest('#qClear') }; })()"
 import os, subprocess, sys
 
 def run(b, page_for, check, OUT):
-    print("Primary ID and Clear Search (Patch 1.47)")
+    print("Primary ID and clearing the search (Patch 1.47, 1.57)")
     T = "window.__MOCK__.T"
     p, errs = page_for(b, 1366, 900); p.wait_for_selector(".row"); p.wait_for_timeout(200)
     head = '["Primary ID","Donor Name","Reported","Test Reason","Testing Status","Account #","Collected"]'
@@ -54,9 +57,9 @@ def run(b, page_for, check, OUT):
     for q in ["CAD0000001", "cad0000001", "D0000001"]:
         check(f"searching {q} finds only that donor", find(q) == "Penny Testcase" and p.locator("#list .row").count() == 1)
     check("the match is highlighted in the ID", p.locator("#list mark.hit").all_inner_texts() == ["D0000001"], p.locator("#list mark.hit").all_inner_texts())
-    g = p.evaluate("(() => { const s = document.getElementById('fSearch').getBoundingClientRect(), c = document.getElementById('qClear').getBoundingClientRect(), k = document.getElementById('fClient').getBoundingClientRect(), a = document.getElementById('addBtn').getBoundingClientRect(); return { under: c.top >= s.bottom && c.top - s.bottom < 14, left: Math.abs(c.left - s.left) < 2, level: Math.abs(k.top - s.top) < 4 && Math.abs(a.top - s.top) < 4 }; })()")
-    check("Clear Search shows right under the search box and the toolbar stays level", p.is_visible("#qClear") and all(g.values()), g)
-    check("a search alone shows Clear All Filters in the toolbar and the header (1.50)", p.is_visible("#fClear") and p.is_visible('[data-chip="clear"]'))
+    g = p.evaluate(QX_INSIDE)
+    check("the clear x sits inside the search box, at its right end (1.57)", p.is_visible("#qClear") and all(g.values()), g)
+    check("a search alone shows Clear All Filters in the toolbar only (1.57)", p.is_visible("#fClear") and p.locator('[data-chip="clear"]').count() == 0)
     p.screenshot(path=os.path.join(OUT, "clear-search-1366.png"))
     p.evaluate("scrollTo(0, 400)"); p.wait_for_timeout(200)
     p.select_option("#fClient", index=1); p.wait_for_timeout(200); client = p.input_value("#fClient")
@@ -93,6 +96,6 @@ def run(b, page_for, check, OUT):
         p, errs = page_for(b, w, hgt); p.wait_for_selector(".row")
         p.evaluate(f"{T}.entries[0].primary_id = 'CAD0000001'; refreshAll()"); p.wait_for_timeout(250)
         p.fill("#fSearch", "cad0000001"); p.wait_for_timeout(300)
-        under = p.evaluate("(() => { const s = document.getElementById('fSearch').getBoundingClientRect(), c = document.getElementById('qClear').getBoundingClientRect(), t = document.elementFromPoint(c.left + c.width/2, c.top + c.height/2); return c.top >= s.bottom && c.top - s.bottom < 14 && !!t.closest('#qClear'); })()")
-        check(f"{w} wide: Clear Search is under the box, clickable, nothing scrolls sideways", under and p.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1") and errs == [], errs)
+        g = p.evaluate(QX_INSIDE)
+        check(f"{w} wide: the clear x is inside the box, clickable, nothing scrolls sideways", all(g.values()) and p.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1") and errs == [], [g, errs])
         p.screenshot(path=os.path.join(OUT, f"clear-search-{w}.png")); p.context.close()
