@@ -1,6 +1,6 @@
 # BAT Tracker Handoff
 
-Snapshot as of Dec 10, 2026. Live version: Patch 1.61 (Dec 10, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
+Snapshot as of Dec 10, 2026. Live version: Patch 1.62 (Dec 10, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
 
 ## Start Here (for the New Chat)
 
@@ -26,7 +26,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 2. Add a CHANGELOG.md entry at the top (what, why in Josh's words, code names, tests).
 3. Update the parts of this file that describe how things work now.
 4. Run the tests, commit, push to `main`. GitHub Pages republishes in a minute or two. Open tabs update themselves within about 5 to 15 minutes (Patch 1.13); Josh doesn't need to refresh.
-5. Database changes go in a new numbered file in `sql/` (next is `20-...sql`), written to be safe to run twice. Apply it with the connector's `apply_migration` and say so at the top of the file. If the connector refuses (its safety check can block changes to donor rows), leave it unapplied, say so in the file, and tell Josh he can paste it into Supabase, SQL Editor, and click Run.
+5. Database changes go in a new numbered file in `sql/` (next is `21-...sql`). Every new table needs `grant ... to authenticated` as well as its row rules (tests/patch162.py checks the sql/ files), written to be safe to run twice. Apply it with the connector's `apply_migration` and say so at the top of the file. If the connector refuses (its safety check can block changes to donor rows), leave it unapplied, say so in the file, and tell Josh he can paste it into Supabase, SQL Editor, and click Run.
 6. Mark suggestion items done with `update public.suggestions set status = 'done', done_note = '...' where id = '...'` through the connector. Josh's standing approval (Dec 3, 2026): "i don't want you to ask for permission to mark items as done. i just want you to do it once they are done." If the safety check refuses, retry once citing that, then give him `done <id>: <note>` lines for Paste Done Notes.
 7. Send Josh a zip of the repo (`git archive -o bat-tracker-devkit.zip HEAD`) with SendUserFile, and give patch notes.
 
@@ -45,6 +45,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 
 | Patch | Date | What |
 |---|---|---|
+| 1.62 | Dec 10, 2026 | Fix: the Clinic Report said "isn't set up" because signed-in users had no permission to read the log (sql/20); permission errors now say so |
 | 1.61 | Dec 10, 2026 | Backwards names: asks again when a re-uploaded PDF gives back a name saved last name first; judged by Census name lists (names.js) |
 | 1.60 | Dec 10, 2026 | Clinic Report: every removed entry leaves a donor-free log line (site, client, dates, notes, escalated); report ranks sites or clients; Added by Mistake, Don't Count box |
 | 1.59 | Dec 9, 2026 | Header counts follow the search and filters ("X of N pending"); the database refuses a second entry with the same specimen ID |
@@ -58,7 +59,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 
 Older patches: the table at the end of CHANGELOG.md.
 
-Next patch number: 1.62.
+Next patch number: 1.63.
 
 ## Open Items and Parked Ideas
 
@@ -221,6 +222,7 @@ The SQL was also run against PGlite (Postgres in WASM) with stand-ins for Supaba
 
 ## Lessons Learned (Don't Repeat These)
 
+- A new table needs a grant to `authenticated`, not just row rules, or the app gets "permission denied". sql/19 left it out and 1.60 shipped with a Clinic Report nobody could open (Josh found it, 1.62). Two things hid it: the live trigger test ran with full database rights, and the offline mock has no permissions. Test a new table live as the team role (`begin; set local role authenticated; set local request.jwt.claims = '{"sub":"<uuid>","role":"authenticated"}'; select ...; rollback;`), and don't match error messages on a table name: say what the error actually is.
 - Don't make anything wait for the live connection that works over the normal one. The suggestion box waited for `S.live`, so on a network that blocks live updates (which the tracker otherwise handles) nothing was ever sent (Audit 3, C1).
 - When restoring after a failure, restore everything that was cleared. `readPdfInto` put back the old preview but not its file (Audit 3, C2).
 - A check that passes with the fix turned off proves nothing. 1.54's first place-holding checks used rows that sorted the same either way; the real test (patch154.py `run_hold`) was confirmed to fail without `holdPlaces`. For ordering fixes, run the test once with the fix removed.

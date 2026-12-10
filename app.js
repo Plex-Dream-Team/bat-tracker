@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.61";
+var APP_BUILD = "1.62";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -2040,8 +2040,15 @@ async function openReport(){
   openAuxHTML('<div class="sheet-head"><h2>Clinic Report</h2><button type="button" class="btn ghost" data-aux-close>Close</button></div><div id="crBody"><p class="hint">Loading the report…</p></div>');
   $("#auxDialog").classList.add("wide");
   try { CR.rows = await API.query("clinic_log", { order: "removed_at", desc: true }); CR.err = ""; }
-  catch(err){ CR.rows = null; CR.err = /clinic_log|relation|schema cache/i.test(errMsg(err)) ? "The Clinic Report isn't set up in the database yet." : "Couldn't load the report. " + errMsg(err); }
+  catch(err){ CR.rows = null; CR.err = crLoadError(errMsg(err)); }
   paintReport();
+}
+/* Patch 1.62: 1.60 called any error naming clinic_log "not set up", so a missing table permission (sql/19 forgot the
+   grant; sql/20 adds it) looked like a missing table. Permission errors now say so. */
+function crLoadError(m){
+  if (/permission denied|42501|not allowed|row-level security/i.test(m)) return "Your sign-in isn't allowed to read the Clinic Report. The database is missing a permission, so let Josh know.";
+  if (/schema cache|does not exist|42P01|PGRST205/i.test(m)) return "The Clinic Report isn't set up in the database yet.";
+  return "Couldn't load the report. " + m;
 }
 function crGroupOf(r){
   if (CR.view === "client"){

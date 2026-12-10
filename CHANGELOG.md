@@ -2,6 +2,16 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.62 (Dec 10, 2026, main, build 1.62)
+
+Fix for the Clinic Report (1.60). Josh removed an entry, opened the report as a test, and got "The Clinic Report isn't set up in the database yet." He asked whether that was a bug.
+
+- Cause: sql/19 made `clinic_log`, its trigger and its row rules, but never ran `grant select, delete on public.clinic_log to authenticated`. Every earlier table has its grant (01-schema, 09). So signed-in people got "permission denied for table clinic_log". The log itself was fine: his removal had written its line.
+- Why the message was wrong: `openReport` treated any error mentioning `clinic_log` as "not set up". New `crLoadError` sorts errors: permission errors say "Your sign-in isn't allowed to read the Clinic Report. The database is missing a permission, so let Josh know."; a missing table (schema cache, does not exist) still says "isn't set up"; anything else says "Couldn't load the report." plus the error.
+- Database: sql/20-clinic-log-grant.sql, applied through the connector after Josh approved it in chat (the first try was blocked pending his OK). Checked live as the team role in a rolled-back transaction: reads the 1 line.
+- Why 1.60's checks missed it: the live trigger test ran as the database owner, and the offline mock has no permissions. Lesson added to HANDOFF.md.
+- Tests: tests/patch162.py (7 checks, `ONLY=patch162`): a static check that every table created in sql/ is granted to `authenticated` somewhere in sql/ (confirmed it flags `clinic_log` with sql/20 removed), plus the four error messages and a normal open. Full suite 621 passed.
+
 ## Patch 1.61 (Dec 10, 2026, main, build 1.61)
 
 Backwards names, two fixes. Josh: "I went to reupload this pdf so it could be retained with this entry, but there was no recommendation to correct the donor name, even though it is clearly transposed". The lab's result had the name as "FIRST , LAST", so the comma flip gave last name first, and that's how the entry was saved.
