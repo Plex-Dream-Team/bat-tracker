@@ -2,6 +2,15 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.63 (Dec 11, 2026, main, build 1.63)
+
+Typing a saved collection site name fills its site code. Josh asked whether, when the PDF can't read the site and he types one that's already saved, the form fills "the city, state, the collection site code, all that information". It filled phone, city and email (focusout on `#fSiteName`, `siteFor` by name) but never the code, even though `sites.code` had it; only typing a code filled the name. Nothing in the changelog said that was deliberate.
+
+- The same focusout now also fills an empty `#fSiteCode` with the saved code (upper case) and calls `questFillForm(code)`, the same as typing a code, so Quest's name, city and phone follow. A code already in the box (from the PDF) is never replaced.
+- Phone, city and email from a saved site now use `setField`, so they get the light green filled-in tint like name and code (they were set without it before).
+- Discussed, not built: a Quest Site List search by name for sites never saved. Quest's names often don't match how clinics write theirs, so it would need a pick list. Claude recommended waiting unless Josh runs into it often; he said yes to the code fill only.
+- Tests: tests/patch163.py (8 checks, `ONLY=patch163`): typed name in any capitals fills code, city, phone and Quest's name; tint on all three; an existing code stays; a saved site without a code leaves it empty; an unknown name fills nothing. Full suite 629 passed.
+
 ## Patch 1.62 (Dec 10, 2026, main, build 1.62)
 
 Fix for the Clinic Report (1.60). Josh removed an entry, opened the report as a test, and got "The Clinic Report isn't set up in the database yet." He asked whether that was a bug.

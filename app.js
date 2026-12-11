@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.62";
+var APP_BUILD = "1.63";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -1925,7 +1925,10 @@ $("#entryDialog").addEventListener("focusout", function(ev){
   if (ev.target.id === "fDonor" && ev.target.value){ ev.target.value = fixName(ev.target.value); askName(); }
   if (ev.target.id === "fSitePhone" && ev.target.value) ev.target.value = fmtPhone(ev.target.value);
   if (ev.target.id === "fDob" && ev.target.value){ var d = parseDob(ev.target.value); if (d) ev.target.value = showDob(d); }
-  if (ev.target.id === "fSiteName" && ev.target.value){ var s = siteFor("", "", ev.target.value), ph = $("#fSitePhone"), ct = $("#fSiteCity"), em = $("#fSiteEmail"); if (s && ph && !ph.value && s.phone) ph.value = s.phone; if (s && ct && !ct.value && s.city) ct.value = s.city; if (s && em && !em.value && s.email) em.value = s.email; }
+  if (ev.target.id === "fSiteName" && ev.target.value){ var s = siteFor("", "", ev.target.value), ph = $("#fSitePhone"), ct = $("#fSiteCity"), em = $("#fSiteEmail"), cd = $("#fSiteCode"); if (s && ph && !ph.value && s.phone) setField("fSitePhone", s.phone); if (s && ct && !ct.value && s.city) setField("fSiteCity", s.city); if (s && em && !em.value && s.email) setField("fSiteEmail", s.email);
+    /* Patch 1.63 (Josh: when the PDF can't read the site and he types a saved one, fill "the collection site code, all that
+       information"): the saved code fills an empty Site Code, then the Quest lookup runs as if it were typed. */
+    if (s && cd && !cd.value && s.code){ setField("fSiteCode", s.code.toUpperCase()); if (typeof questFillForm === "function") questFillForm(s.code); } }
   if ((ev.target.id === "fSitePhone" || ev.target.id === "fSiteCode") && ev.target.value && $("#fSiteEmail") && !$("#fSiteEmail").value){ var s3 = ev.target.id === "fSitePhone" ? siteFor("", ev.target.value) : siteFor(ev.target.value); if (s3 && s3.email) $("#fSiteEmail").value = s3.email; }
   if (ev.target.id === "fSiteEmail" && ev.target.value) ev.target.value = fmtEmails(ev.target.value);
   if (ev.target.id === "fSiteCode" && ev.target.value && typeof questFillForm === "function") questFillForm(ev.target.value);

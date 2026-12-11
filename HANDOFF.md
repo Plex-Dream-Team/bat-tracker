@@ -1,6 +1,6 @@
 # BAT Tracker Handoff
 
-Snapshot as of Dec 10, 2026. Live version: Patch 1.62 (Dec 10, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
+Snapshot as of Dec 10, 2026. Live version: Patch 1.63 (Dec 11, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
 
 ## Start Here (for the New Chat)
 
@@ -45,6 +45,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 
 | Patch | Date | What |
 |---|---|---|
+| 1.63 | Dec 11, 2026 | Typing a saved collection site name also fills its site code (then Quest's details), plus phone, city and email; all show the filled-in tint |
 | 1.62 | Dec 10, 2026 | Fix: the Clinic Report said "isn't set up" because signed-in users had no permission to read the log (sql/20); permission errors now say so |
 | 1.61 | Dec 10, 2026 | Backwards names: asks again when a re-uploaded PDF gives back a name saved last name first; judged by Census name lists (names.js) |
 | 1.60 | Dec 10, 2026 | Clinic Report: every removed entry leaves a donor-free log line (site, client, dates, notes, escalated); report ranks sites or clients; Added by Mistake, Don't Count box |
@@ -59,7 +60,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 
 Older patches: the table at the end of CHANGELOG.md.
 
-Next patch number: 1.63.
+Next patch number: 1.64.
 
 ## Open Items and Parked Ideas
 
@@ -145,6 +146,7 @@ Next patch number: 1.63.
 - Site local time (1.56, Josh: "BUILD IT"): `siteTimeHTML(e)` adds a clock and the time now (e.g. "3:25 PM MT") after the city on each row, from the state in `cityOf(e)` via `siteZone`, never from ESP's zone (Josh, Dec 3: "ESP always defaults to central time regardless"). `TZ_STATE` gives each state its main zone; `TZ_CITY` lists well-known cities on the other side in split states (El Paso, Knoxville, Pensacola, Gary, Bowling Green, Rapid City and so on); any other city in a `TZ_SPLIT` state shows a "?" in gray, and the tooltip says "most of TX". Arizona uses Phoenix time (no daylight saving). Wraps under the city in narrow columns (1366), beside it at 1920. Updates with the 60-second tick. No city or no state, no time. Not in the CSV or search. To fix a wrong city, add it to `TZ_CITY` in lowercase.
 - Site city and state (1.17, 1.19; helps pick call times): typed once per site, or read off the CCF when a PDF is dropped and the site has no remembered city (the first "City, ST 12345" line after "G. Collection Site Address"; requiring that label keeps the employer's address out). Never overwrites typing. Saved on the entry (`site_city`) and the remembered site (`sites.city`); `cityOf` falls back to the site's. `fmtCity` tidies it. In the CSV, not searched. Saves go through `saveTolerant`, which drops a column the database lacks, retries, and says what wasn't kept. (full notes: Site City and State)
 - Site name and the Site Box (1.39, Josh: if the name or city can't be pulled, "it should be searching for it like it does with the DOB"): `siteFromCcf` reads name and city in one pass. The name is trusted only when the city on the same pass worked, so handwriting gibberish never fills in, and it fills only an empty Collection Site box. When either can't be read, `ED.siteMissing` is set and the preview's Site Box button (`#pvSite`, `ED.view`) zooms to `siteBox`; the button then switches back to Date of Birth. (full notes: Site Name and Site Box)
+- Typing a saved site name (1.63, Josh: when the PDF can't read the site, typing a saved one should fill "the collection site code, all that information"): on leaving Collection Site, `siteFor` by name (`norm`: ignores capitals, spaces, punctuation; the name must otherwise match, so the `#siteList` dropdown helps) fills only empty Site Code, phone, city and email, with the filled-in tint (`setField`). A filled code then runs `questFillForm`, exactly as typing the code does, so Quest's name replaces the typed one. Not built: searching the Quest Site List by name for sites never saved (Quest's names often differ from how clinics write theirs, so it would need a pick list; Claude suggested waiting unless Josh hits it often). Collector stays manual on purpose.
 - Passport ID was dropped (Sep 2026).
 - Supabase connector (Dec 3, 2026): Josh connected it knowing it gives admin access to the whole account, donor data included. Use it for the Suggestion Box, the database layout and migrations. Read entries only when Josh asks, and never paste donor details into the repo.
 - Welcome and reset emails (1.5): Admin Settings, Team makes a temporary password through the admin-only `admin_temp_password` function and opens a mailto email in Josh's Outlook. Supabase's free email only reaches its own team members, and Josh won't pay for SMTP. The password is shown once and never stored.
