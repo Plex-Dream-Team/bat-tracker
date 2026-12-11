@@ -10,6 +10,7 @@ Typing a saved collection site name fills its site code. Josh asked whether, whe
 - Phone, city and email from a saved site now use `setField`, so they get the light green filled-in tint like name and code (they were set without it before).
 - Discussed, not built: a Quest Site List search by name for sites never saved. Quest's names often don't match how clinics write theirs, so it would need a pick list. Claude recommended waiting unless Josh runs into it often; he said yes to the code fill only.
 - Tests: tests/patch163.py (8 checks, `ONLY=patch163`): typed name in any capitals fills code, city, phone and Quest's name; tint on all three; an existing code stays; a saved site without a code leaves it empty; an unknown name fills nothing. Full suite 629 passed.
+- Usage: about 950k weighted tokens, 25 steps (chat total 1.59M, growth 206k). Heavy for a small change: the chat sat overnight, so its saved copy expired and the whole conversation was loaded again, and the full suite ran twice (about 8 minutes each).
 
 ## Patch 1.62 (Dec 10, 2026, main, build 1.62)
 
