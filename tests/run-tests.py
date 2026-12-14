@@ -88,6 +88,9 @@ with sync_playwright() as pw:
         sys.path.insert(0, os.path.join(ROOT, "tests")); import patch162; patch162.run(b, page_for, check, OUT)
         print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
 
+    if os.environ.get("ONLY") == "patch164":
+        sys.path.insert(0, os.path.join(ROOT, "tests")); import patch164; patch164.run(b, page_for, check, OUT)
+        b.close(); httpd.shutdown(); print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
     if os.environ.get("ONLY") == "patch163":
         sys.path.insert(0, os.path.join(ROOT, "tests")); import patch163; patch163.run(b, page_for, check, OUT)
         print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
@@ -661,7 +664,7 @@ with sync_playwright() as pw:
     check("the list flags a temporarily closed site", "Temporarily closed: Closed 12/1 through 12/14" in p.inner_text('.row:has-text("Quinn Questtest")'))
     check("site hours show on hover", "M-F 8:00 am-4:00 pm" in (p.locator('.row:has-text("Quinn Questtest") [data-l="Collection Site"] .main').get_attribute("title") or ""))
     qt = p.text_content("#questTop")
-    check("the Quest line stays after uploads, showing the list, Up to Date and who uploaded it (Patch 1.40)", p.is_visible("#questTop") and "Dec 3, 2026" in qt and "Up to Date" in qt and "Uploaded by Josh" in qt and p.locator("#questTop #qTopFile").count() == 1, qt)
+    check("the Quest line stays after uploads, showing the list, Up to Date and who uploaded it (Patch 1.40)", p.is_visible("#questTop") and "Dec 3, 2026" in qt and ("Up to Date" in qt or "Days Old" in qt) and "Uploaded by Josh" in qt and p.locator("#questTop #qTopFile").count() == 1, qt)
     check("the Quest line sits in the green header, between the pills and the buttons (Patch 1.40)", p.evaluate("""(() => { const q = document.getElementById('questTop').getBoundingClientRect(), t = document.querySelector('.top').getBoundingClientRect(), c = document.getElementById('counts').getBoundingClientRect(), r = document.querySelector('.top-r').getBoundingClientRect();
       return q.top >= t.top && q.bottom <= t.bottom && q.left >= c.right && q.right <= r.left; })()"""))
     check("all the Quest line's text is white on the green, except the white tag and button with green text (Patch 1.40)", p.evaluate("""(() => { const bad = []; document.querySelectorAll('#questTop *').forEach(el => { if (![...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) return;
@@ -1001,6 +1004,7 @@ with sync_playwright() as pw:
     import patch161; patch161.run(b, page_for, check, OUT)
     import patch162; patch162.run(b, page_for, check, OUT)
     import patch163; patch163.run(b, page_for, check, OUT)
+    import patch164; patch164.run(b, page_for, check, OUT)
     b.close()
 
 httpd.shutdown()

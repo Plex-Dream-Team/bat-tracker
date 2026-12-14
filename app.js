@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.63";
+var APP_BUILD = "1.64";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -1969,7 +1969,7 @@ function paintMe(){
   $("#setBtn").hidden = !isAdmin();
   var ver = $("#meVer"); if (ver) ver.textContent = "Version " + APP_BUILD;
 }
-$("#meBtn").addEventListener("click", function(e){ e.stopPropagation(); var m = $("#meMenu"); m.hidden = !m.hidden; this.setAttribute("aria-expanded", String(!m.hidden)); });
+$("#meBtn").addEventListener("click", function(e){ e.stopPropagation(); var m = $("#meMenu"); m.hidden = !m.hidden; if (!m.hidden && S.session) $("#meUntil").textContent = "Signed in until " + clockText(sessionEndsAt()); this.setAttribute("aria-expanded", String(!m.hidden)); });
 document.addEventListener("click", function(e){ var m = $("#meMenu"); if (!m.hidden && !e.target.closest(".me")){ m.hidden = true; $("#meBtn").setAttribute("aria-expanded", "false"); } });
 $("#meMenu").addEventListener("click", function(e){
   var b = e.target.closest("[data-menu]"); if (!b) return;
@@ -2287,11 +2287,63 @@ $("#auxDialog").addEventListener("cancel", function(e){ if (PW_FORCED) e.prevent
 document.addEventListener("keydown", function(e){ if (e.key === "Escape" && PW_FORCED && $("#auxDialog").open) e.preventDefault(); });
 $("#auxDialog").addEventListener("close", function(){ if (PW_FORCED && !this.open){ this.showModal(); var f = $("#pw1"); if (f) f.focus(); } });
 
+/* ---------- sign-in time limit ---------- */
+/* Patch 1.64 (Josh, Dec 14: it "seems to just keep us logged in indefinitely, even if days or weeks have passed").
+   A sign-in ends SESSION_HOURS after the password was typed, on that computer only. Supabase's own session limit is a
+   paid feature, so the app does it. Someone mid-entry who is still typing gets up to SESSION_GRACE to finish. */
+var SESSION_HOURS = 10;
+var SESSION_MS = SESSION_HOURS * 3600000, SESSION_WARN = 10 * 60000, SESSION_GRACE = 30 * 60000, SESSION_ACTIVE = 5 * 60000;
+var SESS_ENDING = false;
+function tokenClaims(s){
+  try { return JSON.parse(atob(s.access_token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))) || {}; } catch(e){ return {}; }
+}
+/* Saved on this computer at Sign In. For a sign-in from before this patch it comes from the sign-in itself (amr holds
+   when the password was checked, and the hourly token refresh doesn't move it). fresh: they just typed the password. */
+function signedInAt(session, fresh){
+  var c = tokenClaims(session), id = c.session_id || (session.user && session.user.id) || "", rec = null;
+  try { rec = JSON.parse(lsGet("bat.signedIn", "null")); } catch(e){}
+  if (!fresh && rec && rec.id === id && rec.at) return rec.at;
+  var at = Date.now();
+  if (!fresh){ var t = (c.amr || []).map(function(m){ return m.timestamp * 1000; }).filter(Boolean); if (t.length) at = Math.min.apply(null, t); }
+  lsSet("bat.signedIn", JSON.stringify({ id: id, at: at }));
+  return at;
+}
+function sessionEndsAt(){ return signedInAt(S.session) + SESSION_MS; }
+function clockText(ms){ return new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }); }
+function sessionCheck(){
+  if (!S.session || SESS_ENDING) return;
+  var end = sessionEndsAt(), left = end - Date.now(), line = $("#outLine");
+  line.hidden = left > SESSION_WARN;
+  if (!line.hidden) $("#outTxt").textContent = left > 0
+    ? "You’ll be asked to sign in again at " + clockText(end) + ". Sign-ins last " + SESSION_HOURS + " hours."
+    : "Your " + SESSION_HOURS + " hours are up. Save what you’re working on, then you’ll be asked to sign in again.";
+  if (left > 0) return;
+  if (updateBusy() && Date.now() - UPD.last < SESSION_ACTIVE && left > -SESSION_GRACE) return;
+  timeOut();
+}
+async function endThisSignIn(){
+  lsSet("bat.timedOut", "1");
+  try { await (API.auth.endSession || API.auth.signOut)(); } catch(e){}
+}
+async function timeOut(){
+  SESS_ENDING = true;
+  document.body.style.visibility = "hidden";   /* donor details and open pop-ups come off the screen at once */
+  await endThisSignIn();
+  location.reload();
+}
+function showLogin(){
+  var out = lsGet("bat.timedOut", "") === "1", note = $("#liNote");
+  note.hidden = !out;
+  note.textContent = out ? "Sign-ins end after " + SESSION_HOURS + " hours to protect donor details. Please sign in again." : "";
+  $("#loginView").hidden = false;
+  setTimeout(function(){ $("#liEmail").focus(); }, 50);
+}
+
 /* ---------- sign in and start ---------- */
 $("#loginForm").addEventListener("submit", async function(e){
   e.preventDefault();
   var btn = $("#liBtn"), er = $("#liErr"); er.hidden = true; btn.disabled = true; btn.textContent = "Signing In…";
-  try { var s = await API.auth.signIn($("#liEmail").value.trim(), $("#liPw").value); await start(s); }
+  try { var s = await API.auth.signIn($("#liEmail").value.trim(), $("#liPw").value); signedInAt(s, true); lsSet("bat.timedOut", ""); await start(s); }
   catch(err){ er.textContent = /invalid/i.test(errMsg(err)) ? "That email and password don't match. Check them and try again." : errMsg(err); er.hidden = false; btn.disabled = false; btn.textContent = "Sign In"; }
 });
 var started = false;
@@ -2311,6 +2363,10 @@ async function start(session){
   catch(err){ $("#list").innerHTML = '<div class="empty"><h2>Couldn\'t load the tracker</h2><p>' + esc(errMsg(err)) + '</p><p><button type="button" class="btn" onclick="location.reload()">Try Again</button></p></div>'; return; }
   paintMe(); render();
   if (needsOwnPassword()) openPw(true);
+  setInterval(sessionCheck, 15000);
+  ["focus", "pageshow", "online"].forEach(function(t){ window.addEventListener(t, sessionCheck); });
+  document.addEventListener("visibilitychange", sessionCheck);
+  sessionCheck();
   if (window.suggInit) suggInit();
   API.subscribe(onLive);
   setInterval(function(){ if (!document.hidden) renderSoon(); }, 60000); /* ages tick over without a reload */
@@ -2332,7 +2388,9 @@ window.addEventListener("hashchange", function(){ if (started) route(); });
 document.addEventListener("DOMContentLoaded", async function boot(){
   try {
     var s = await API.auth.session();
-    if (s) await start(s); else { $("#loginView").hidden = false; setTimeout(function(){ $("#liEmail").focus(); }, 50); }
-  } catch(e){ $("#loginView").hidden = false; }
+    /* 1.64: an over-age sign-in is ended before anything from the tracker is loaded */
+    if (s && Date.now() - signedInAt(s) >= SESSION_MS){ await endThisSignIn(); s = null; }
+    if (s) await start(s); else showLogin();
+  } catch(e){ showLogin(); }
   API.auth.onChange(function(ev, session){ if (ev === "SIGNED_OUT" && started){ location.reload(); } if (session) S.session = session; });
 });

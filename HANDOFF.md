@@ -1,6 +1,6 @@
 # BAT Tracker Handoff
 
-Snapshot as of Dec 10, 2026. Live version: Patch 1.63 (Dec 11, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
+Snapshot as of Dec 14, 2026. Live version: Patch 1.64 (Dec 14, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
 
 ## Start Here (for the New Chat)
 
@@ -45,6 +45,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 
 | Patch | Date | What |
 |---|---|---|
+| 1.64 | Dec 14, 2026 | Sign-ins end 10 hours after the password is typed, on that computer only; a warning line 10 minutes before; the sign-in screen says why |
 | 1.63 | Dec 11, 2026 | Typing a saved collection site name also fills its site code (then Quest's details), plus phone, city and email; all show the filled-in tint |
 | 1.62 | Dec 10, 2026 | Fix: the Clinic Report said "isn't set up" because signed-in users had no permission to read the log (sql/20); permission errors now say so |
 | 1.61 | Dec 10, 2026 | Backwards names: asks again when a re-uploaded PDF gives back a name saved last name first; judged by Census name lists (names.js) |
@@ -54,13 +55,10 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 | 1.57 | Dec 9, 2026 | Simpler filtering: one Clear All Filters, x inside the search box, pills don't change the sort, pending is a plain count, N at This Site keeps other filters, Back to Previous View removed |
 | 1.56 | Dec 9, 2026 | Follow Up waits 2 days; New waits until 3 business days after collection; each site's local time beside its city |
 | 1.55 | Dec 9, 2026 | Back to Previous View after "N at This Site" restores filters, search, sort and your row |
-| 1.54 | Dec 9, 2026 | Site instructions: icon beside the phone, hover to read, click to edit, kept on the site; a worked-on row keeps its place in a filtered list |
-| 1.53 | Dec 9, 2026 | Test Reason read from the PDF, saved and shown; row labels Primary ID and Specimen ID; a row you work on stays in a filtered list a few minutes |
-| 1.52 | Dec 9, 2026 | Fix: turning a header pill on no longer clears the search and other filters |
 
 Older patches: the table at the end of CHANGELOG.md.
 
-Next patch number: 1.64.
+Next patch number: 1.65.
 
 ## Open Items and Parked Ideas
 
@@ -72,6 +70,7 @@ Next patch number: 1.64.
 - Possible later: real automatic emails would need custom email (SMTP) in Supabase. Josh won't pay, so welcome and reset emails go out from his Outlook (Patch 1.5).
 - Possible later: searching notes again. Dropped in Patch 1.42; Josh (Dec 4): "i don't think it's needed, but maybe will reconsider in the future". Don't push it.
 - Audit 3's third recommendation, declined by Josh (Dec 9: "The phone one isn't necessary"): site instructions and the local time's "?" explanation are hover-only on phones. Don't bring it up again. (The first two were built in 1.59.)
+- Possible later (offered with 1.64, not built): have the database itself refuse reads and writes from a sign-in older than 10 hours (access rules on the token's `amr` time), so it holds even against someone technical at an unlocked computer. A mistake there could lock everyone out, so test it as the team role first.
 - Possible later: a "mine" filter, follow-up reminders by email, client aliases (Josh says "APC" for American Packaging).
 - Possible later (1.49 proposal, not built): in Next Up, raise a clinic with several due entries as one call. Today the "N at This Site" flag shows instead.
 
@@ -95,6 +94,7 @@ Next patch number: 1.64.
 
 - Search bar stays on screen (1.39, Josh wanted it "accessible from wherever we are on the page"). At 700px and wider the filter bar sticks under the green header and the column headings under the bar. Phones scroll normally, because the wrapped bar would cover most of the list.
 - Not a Claude artifact (Dec 2 to 3): artifacts need Claude sign-ins to save, and Mayra has no Claude plan. Josh wanted logins that don't depend on Claude accounts, so it's a normal website with Supabase logins.
+- Sign-in time limit (1.64, Josh, Dec 14: "it seems to just keep us logged in indefinitely"; he suggested 10 hours): `SESSION_HOURS` in app.js. Counted from when the password was typed, not from last use, so a work day fits and each morning starts with a sign-in. `signedInAt` keeps the time in localStorage `bat.signedIn` (by session id); older sign-ins use the token's `amr` time. `sessionCheck` (every 15 seconds, on focus, online and tab return) shows `#outLine` for the last 10 minutes, then ends it, waiting up to 30 minutes for someone mid-entry who touched the computer in the last 5. An over-age sign-in is ended at load before any data is read. `API.auth.endSession` uses `scope: "local"`, because a plain `signOut` signs the person out of every computer (the name menu's Sign Out still does that), and removes the saved sign-in by hand for when there's no network. `bat.timedOut` shows the reason on the sign-in card (`showLogin`, `#liNote`). The app enforces this, not the database: Supabase's session limit is a paid feature.
 - Logins are created by Josh in Supabase with a temporary password. On first sign-in a "Choose Your Own Password" screen opens and can't be closed until they pick one (1.1, 1.45), which sets `pw_set` in the login's user metadata. Later changes: name menu, Change Password. Public sign-up is off in Supabase (Josh confirmed Dec 6, 2026). It must stay off, because every signed-in account can read everything.
 - Quest Site List (1.28, quest.js; Quest emails its whole site network weekly). Anyone can upload the zip or .xlsx from the name menu, the green header (`#questTop`) or, under 1321px (1121px before 1.49, when the four count pills needed the room), the bar below the list (`#questBar`); `paintQuestStale` paints both. The upload spot is always shown "but with safeguards" (Josh, 1.30): the same or an older list is refused and names who uploaded the current one (`quest_imports.list_date` is unique), and past 8 days it turns amber. Header text there is solid white, 13px or larger (Josh: "easily readable over the green bar"). Quest's name for a code wins everywhere a site name shows (Josh's choice, `siteName(e)`); an import also renames remembered sites by code and fills empty phones and cities, keeping emails. Typing a site code or dropping a PDF fills name, phone and city. Dropped and temporarily closed sites are flagged under the site name. Quest's file is confidential (staff and clients who need it): it lives only in quest_sites and quest_imports and must never go in the repo, the kit or a chat-built SQL file; .gitignore blocks *.zip and CollSite*. The Dec 3 list is in (5,467 sites including 26 removed). (full notes: Quest Site List)
 - Reading Quest's file (`readQuestFile`): unzip with fflate, then parse the xlsx XML directly. Quest prefixes every tag ("x:row") and leaves out column letters, so cells go by position and columns by header name (`QUEST_COLS`). The list date comes from the file name (CollSite_Export_YYYYMMDD).
@@ -188,7 +188,7 @@ Push to `main`; Pages serves it at https://plex-dream-team.github.io/bat-tracker
 
 `python3 tests/run-tests.py` serves the repo locally and runs the real app against `tests/mock-api.js`, an in-memory database that copies the triggers and admin-only rules (576 checks as of 1.59). Screenshots go to `tests/out/`; look at them.
 
-- `ONLY=audit2` runs just tests/audit2.py (about 30 seconds); `ONLY=patch147` just the Primary ID and Clear Search checks; `ONLY=patch148` the results PDF, donor name and form button checks; `ONLY=patch156` follow-up timing and site local time; `ONLY=patch157` the simpler filtering; `ONLY=audit3` Audit 3's fixes and helper edge cases; `ONLY=patch159` counts that follow filters and the specimen rule; `ONLY=patch154` the site instructions; `ONLY=patch149` the follow-up priority and header pill checks (1.50's second-click checks are in there too).
+- `ONLY=patch164` the sign-in time limit (includes the real sign-in library against a fake server); `ONLY=audit2` runs just tests/audit2.py (about 30 seconds); `ONLY=patch147` just the Primary ID and Clear Search checks; `ONLY=patch148` the results PDF, donor name and form button checks; `ONLY=patch156` follow-up timing and site local time; `ONLY=patch157` the simpler filtering; `ONLY=audit3` Audit 3's fixes and helper edge cases; `ONLY=patch159` counts that follow filters and the specimen rule; `ONLY=patch154` the site instructions; `ONLY=patch149` the follow-up priority and header pill checks (1.50's second-click checks are in there too).
 - `SAMPLE_PDF=<path>` adds the PDF autofill checks and prints how the DOB was found and how long it took.
 - `python3 tests/live-reconnect.py <repo> drop|close|refuse 60` checks the live connection with the real Supabase library against a fake server. Run it after touching `API.subscribe`, `onLive` or `liveWatch`.
 - `window.__MOCK__.noDobCol = true` or `missingCols = ['entries.site_city']` acts like a migration hasn't run.
@@ -220,7 +220,7 @@ The SQL was also run against PGlite (Postgres in WASM) with stand-ins for Supaba
   - Admin: `renderSettings`, `teamRowHTML`, `openWelcome`, `createWelcome`, `welcomeEmail`.
 - sugg.js: the suggestion box (see the skill), plus `reviewText`, `applyDoneNotes`, `openMarkDone`, `ASSETS` (storage shim), `shotSrc` (signed links).
 - Updates (app.js, after the Refresh code): `UPD`, `checkForUpdate`, `updateBusy`, `tryUpdate`, `doReload` (tests replace it to count reloads), `paintUpdate`, `#updLine`/`#updNow` in index.html, `version.json` at the repo root. sessionStorage `bat.updTried`.
-- localStorage: `bat.sort.<user id>` (per person, e.g. `client:desc`; plain `bat.sort` is the pre-1.8 fallback), `bat.sk`, `bat.sugg` (outbox), `bat.drafts`. Supabase keeps the login session.
+- localStorage: `bat.sort.<user id>` (per person, e.g. `client:desc`; plain `bat.sort` is the pre-1.8 fallback), `bat.sk`, `bat.sugg` (outbox), `bat.drafts`, `bat.signedIn`, `bat.timedOut` (1.64). Supabase keeps the login session.
 
 ## Lessons Learned (Don't Repeat These)
 

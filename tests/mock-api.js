@@ -58,6 +58,7 @@
       session: async function(){ return window.__MOCK_SIGNED_OUT__ ? null : { user: ME }; },
       signIn: async function(email, pw){ if (pw !== "password1") throw new Error("Invalid login credentials"); window.__MOCK_SIGNED_OUT__ = false; return { user: ME }; },
       signOut: async function(){ window.__MOCK_SIGNED_OUT__ = true; },
+      endSession: async function(){ window.__MOCK_SIGNED_OUT__ = true; try { sessionStorage.setItem("mock.ended", "1"); } catch(e){} },
       setPassword: async function(){ ME.user_metadata.pw_set = true; window.__MOCK_PW_SET__ = true; },
       onChange: function(){}
     },

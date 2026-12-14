@@ -26,6 +26,12 @@
       session: async function(){ var r = await sb.auth.getSession(); return r.data && r.data.session; },
       signIn: async function(email, password){ var r = await sb.auth.signInWithPassword({ email: email, password: password }); if (r.error) throw r.error; return r.data.session; },
       signOut: async function(){ await sb.auth.signOut(); },
+      /* Patch 1.64: ends the sign-in on this computer only (a plain signOut ends it on every computer). With no network
+         (a computer just waking up) the library keeps the saved sign-in, so it's removed by hand as well. */
+      endSession: async function(){
+        try { await Promise.race([sb.auth.signOut({ scope: "local" }), new Promise(function(r){ setTimeout(r, 5000); })]); } catch(e){}
+        try { localStorage.removeItem(sb.auth.storageKey); } catch(e){}
+      },
       setPassword: async function(pw){ var r = await sb.auth.updateUser({ password: pw, data: { pw_set: true } }); if (r.error) throw r.error; },
       onChange: function(fn){ sb.auth.onAuthStateChange(function(ev, session){ fn(ev, session); }); }
     },

@@ -475,6 +475,8 @@ details.pz[open] summary{margin-bottom:8px}
 .login-card form{display:flex;flex-direction:column;gap:12px}
 .login-card .fld input{min-height:42px}
 .login-card .btn{min-height:44px}
+.li-note{margin:0;padding:10px 12px;border-radius:10px;background:var(--tint);color:var(--ink);font-size:14px;line-height:1.45}
+.li-note[hidden]{display:none}
 
 /* settings */
 .tabs{display:flex;gap:3px;background:var(--bg);padding:3px;border-radius:10px}
@@ -652,6 +654,7 @@ dialog.sheet.wide{width:min(820px, calc(100vw - 24px))}
   <div class="login-card">
     <img src="logo.png" alt="Plexus Global" class="login-logo" width="368" height="97">
     <div class="login-title"><h1>BAT Tracker</h1><p class="hint">Drug Screening · Missing breath alcohol results</p></div>
+    <p class="li-note" id="liNote" role="status" hidden></p>
     <form id="loginForm" autocomplete="on">
       <div class="fld"><label class="lbl" for="liEmail">Work Email</label><input id="liEmail" type="email" autocomplete="username" required></div>
       <div class="fld"><label class="lbl" for="liPw">Password</label><input id="liPw" type="password" autocomplete="current-password" required></div>
@@ -683,7 +686,7 @@ dialog.sheet.wide{width:min(820px, calc(100vw - 24px))}
             <button type="button" role="menuitem" data-menu="export">Download a Copy (CSV)</button>
             <button type="button" role="menuitem" data-menu="pw">Change Password</button>
             <button type="button" role="menuitem" data-menu="out">Sign Out</button>
-            <div class="ver" id="meVer"></div>
+            <div class="ver" id="meUntil"></div><div class="ver" id="meVer"></div>
           </div>
         </div>
       </div>
@@ -711,7 +714,7 @@ dialog.sheet.wide{width:min(820px, calc(100vw - 24px))}
       <span class="sp"></span>
       <button type="button" class="btn primary" id="addBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add Entry</button>
     </div>
-    <div class="sub-bar"><p class="upd" id="updLine" role="status" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg><span>A new version of the tracker is ready. Press <b data-hard-text>Ctrl + F5</b> now, or it’ll switch over on its own when you’re not busy.</span><button type="button" class="btn small primary" id="updNow">Update Now</button></p><p class="result-n" id="resultN"></p><p class="sync" id="syncLine"><span class="dot" aria-hidden="true"></span><span id="syncTxt"></span></p>
+    <div class="sub-bar"><p class="upd" id="outLine" role="status" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span id="outTxt"></span></p><p class="upd" id="updLine" role="status" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg><span>A new version of the tracker is ready. Press <b data-hard-text>Ctrl + F5</b> now, or it’ll switch over on its own when you’re not busy.</span><button type="button" class="btn small primary" id="updNow">Update Now</button></p><p class="result-n" id="resultN"></p><p class="sync" id="syncLine"><span class="dot" aria-hidden="true"></span><span id="syncTxt"></span></p>
       <div class="hard" id="hardRefresh"><p><b>Want to be sure you’re on the latest?</b> <span>Press</span> <span class="keys" id="hardKeys"><kbd>Ctrl</kbd><span class="kplus">+</span><kbd>F5</kbd></span> <span>to reload the newest version and everyone’s latest changes. Updates also arrive on their own.</span></p></div></div>
     <div class="list" id="list"><div class="loading">Loading the tracker…</div></div>
     <div class="q-bar" id="questBar" hidden></div>
@@ -727,13 +730,13 @@ dialog.sheet.wide{width:min(820px, calc(100vw - 24px))}
 
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button type="button" id="toastAct" hidden></button></div>
 
-<script src="config.js?v=1.63"></script>
+<script src="config.js?v=1.64"></script>
 <script src="vendor/supabase.js"></script>
 <script src="vendor/pdf.min.js"></script>
-<script src="api.js?v=1.63"></script>
-<script src="names.js?v=1.63"></script>
-<script src="app.js?v=1.63"></script>
-<script src="quest.js?v=1.63"></script>
-<script src="sugg.js?v=1.63"></script>
+<script src="api.js?v=1.64"></script>
+<script src="names.js?v=1.64"></script>
+<script src="app.js?v=1.64"></script>
+<script src="quest.js?v=1.64"></script>
+<script src="sugg.js?v=1.64"></script>
 </body>
 </html>
