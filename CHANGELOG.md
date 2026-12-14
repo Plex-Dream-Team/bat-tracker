@@ -13,6 +13,8 @@ Josh: "the BAT tracker should require a re-login after a certain period of time.
 - Dropped: Supabase's own session limit (paid plan); counting from last activity (a shared desktop in use would never ask); plain `signOut` for the timer (it signs the person out of every computer).
 - Tests: tests/patch164.py (mock, plus the real supabase-js against a fake server, online and offline). Also fixed a Quest header check in run-tests.py that started failing once the sample list's date was more than 8 days old. 650 pass.
 
+Usage: about 450k weighted tokens, 10 steps (chat total 590k, growth 61k).
+
 ## Patch 1.63 (Dec 11, 2026, main, build 1.63)
 
 Typing a saved collection site name fills its site code. Josh asked whether, when the PDF can't read the site and he types one that's already saved, the form fills "the city, state, the collection site code, all that information". It filled phone, city and email (focusout on `#fSiteName`, `siteFor` by name) but never the code, even though `sites.code` had it; only typing a code filled the name. Nothing in the changelog said that was deliberate.
