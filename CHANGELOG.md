@@ -16,6 +16,8 @@ Josh: "Let's do our weekly bug audit". Focus: everything changed since Audit 3 (
 - Doors check: nothing new. Quest Site List has two ways in (name menu, and the header block or the bar below the list), which Josh chose (1.30, 1.40).
 - Tests: new tests/audit4.py (`run`: D2 and D3, 12 checks; `run_tabs`: D1, 5 checks with the real library), `ONLY=audit4`, and in the full run. Confirmed failing on 1.64 before the fixes. Full suite 667 passed.
 
+Usage: about 1.75M weighted tokens, 44 steps (chat total 1.94M, growth 136k). Similar to Audit 3 (1.78M): an audit reads a lot of code and logs, and the full suite ran twice (before and after).
+
 ## Patch 1.64 (Dec 14, 2026): sign-ins end after 10 hours
 
 Josh: "the BAT tracker should require a re-login after a certain period of time. Maybe after 10 hours? Currently it seems to just keep us logged in indefinitely, even if days or weeks have passed."
