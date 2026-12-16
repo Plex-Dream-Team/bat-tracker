@@ -2,6 +2,20 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.65 (Dec 16, 2026): Audit 4, the weekly bug audit
+
+Josh: "Let's do our weekly bug audit". Focus: everything changed since Audit 3 (1.59 to 1.64), plus the live database and Supabase's logs. Read the 1.59 to 1.64 code (sign-in limit, Clinic Report, specimen rule, site name fill, backwards names), api.js, the entry triggers, and the last 24 hours of Supabase logs. Each bug below was reproduced on 1.64 with its check in tests/audit4.py first, then fixed.
+
+- D1 (medium) two tabs could cut off someone mid-entry at the 10-hour mark. 1.64's grace (up to 30 more minutes while someone is typing) only looked at the tab it ran in. An idle second tab ended the sign-in for the computer, supabase-js told the busy tab (BroadcastChannel SIGNED_OUT), and `onChange` reloaded it, losing the half-typed entry. Now each tab posts `bat.typing` ({tab, at}) from `sessionCheck` while it's busy (`updateBusy()` and touched in the last 5 minutes), clears its own when it isn't, and every tab waits while another tab's post is under `SESSION_TYPING` (90 s, because a hidden tab checks only once a minute). `TAB_ID` is random per page load. The 30-minute ceiling still applies. Checked with the real supabase-js in two tabs against a fake server (`run_tabs`).
+- D2 (low) a removal could quietly miss the Clinic Report. Ticking "Added by Mistake, Don't Count" saved `skip_log` before the delete; if the delete then failed, the flag stayed, and the next Result In (box unticked) wasn't counted. `confirmResultIn` now always sends `skip_log` (true or false) when the column exists.
+- D3 (medium, waiting to happen) two saved clinics with the same name got mixed up. `siteFor` fell back to the first saved site with a matching name. Quest's network has 49 names shared by 363 sites (Dec 16), so this was a matter of time: typing a shared name filled the wrong clinic's code, phone, city and email (1.63); an entry for a same-named clinic not saved yet showed the other one's city, email and site instructions; and saving it overwrote the other clinic's city and email (`rememberSite`) instead of remembering a new site. Now the name match counts only when exactly one saved site has that name, and never when the codes differ (`sitesNamed`). In the form, a shared name fills nothing and a note under Collection Site says "2 saved sites have this name. Type the Site Code to fill in the rest." (`#siteSame`, `paintSiteSame`, styled like the client note). No two saved sites share a name today, so nothing in the live data was affected.
+- Checked and fine: the 10-hour limit at load, offline, and with the token refresh; the specimen rule and its message; the Clinic Report's grouping, ranges, averages and CSV; backwards-name re-upload; the 1.63 fill with a code already present.
+- Live database (counts only): 15 entries, 44 history lines, 0 orphaned notes, 0 duplicate specimen IDs, 0 missing or future dates, 15 PDFs linked, 0 links without a file, 0 leftover files, 0 SSN-shaped Primary IDs, 0 unknown accounts or statuses, 0 entries flagged Don't Count, 19 sites with no duplicate codes, phones or names, Quest list of Dec 14, 0 orphaned screenshots, 0 people on a temporary password. Clinic log: 1 line (Josh's Dec 10 test); the counts show no other removals since then, so nothing was lost. Supabase advisors: only the known ones.
+- Logs (last 24 hours): one failed cleanup sweep (storage list, 400) at 2:41 PM Dec 15, sent 0.4 seconds before its sign-in token expired; the next sweep 30 minutes later worked. Harmless. A hidden tab's live connection reconnects about every 5 minutes (Chrome slows background timers); the tab refreshes everything when it's shown again, so nothing is missed.
+- Noted, not changed: the server keeps sign-ins the app has ended on a computer that hasn't opened the tracker since (5 on Dec 16, the oldest from Dec 3). The computer itself has forgotten them, or will at its next load. The parked database-side limit (Open Items) would clean these up too.
+- Doors check: nothing new. Quest Site List has two ways in (name menu, and the header block or the bar below the list), which Josh chose (1.30, 1.40).
+- Tests: new tests/audit4.py (`run`: D2 and D3, 12 checks; `run_tabs`: D1, 5 checks with the real library), `ONLY=audit4`, and in the full run. Confirmed failing on 1.64 before the fixes. Full suite 667 passed.
+
 ## Patch 1.64 (Dec 14, 2026): sign-ins end after 10 hours
 
 Josh: "the BAT tracker should require a re-login after a certain period of time. Maybe after 10 hours? Currently it seems to just keep us logged in indefinitely, even if days or weeks have passed."
@@ -1018,6 +1032,7 @@ Moved from HANDOFF.md in Patch 1.44, word for word.
 
 | Patch | Date | What |
 |---|---|---|
+| 1.55 | Dec 9, 2026 | Back to Previous View after "N at This Site" restores filters, search, sort and your row |
 | 1.38 | Dec 4, 2026 | Active header pill filled in with a check; Clear Filters pill when any filter is on |
 | 1.37 | Dec 4, 2026 | Header pills are clickable: pending shows all, need follow-up turns on that filter |
 | 1.36 | Dec 4, 2026 | A note takes an entry out of Needs Follow-Up for 2 business days (adjustable), with a "Back in…" date |

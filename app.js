@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.64";
+var APP_BUILD = "1.65";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -224,11 +224,24 @@ function resolveClient(raw){
   if (lk.length > 1 && lk.length <= 6) return { state:"pick", list:lk };
   return { state:"none" };
 }
+/* Audit 4 (D3): by name only when exactly one saved site has that name, and never one whose code is different. Quest
+   has hundreds of sites sharing a name ("Concentra"), and the first match used to win: a second clinic with the same name
+   showed the first one's city, email and instructions, and saving it overwrote the first one's city and email. */
+function sitesNamed(name){ var n = norm(name); return n ? S.sites.filter(function(s){ return norm(s.name) === n; }) : []; }
+function paintSiteSame(){
+  var el = $("#siteSame"), nm = $("#fSiteName"), cd = $("#fSiteCode"); if (!el || !nm) return;
+  var n = sitesNamed(nm.value).length, show = n > 1 && !(cd && cd.value.trim());
+  el.hidden = !show;
+  el.textContent = show ? n + " saved sites have this name. Type the Site Code to fill in the rest." : "";
+}
 function siteFor(code, phone, name){
-  var c = String(code || "").trim().toUpperCase(), p = fmtPhone(phone), n = norm(name);
-  return (c && S.sites.find(function(s){ return s.code && s.code.toUpperCase() === c; })) ||
-         (p && p.length === 12 && S.sites.find(function(s){ return s.phone === p; })) ||
-         (n && S.sites.find(function(s){ return norm(s.name) === n; })) || null;
+  var c = String(code || "").trim().toUpperCase(), p = fmtPhone(phone);
+  var hit = (c && S.sites.find(function(s){ return s.code && s.code.toUpperCase() === c; })) ||
+            (p && p.length === 12 && S.sites.find(function(s){ return s.phone === p; }));
+  if (hit) return hit;
+  var same = sitesNamed(name);
+  if (same.length !== 1 || (c && same[0].code && same[0].code.toUpperCase() !== c)) return null;
+  return same[0];
 }
 /* Patch 1.17: "elk grove village il" or "ELK GROVE VILLAGE, IL" -> "Elk Grove Village, IL" */
 function fmtCity(s){
@@ -925,7 +938,9 @@ async function confirmResultIn(id){
   var e = S.entries.find(function(x){ return x.id === id; }), name = (e && e.donor_name) || "the entry";
   var skip = !!($("#riSkip") && $("#riSkip").checked);
   try {
-    if (skip) await API.update("entries", id, { skip_log: true });   /* 1.60: the database's log trigger leaves it out */
+    /* 1.60: the database's log trigger leaves it out. Audit 4 (D2): sent either way, because a ticked try whose delete
+       failed left skip_log on, and the next removal (box unticked) was then quietly left out of the Clinic Report */
+    if (skip || (e && "skip_log" in e)) await API.update("entries", id, { skip_log: skip });
     await API.remove("entries", id);
     $("#auxDialog").close();
     var row = $('.row[data-id="' + id + '"]'); if (row) row.style.opacity = ".15";
@@ -1147,7 +1162,7 @@ function openEntry(id, focus){
         '<div class="fld"><label class="lbl" for="fReason">Test Reason <span class="opt">Optional</span></label><input id="fReason" list="reasonList" autocomplete="off" value="' + esc(e ? e.test_reason || "" : "") + '" placeholder="Random"><datalist id="reasonList">' + TEST_REASONS.map(function(r){ return '<option value="' + r + '">'; }).join("") + '</datalist></div>' +
         '<div class="fld"><label class="lbl" for="fStatusEd">Status</label><select id="fStatusEd">' + stOpts + '</select></div>' +
         '<div class="fld full"><label class="lbl" for="fClientEd">Client</label><input id="fClientEd" list="clList" autocomplete="off" placeholder="Account number or client name" value="' + esc(e ? (e.client_name ? e.client_name + (e.client_account ? " (" + e.client_account + ")" : "") : e.client_account) : "") + '"><datalist id="clList">' + clOpts + '</datalist><div id="clRes" class="cl-res"></div></div>' +
-        '<div class="fld"><label class="lbl" for="fSiteName">Collection Site</label><input id="fSiteName" list="siteList" autocomplete="off" value="' + esc(e ? e.site_name : "") + '"><datalist id="siteList">' + siteOpts + '</datalist></div>' +
+        '<div class="fld"><label class="lbl" for="fSiteName">Collection Site</label><input id="fSiteName" list="siteList" autocomplete="off" value="' + esc(e ? e.site_name : "") + '"><datalist id="siteList">' + siteOpts + '</datalist><div id="siteSame" class="cl-res" hidden></div></div>' +
         fld("fSiteCity", "Site City, State", e && cityOf(e), "Elk Grove Village, IL") +
         fld("fSitePhone", "Site Phone", e && e.site_phone, "") +
         fld("fSiteEmail", "Site Email", e && emailOf(e), "results@clinicname.com") +
@@ -1928,10 +1943,13 @@ $("#entryDialog").addEventListener("focusout", function(ev){
   if (ev.target.id === "fSiteName" && ev.target.value){ var s = siteFor("", "", ev.target.value), ph = $("#fSitePhone"), ct = $("#fSiteCity"), em = $("#fSiteEmail"), cd = $("#fSiteCode"); if (s && ph && !ph.value && s.phone) setField("fSitePhone", s.phone); if (s && ct && !ct.value && s.city) setField("fSiteCity", s.city); if (s && em && !em.value && s.email) setField("fSiteEmail", s.email);
     /* Patch 1.63 (Josh: when the PDF can't read the site and he types a saved one, fill "the collection site code, all that
        information"): the saved code fills an empty Site Code, then the Quest lookup runs as if it were typed. */
-    if (s && cd && !cd.value && s.code){ setField("fSiteCode", s.code.toUpperCase()); if (typeof questFillForm === "function") questFillForm(s.code); } }
+    if (s && cd && !cd.value && s.code){ setField("fSiteCode", s.code.toUpperCase()); if (typeof questFillForm === "function") questFillForm(s.code); }
+    paintSiteSame(); }
+  if (ev.target.id === "fSiteName" && !ev.target.value) paintSiteSame();
   if ((ev.target.id === "fSitePhone" || ev.target.id === "fSiteCode") && ev.target.value && $("#fSiteEmail") && !$("#fSiteEmail").value){ var s3 = ev.target.id === "fSitePhone" ? siteFor("", ev.target.value) : siteFor(ev.target.value); if (s3 && s3.email) $("#fSiteEmail").value = s3.email; }
   if (ev.target.id === "fSiteEmail" && ev.target.value) ev.target.value = fmtEmails(ev.target.value);
   if (ev.target.id === "fSiteCode" && ev.target.value && typeof questFillForm === "function") questFillForm(ev.target.value);
+  if (ev.target.id === "fSiteCode") paintSiteSame();
   if ((ev.target.id === "fSitePhone" || ev.target.id === "fSiteCode") && ev.target.value && $("#fSiteCity") && !$("#fSiteCity").value){ var s2 = ev.target.id === "fSitePhone" ? siteFor("", ev.target.value) : siteFor(ev.target.value); if (s2 && s2.city) $("#fSiteCity").value = s2.city; }
   if (ev.target.id === "fSiteCity" && ev.target.value) ev.target.value = fmtCity(ev.target.value);
 });
@@ -2294,6 +2312,7 @@ $("#auxDialog").addEventListener("close", function(){ if (PW_FORCED && !this.ope
 var SESSION_HOURS = 10;
 var SESSION_MS = SESSION_HOURS * 3600000, SESSION_WARN = 10 * 60000, SESSION_GRACE = 30 * 60000, SESSION_ACTIVE = 5 * 60000;
 var SESS_ENDING = false;
+var SESSION_TYPING = 90000, TAB_ID = Math.random().toString(36).slice(2);   /* Audit 4 (D1): another tab's "typing here" lasts 90 s (a hidden tab checks only once a minute) */
 function tokenClaims(s){
   try { return JSON.parse(atob(s.access_token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))) || {}; } catch(e){ return {}; }
 }
@@ -2317,8 +2336,16 @@ function sessionCheck(){
   if (!line.hidden) $("#outTxt").textContent = left > 0
     ? "You’ll be asked to sign in again at " + clockText(end) + ". Sign-ins last " + SESSION_HOURS + " hours."
     : "Your " + SESSION_HOURS + " hours are up. Save what you’re working on, then you’ll be asked to sign in again.";
+  /* Audit 4 (D1): the grace for someone still typing used to count only this tab, so an idle second tab ended the sign-in
+     for the whole computer and the library signed the busy tab out with it, losing the half-typed entry. Each tab now
+     posts "typing here" (bat.typing) while it's busy, and every tab waits while a recent one is there. */
+  var here = updateBusy() && Date.now() - UPD.last < SESSION_ACTIVE, typing = null;
+  try { typing = JSON.parse(lsGet("bat.typing", "null")); } catch(e){}
+  if (here) lsSet("bat.typing", JSON.stringify({ tab: TAB_ID, at: Date.now() }));
+  else if (typing && typing.tab === TAB_ID){ try { localStorage.removeItem("bat.typing"); } catch(e){} typing = null; }
   if (left > 0) return;
-  if (updateBusy() && Date.now() - UPD.last < SESSION_ACTIVE && left > -SESSION_GRACE) return;
+  var elsewhere = typing && typing.tab !== TAB_ID && Date.now() - typing.at < SESSION_TYPING;
+  if ((here || elsewhere) && left > -SESSION_GRACE) return;
   timeOut();
 }
 async function endThisSignIn(){
