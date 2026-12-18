@@ -2,6 +2,20 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.68 (Dec 18, 2026): Clinic Notes replace Site Instructions
+
+Josh: "Now that we have clinic notes, this can probably replace site instructions. unless you can think of a separate purpose for both. but anything that is currently in site instructions would need to be moved over to clinic notes. let me know if you can think of any reason to not make this change".
+
+- Checked the live data first: 0 of 19 saved sites had an instruction (and no clinic notes yet), so nothing needed moving and there's no database change. The feature had been out since Dec 9 without being used.
+- Removed: the info icon beside the phone, its Site Instructions pop-up, and the Site Instructions box in Site Details. The faint clinic note icon now sits alone beside the phone.
+- The Clinic Notes box now says it's for how to get through, who to ask for and what they're like to work with; its example is "Select option 4, then ask to be transferred to the lab."
+- Reasons against, told to Josh, neither enough to stop it: an instruction could be corrected by anyone, while a note is edited only by its author; and an instruction was always on the hover card, while notes show only the newest three. A pinned note is the fix if that comes up (parked in HANDOFF).
+- `sites.instructions` is left in the database, empty and unused, instead of being dropped: a tab still on 1.67 would have hit errors saving a site.
+- Code removed: `INFO_SVG`, `siteInstrOn`, `instrOf`, `siBtnHTML`, `openSiteInstr`, `saveSiteInstr`, `SI_SAVING`, `.si-btn`, `.phone-i`, `#csInstr`. Kept, because Clinic Notes uses it: the `#siTip` hover card (`showSiTip`, `.si-tip*`).
+- Tests: new tests/patch168.py (`ONLY=patch168`). patch154.py keeps only its row-holding checks. Full suite 771 passed.
+
+Usage: about 245k weighted tokens, 5 steps (chat total 375k, growth 67k). Much lighter than 1.67 (890k): mostly removal, and no database change.
+
 ## Patch 1.67 (Dec 18, 2026): Collection Sites and Clinic Notes
 
 Two suggestions, built together because both are about the clinic rather than an entry.
@@ -1066,6 +1080,7 @@ Moved from HANDOFF.md in Patch 1.44, word for word.
 
 | Patch | Date | What |
 |---|---|---|
+| 1.58 | Dec 9, 2026 | Audit 3: 5 fixes (suggestions send without live updates, a bad second PDF keeps the first, new entries stay in a filtered list, kept rows follow a new sort, a pill at zero stays while on) |
 | 1.57 | Dec 9, 2026 | Simpler filtering: one Clear All Filters, x inside the search box, pills don't change the sort, pending is a plain count, N at This Site keeps other filters, Back to Previous View removed |
 | 1.56 | Dec 9, 2026 | Follow Up waits 2 days; New waits until 3 business days after collection; each site's local time beside its city |
 | 1.55 | Dec 9, 2026 | Back to Previous View after "N at This Site" restores filters, search, sort and your row |

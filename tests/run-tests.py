@@ -65,7 +65,7 @@ with sync_playwright() as pw:
         print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
 
     if os.environ.get("ONLY") == "patch154":
-        sys.path.insert(0, os.path.join(ROOT, "tests")); import patch154; patch154.run(b, page_for, check, OUT); patch154.run_hold(b, page_for, check, OUT)
+        sys.path.insert(0, os.path.join(ROOT, "tests")); import patch154; patch154.run_hold(b, page_for, check, OUT)
         print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
 
     if os.environ.get("ONLY") == "patch157":
@@ -95,6 +95,9 @@ with sync_playwright() as pw:
         sys.path.insert(0, os.path.join(ROOT, "tests")); import patch163; patch163.run(b, page_for, check, OUT)
         print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
 
+    if os.environ.get("ONLY") == "patch168":
+        sys.path.insert(0, os.path.join(ROOT, "tests")); import patch168; patch168.run(b, page_for, check, OUT)
+        print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
     if os.environ.get("ONLY") == "patch167":
         sys.path.insert(0, os.path.join(ROOT, "tests")); import patch167; patch167.run(b, page_for, check, OUT)
         print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
@@ -1007,7 +1010,7 @@ with sync_playwright() as pw:
     import patch147; patch147.run(b, page_for, check, OUT)
     import patch148; patch148.run(b, page_for, check, OUT)
     import patch149; patch149.run(b, page_for, check, OUT)
-    import patch154; patch154.run(b, page_for, check, OUT); patch154.run_hold(b, page_for, check, OUT)
+    import patch154; patch154.run_hold(b, page_for, check, OUT)
     import patch157; patch157.run(b, page_for, check, OUT)
     import audit3; audit3.run(b, page_for, check, OUT); audit3.run_unit(b, page_for, check, OUT)
     import patch159; patch159.run(b, page_for, check, OUT)
@@ -1019,6 +1022,7 @@ with sync_playwright() as pw:
     import patch164; patch164.run(b, page_for, check, OUT)
     import patch166; patch166.run(b, page_for, check, OUT)
     import patch167; patch167.run(b, page_for, check, OUT)
+    import patch168; patch168.run(b, page_for, check, OUT)
     import audit4; audit4.run(b, page_for, check, OUT); audit4.run_tabs(b, URL, check)
     b.close()
 

@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.67";
+var APP_BUILD = "1.68";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -226,7 +226,7 @@ function resolveClient(raw){
 }
 /* Audit 4 (D3): by name only when exactly one saved site has that name, and never one whose code is different. Quest
    has hundreds of sites sharing a name ("Concentra"), and the first match used to win: a second clinic with the same name
-   showed the first one's city, email and instructions, and saving it overwrote the first one's city and email. */
+   showed the first one's city, email and notes, and saving it overwrote the first one's city and email. */
 function sitesNamed(name){ var n = norm(name); return n ? S.sites.filter(function(s){ return norm(s.name) === n; }) : []; }
 function paintSiteSame(){
   var el = $("#siteSame"), nm = $("#fSiteName"), cd = $("#fSiteCode"); if (!el || !nm) return;
@@ -338,36 +338,13 @@ var FAX_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3.5h10V
 var MAIL_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg>';
 var CLOCK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
 var PIN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z"/><circle cx="12" cy="10" r="2.3"/></svg>';
-/* Patch 1.54 (Josh): special instructions for calling a collection site ("Ask to be transferred to the lab", "Select
-   option 4"), kept on the remembered site (sites.instructions, sql/17) so every entry for that site shows them and
-   they outlive entries. An icon beside the phone: hover or focus shows them, click edits them. Hidden until the
-   column exists (siteInstrOn). */
-var INFO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.2"/></svg>';
-function siteInstrOn(){ return S.sites.some(function(x){ return "instructions" in x; }); }
 function siteOf(e){ return (e.site_code || e.site_phone || e.site_name) ? siteFor(e.site_code, e.site_phone, e.site_name) : null; }
-function instrOf(e){ var x = siteOf(e); return (x && x.instructions) || ""; }
-function siBtnHTML(e){
-  if (!siteInstrOn() || !siteName(e)) return "";
-  var t = instrOf(e);
-  if (t) return '<button type="button" class="si-btn has" data-si="' + e.id + '" data-tip="' + esc(t) + '" aria-label="Site instructions: ' + esc(t) + '. Click to edit.">' + INFO_SVG + '</button>';
-  return '<button type="button" class="si-btn" data-si="' + e.id + '" title="Add instructions for calling this site" aria-label="Add site instructions">' + INFO_SVG + '</button>';
-}
-function openSiteInstr(id){
-  var e = S.entries.find(function(x){ return x.id === id; }); if (!e) return;
-  var t = instrOf(e);
-  openAuxHTML('<div class="sheet-head"><h2>Site Instructions</h2><button type="button" class="btn ghost" data-aux-close>Cancel</button></div>' +
-    '<p class="hint"><b>' + esc(siteName(e)) + '</b>' + (phoneOf(e) ? " · " + esc(phoneOf(e)) : "") + '<br>Shown on every entry for this site, for the whole team.</p>' +
-    '<div class="fld"><label class="lbl" for="siText">Instructions</label><textarea id="siText" rows="4" maxlength="1000" placeholder="Select option 4, then ask to be transferred to the lab.">' + esc(t) + '</textarea></div>' +
-    '<p class="f-err" id="siErr" hidden></p>' +
-    '<div class="row-btns"><button type="button" class="btn primary" id="siSave" data-si-entry="' + e.id + '">Save Instructions</button></div>');
-  setTimeout(function(){ var a = $("#siText"); if (a){ a.focus(); a.setSelectionRange(a.value.length, a.value.length); } }, 50);
-}
-/* The hover card lives on the page body (one shared element), because the list clips anything that sticks out of it.
-   It opens below the icon, or above when there isn't room. */
+/* The Clinic Notes hover card lives on the page body (one shared element), because the list clips anything that sticks
+   out of it. It opens below the button, or above when there isn't room. Until 1.68 it also showed Site Instructions. */
 function siTipEl(){ var d = $("#siTip"); if (!d){ d = document.createElement("div"); d.id = "siTip"; d.className = "si-tip"; d.setAttribute("role", "tooltip"); d.hidden = true; document.body.appendChild(d); } return d; }
 function showSiTip(btn){
   var d = siTipEl();
-  d.innerHTML = btn.dataset.cn ? cnTipHTML(btn.dataset.cn) : '<span class="si-tip-h">Site Instructions</span><span class="si-tip-t">' + esc(btn.dataset.tip) + '</span><span class="si-tip-f">Click to edit</span>';
+  d.innerHTML = cnTipHTML(btn.dataset.cn);
   d.hidden = false;
   var r = btn.getBoundingClientRect(), w = d.offsetWidth, h = d.offsetHeight;
   var left = Math.max(8, Math.min(r.left + r.width / 2 - 22, innerWidth - w - 8));
@@ -375,27 +352,11 @@ function showSiTip(btn){
   d.style.left = left + "px"; d.style.top = top + "px"; d.classList.toggle("up", top < r.top);
 }
 function hideSiTip(){ var d = $("#siTip"); if (d) d.hidden = true; }
-document.addEventListener("mouseover", function(ev){ var b = ev.target.closest && ev.target.closest(".si-btn.has,.cn-btn.has"); if (b) showSiTip(b); });
-document.addEventListener("mouseout", function(ev){ var b = ev.target.closest && ev.target.closest(".si-btn.has,.cn-btn.has"); if (b && !b.contains(ev.relatedTarget)) hideSiTip(); });
-document.addEventListener("focusin", function(ev){ var b = ev.target.closest && ev.target.closest(".si-btn.has,.cn-btn.has"); if (b && b.matches(":focus-visible")) showSiTip(b); else hideSiTip(); });
+document.addEventListener("mouseover", function(ev){ var b = ev.target.closest && ev.target.closest(".cn-btn.has"); if (b) showSiTip(b); });
+document.addEventListener("mouseout", function(ev){ var b = ev.target.closest && ev.target.closest(".cn-btn.has"); if (b && !b.contains(ev.relatedTarget)) hideSiTip(); });
+document.addEventListener("focusin", function(ev){ var b = ev.target.closest && ev.target.closest(".cn-btn.has"); if (b && b.matches(":focus-visible")) showSiTip(b); else hideSiTip(); });
 window.addEventListener("scroll", hideSiTip, { passive: true });
-document.addEventListener("click", function(ev){ if (ev.target.closest && ev.target.closest("[data-si],[data-cn]")) hideSiTip(); }, true);
-var SI_SAVING = false;
-async function saveSiteInstr(id){
-  var e = S.entries.find(function(x){ return x.id === id; }), ta = $("#siText"), err = $("#siErr"); if (!e || !ta || SI_SAVING) return;
-  var text = ta.value.replace(/\r/g, "").trim().slice(0, 1000), ex = siteOf(e), btn = $("#siSave");
-  SI_SAVING = true; if (btn){ btn.disabled = true; btn.textContent = "Saving…"; }
-  try {
-    var res;
-    if (ex){ if ((ex.instructions || "") === text){ $("#auxDialog").close(); return; } res = await saveTolerant(function(r){ return API.update("sites", ex.id, r); }, { instructions: text, updated_at: new Date().toISOString() }); }
-    else res = await saveTolerant(function(r){ return API.insert("sites", r); }, { code: String(e.site_code || "").toUpperCase(), name: siteName(e), phone: fmtPhone(phoneOf(e)), instructions: text });
-    if (res && res.dropped && res.dropped.indexOf("instructions") !== -1) throw new Error("The database needs an update first (sql/17).");
-    $("#auxDialog").close();
-    await reloadFor(["sites"]);
-    toast(text ? "Site instructions saved" : "Site instructions removed");
-  } catch(x){ if (err){ err.textContent = "Couldn't save the instructions. " + errMsg(x); err.hidden = false; } }
-  finally { SI_SAVING = false; if (btn && document.body.contains(btn)){ btn.disabled = false; btn.textContent = "Save Instructions"; } }
-}
+document.addEventListener("click", function(ev){ if (ev.target.closest && ev.target.closest("[data-cn]")) hideSiTip(); }, true);
 async function rememberSite(code, name, phone, city, email, clearEmail, fax, clearFax){
   name = String(name || "").trim(); phone = fmtPhone(phone); code = String(code || "").trim().toUpperCase(); city = fmtCity(city); email = fmtEmails(email); fax = fmtPhone(fax);
   if (!name) return;
@@ -823,10 +784,10 @@ function rowHTML(e, cls){
       (e.test_reason ? '<div class="sub">Test&nbsp;Reason <b>' + esc(e.test_reason) + '</b></div>' : "") +
       '<span class="age ' + lvl + '" title="Business days since ' + (e.collected_on ? "collection" : "it was added") + ' (weekends and federal holidays don’t count)">' + ageTxt + '</span>' +
       '</div>' +
-    '<div class="c" data-l="Collection Site"><div class="main sq" style="font-weight:500"' + (qOf && qOf.hours ? ' title="Hours: ' + esc(String(qOf.hours).split("|").join(" · ")) + '"' : "") + '>' + (esc(siteName(e)) || '<span class="note-empty">No site yet</span>') + (sitePhone || instrOf(e) ? "" : cnIconHTML(e)) + '</div>' + cnLineHTML(e) +
+    '<div class="c" data-l="Collection Site"><div class="main sq" style="font-weight:500"' + (qOf && qOf.hours ? ' title="Hours: ' + esc(String(qOf.hours).split("|").join(" · ")) + '"' : "") + '>' + (esc(siteName(e)) || '<span class="note-empty">No site yet</span>') + (sitePhone ? "" : cnIconHTML(e)) + '</div>' + cnLineHTML(e) +
       (qOf && qOf.removed_on ? '<div class="sub site-flag">Dropped from Quest’s site list ' + esc(fmtListDate(qOf.removed_on)) + (qOf.new_code ? " (new code " + esc(qOf.new_code) + ")" : "") + '</div>' : qOf && qOf.temp_closed ? '<div class="sub site-flag">Temporarily closed: ' + esc(questClosedNote(qOf)) + '</div>' : "") +
       (cityOf(e) ? '<div class="sub city"><span class="ct">' + PIN_SVG + esc(cityOf(e)) + '</span>' + siteTimeHTML(e) + '</div>' : siteName(e) ? '<div class="sub"><button type="button" class="missing" data-edit="' + e.id + '" data-focus="fSiteCity">Add City</button></div>' : "") +
-      (sitePhone ? '<div class="sub phone-l"><b class="copyable mono" data-copy="' + esc(sitePhone) + '" title="Click to copy">' + esc(sitePhone) + '</b><span class="phone-i">' + siBtnHTML(e) + cnIconHTML(e) + '</span></div>' : instrOf(e) ? '<div class="sub phone-l"><span class="phone-i">' + siBtnHTML(e) + cnIconHTML(e) + '</span></div>' : "") +
+      (sitePhone ? '<div class="sub phone-l"><b class="copyable mono" data-copy="' + esc(sitePhone) + '" title="Click to copy">' + esc(sitePhone) + '</b>' + cnIconHTML(e) + '</div>' : "") +
       (faxOf(e) ? '<div class="sub site-fax">' + FAX_SVG + '<span>Fax <b class="copyable mono" data-copy="' + esc(faxOf(e)) + '" title="Fax number' + (siteOf(e) && siteOf(e).fax ? "" : " from Quest’s site list") + '. Click to copy">' + esc(faxOf(e)) + '</b></span></div>' : "") +
       (emailOf(e) ? '<div class="sub site-email">' + MAIL_SVG + '<span class="emails">' + emailOf(e).split(", ").map(function(m){ return '<b class="copyable" data-copy="' + esc(m) + '" title="Click to copy">' + esc(m).replace("@", "@<wbr>") + '</b>'; }).join("") + '</span></div>' : "") +
       (e.collector ? '<div class="sub coll">Collector: ' + esc(e.collector) + '</div>' : "") + siteMoreHTML(e) + '</div>' +
@@ -1042,7 +1003,6 @@ window.addEventListener("beforeunload", function(ev){ if (S.docUp.size && !windo
 $("#list").addEventListener("keydown", function(ev){ if ((ev.key === "Enter" || ev.key === " ") && ev.target.classList.contains("name-edit")){ ev.preventDefault(); openEntry(ev.target.dataset.edit); } });
 $("#list").addEventListener("click", function(ev){
   var b;
-  if ((b = ev.target.closest("[data-si]"))){ openSiteInstr(b.dataset.si); return; }
   if ((b = ev.target.closest("[data-cn]"))){ csOpen({ entry: b.dataset.cn, focus: b.classList.contains("has") ? "" : "csNote" }); return; }
   if ((b = ev.target.closest("[data-copy]"))){ copyText(b.dataset.copy); return; }
   if ((b = ev.target.closest("[data-doc]"))){ openDoc(b.dataset.doc); return; }
@@ -2294,7 +2254,6 @@ async function createWelcome(){
 }
 $("#auxDialog").addEventListener("click", function(ev){
   var b;
-  if ((b = ev.target.closest("#siSave"))){ saveSiteInstr(b.dataset.siEntry); return; }
   if (ev.target.closest("#wlGo")){ createWelcome(); return; }
   if (ev.target.closest("#wlCopy")){
     var ta = $("#wlBody"), txt = ta ? ta.value : "";

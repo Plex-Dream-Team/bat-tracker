@@ -2,15 +2,16 @@
    Josh (Dec 18, 2026): "need a way to update details on collection sites even if there is not an active pending entry for that
    collection site". Mayra, the same day: "Need a way to log specific notes about clinics".
    - Name menu, Collection Sites: every site the team has saved, searchable, plus Quest's whole list once you search.
-   - Site Details: one clinic's name, code, phone, city, fax, email, instructions and notes. Opens from that list or from the
+   - Site Details: one clinic's name, code, phone, city, fax, email and notes. Opens from that list or from the
      note button beside a site's name on the tracker.
    - Clinic notes live in site_notes (sql/22), tied to the saved site, so they stay after entries are removed. The database
      stamps who and when; people edit only their own.
+   - 1.68 (Josh): Clinic Notes replaced Site Instructions, so how to get through on the phone goes in a note too.
    Everything here draws in #auxDialog. State is CS. */
 
 var CS = { view: "", q: "", quest: [], questFor: "", asking: 0, id: "", start: null, auto: {}, entry: "", fromList: false, focus: "", editNote: null, editDraft: "", saving: false, armed: 0, top: 0, open: 0 };
-var CS_FIELDS = ["code", "name", "phone", "city", "fax", "email", "instructions"];
-var CS_BOX = { code: "csCode", name: "csName", phone: "csPhone", city: "csCity", fax: "csFax", email: "csEmail", instructions: "csInstr" };
+var CS_FIELDS = ["code", "name", "phone", "city", "fax", "email"];
+var CS_BOX = { code: "csCode", name: "csName", phone: "csPhone", city: "csCity", fax: "csFax", email: "csEmail" };
 var NOTE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h14v10.2L14.2 19.5H5z"/><path d="M14 19.3v-4.8h4.8M8.5 9h7M8.5 12.5h4"/></svg>';
 
 function csActive(v){ var d = $("#auxDialog"); return !!(d && d.open && $("#csRoot") && (!v || CS.view === v)); }
@@ -24,11 +25,11 @@ function setSiteNotes(rows){
 }
 function notesForSite(id){ return (S.siteNotes && id && S.siteNotes.get(id)) || []; }
 function clinicNotesOf(e){ var s = siteOf(e); return s ? notesForSite(s.id) : []; }
-/* On the tracker: with no notes, a faint icon beside the phone's instructions icon (after the name when there's no phone);
+/* On the tracker: with no notes, a faint icon beside the phone (after the name when there's no phone);
    with notes, a labeled button under the site's name, so it's seen before anyone calls */
 function cnIconHTML(e){
   if (!siteName(e) || clinicNotesOf(e).length) return "";
-  return '<button type="button" class="cn-btn" data-cn="' + e.id + '" title="Add a clinic note or update this site’s details" aria-label="Add a clinic note for ' + esc(siteName(e)) + '">' + NOTE_SVG + '</button>';
+  return '<button type="button" class="cn-btn" data-cn="' + e.id + '" title="Add a clinic note, like which option to press or who to ask for, or update this site’s details" aria-label="Add a clinic note for ' + esc(siteName(e)) + '">' + NOTE_SVG + '</button>';
 }
 function cnLineHTML(e){
   var n = clinicNotesOf(e).length; if (!n) return "";
@@ -114,13 +115,13 @@ function csAskQuest(){
 /* ---------- one site ---------- */
 /* o: { id } a saved site, { code } one from Quest's list, { entry } the site on a tracker row, or {} for a new one */
 async function csOpen(o){
-  var tok = ++CS.open, site = null, v = { code: "", name: "", phone: "", city: "", fax: "", email: "", instructions: "" }, e = null;
+  var tok = ++CS.open, site = null, v = { code: "", name: "", phone: "", city: "", fax: "", email: "" }, e = null;
   if (o.entry){ e = S.entries.find(function(x){ return x.id === o.entry; }); if (!e) return; site = siteOf(e); v.code = questKey(e.site_code); v.name = siteName(e); v.phone = fmtPhone(phoneOf(e)); v.city = cityOf(e); }
   else if (o.id){ site = S.sites.find(function(x){ return x.id === o.id; }); if (!site) return; }
   else if (o.code) v.code = questKey(o.code);
   if (site) CS_FIELDS.forEach(function(k){ if (site[k]) v[k] = k === "code" ? questKey(site[k]) : site[k]; });
   if (csActive("list")){ var l = $("#csList"); CS.top = l ? l.scrollTop : 0; }
-  v.phone = fmtPhone(v.phone); v.fax = fmtPhone(v.fax); v.city = fmtCity(v.city); v.email = fmtEmails(v.email); v.instructions = v.instructions.trim();
+  v.phone = fmtPhone(v.phone); v.fax = fmtPhone(v.fax); v.city = fmtCity(v.city); v.email = fmtEmails(v.email);
   var q = v.code ? await questLookup(v.code) : null;
   if (tok !== CS.open) return;
   CS.auto = {}; CS.codeSeen = v.code;
@@ -144,11 +145,10 @@ function csPaintSite(v, q){
       fld("csCode", "Site Code", v.code, "CA682", "Fills in the rest when it’s on Quest’s list") +
       fld("csPhone", "Site Phone", v.phone, "805-555-0199") + fld("csFax", "Site Fax", v.fax, "805-555-0142") +
       fld("csCity", "Site City, State", v.city, "Elk Grove Village, IL") + fld("csEmail", "Site Email", v.email, "results@clinicname.com") +
-      '<div class="fld full"><label class="lbl" for="csInstr">Site Instructions</label><textarea id="csInstr" rows="2" maxlength="1000" placeholder="Select option 4, then ask to be transferred to the lab.">' + esc(v.instructions) + '</textarea><span class="s">How to get through when calling. Shows when you hover the icon beside the phone number.</span></div>' +
     '</div>' +
     '<section class="cs-notes"><h3 class="cs-h2">Clinic Notes</h3>' +
-      '<div class="fld"><label class="sr" for="csNote">New clinic note</label><textarea id="csNote" rows="2" maxlength="1000" placeholder="Slow to answer calls. Ask the client first if they already have the BAT."></textarea>' +
-      '<span class="s">Your name and the time are added. Notes stay after entries are removed, so leave donor details out.</span></div>' +
+      '<div class="fld"><label class="sr" for="csNote">New clinic note</label><textarea id="csNote" rows="2" maxlength="1000" placeholder="Select option 4, then ask to be transferred to the lab."></textarea>' +
+      '<span class="s">How to get through, who to ask for, what they’re like to work with. Your name and the time are added. Notes stay after entries are removed, so leave donor details out.</span></div>' +
       '<div class="row-btns"><button type="button" class="btn small" id="csNoteAdd">Add Note</button></div>' +
       '<div id="csNotes"></div></section></div>');
   $("#auxDialog").classList.add("wide");

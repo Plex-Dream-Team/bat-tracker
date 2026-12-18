@@ -4,8 +4,8 @@ import os
 
 T = "window.__MOCK__.T"
 SEED = """(function(){ var T = window.__MOCK__.T;
-  T.sites.push({ id: "s167a", code: "TCNA", name: "Valley Test Lab", phone: "555-167-0001", city: "Fresno, CA", email: "a@valleytest.com", fax: "555-167-9001", instructions: "" });
-  T.sites.push({ id: "s167b", code: "", name: "Harbor Test Clinic", phone: "555-167-0002", city: "Reno, NV", email: "", fax: "", instructions: "Option 2" });
+  T.sites.push({ id: "s167a", code: "TCNA", name: "Valley Test Lab", phone: "555-167-0001", city: "Fresno, CA", email: "a@valleytest.com", fax: "555-167-9001" });
+  T.sites.push({ id: "s167b", code: "", name: "Harbor Test Clinic", phone: "555-167-0002", city: "Reno, NV", email: "", fax: "" });
   T.quest_sites.push({ code: "TCNA", name: "Valley Test Lab", city: "Fresno", state: "CA", phone: "555-167-0001", fax: "555-167-9001", removed_on: null });
   T.quest_sites.push({ code: "TCNQ", name: "Summit Test Center", city: "Boise", state: "ID", phone: "555-167-0003", fax: "555-167-9003", removed_on: null });
   T.quest_sites.push({ code: "TCNR", name: "Summit Test Annex", city: "Provo", state: "UT", phone: "555-167-0004", fax: "", removed_on: null });
@@ -107,7 +107,6 @@ def run(b, page_for, check, OUT):
     p.hover(row + ".cn-btn.has"); p.wait_for_timeout(200)
     check("hovering shows the note, who and when", "Owner prefers email" in txt("#siTip") and "Josh ·" in txt("#siTip"))
     shot("p167-hover-1366.png"); p.mouse.move(3, 3)
-    p.hover(row + ".si-btn"); p.wait_for_timeout(100)
 
     # a teammate
     p.evaluate(f"{T}.site_notes.push({{ id: 50, site_id: 's167a', body: 'Called Tuesday, lab is closed for lunch.', author: 'u-mayra', author_name: 'Mayra', created_at: new Date().toISOString(), edited_at: null }}); __MOCK__.setMe('u-john'); refreshAll()"); p.wait_for_timeout(400)
@@ -127,11 +126,11 @@ def run(b, page_for, check, OUT):
 
     # a site without a code: renaming it, clearing its city
     p.click('[data-cs-open="s167b"]'); p.wait_for_selector("#csName"); p.wait_for_timeout(100)
-    check("a site with no code can be renamed", not p.evaluate("$('#csName').readOnly") and V("#csInstr") == "Option 2")
-    p.fill("#csName", "Harbor Test Clinic North"); p.fill("#csInstr", "Option 3"); p.fill("#csCity", ""); p.click("#csSave"); p.wait_for_timeout(400)
+    check("a site with no code can be renamed", not p.evaluate("$('#csName').readOnly"))
+    p.fill("#csName", "Harbor Test Clinic North"); p.fill("#csCity", ""); p.click("#csSave"); p.wait_for_timeout(400)
     e = p.evaluate(f"{T}.entries.find(x => x.id === 'e168')")
     check("the pending entry follows the new name and the cleared city", e["site_name"] == "Harbor Test Clinic North" and e["site_city"] == "", [e["site_name"], e["site_city"]])
-    check("and still belongs to the site", p.evaluate("siteOf(S.entries.find(x => x.id === 'e168')).id") == "s167b" and site(p, "s167b", "instructions") == "Option 3")
+    check("and still belongs to the site", p.evaluate("siteOf(S.entries.find(x => x.id === 'e168')).id") == "s167b")
     check("details nobody changed are left alone", site(p, "s167b", "phone") == "555-167-0002" and e["site_phone"] == "555-167-0002")
 
     # adding by hand, and not twice
