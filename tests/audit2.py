@@ -98,7 +98,7 @@ def run(b, page_for, check, OUT):
     check("B9: an upload stops if it can't check the current list first", r[0] == 0 and r[1] != "", r)
     p.evaluate("API.query = window.__q; questHistory()"); p.wait_for_timeout(100)
     src = open(os.path.join(os.path.dirname(OUT), "..", "quest.js"), encoding="utf8").read()
-    check("B9: comparing lists reads the 5,000+ sites in a fixed order", 'cols: "code,name,city,state,removed_on", order: "code"' in src)
+    check("B9: comparing lists reads the 5,000+ sites in a fixed order", 'cols: "code,name,city,state,fax,removed_on", order: "code"' in src)
 
     # B10 the CSV has the phone the list shows
     r = p.evaluate(f"""(() => {{ const e = S.entries.find(x => x.id === 'e1'); e.site_phone = ''; e.site_code = 'ZZ950'; QUEST.byCode.set('ZZ950', {{ code: 'ZZ950', name: 'Quest Zed', phone: '5553000950', city: '', state: '' }});

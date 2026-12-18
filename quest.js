@@ -118,14 +118,15 @@ async function questLookup(code){
   try { var r = await API.query("quest_sites", { inCol: "code", inVals: [k] }); if (r[0]){ QUEST.byCode.set(k, r[0]); return r[0]; } } catch(e){}
   return null;
 }
-/* Fills the entry form from Quest's list. Quest's name wins; phone and city only fill empty boxes. */
+/* Fills the entry form from Quest's list. Quest's name wins; phone, city and fax only fill boxes nobody typed in, and what the
+   team saved for the site comes first (1.66: siteApply). */
 async function questFillForm(code){
   var ed = ED, q = await questLookup(code);
   if (!q || !ED || ED !== ed || questKey($("#fSiteCode").value) !== questKey(code)) return null;   /* 1.46 (B6): the form moved on */
-  var nm = $("#fSiteName"), ph = $("#fSitePhone"), ct = $("#fSiteCity");
+  var nm = $("#fSiteName"), s = siteFor(code, siteVal("fSitePhone"), siteVal("fSiteName"));
   if (nm && q.name && nm.value !== q.name) setField("fSiteName", q.name);
-  if (ph && !ph.value && q.phone) setField("fSitePhone", fmtPhone(q.phone));
-  if (ct && !ct.value && q.city) setField("fSiteCity", questCity(q));
+  siteApply(s || siteFor(code, "", q.name), q);
+  siteSeen();
   return q;
 }
 
@@ -140,7 +141,7 @@ async function importQuest(file, say){
       : "This list (" + fmtListDate(data.listDate) + ") is older than the one already uploaded (" + fmtListDate(latest.list_date) + ", by " + (latest.imported_by_name || "a teammate") + "). Nothing was changed." };
   }
   say("Comparing with the current list…");
-  var cur = await API.query("quest_sites", { cols: "code,name,city,state,removed_on", order: "code" });
+  var cur = await API.query("quest_sites", { cols: "code,name,city,state,fax,removed_on", order: "code" });
   var curMap = new Map(cur.map(function(r){ return [r.code, r]; })), newMap = new Map(data.sites.map(function(s){ return [s.code, s]; }));
   /* 1.29: it's the first import until one has finished (an interrupted first try left sites behind but no record) */
   var first = !latest, added = [], removed = [], renamed = [];
@@ -171,6 +172,8 @@ async function importQuest(file, say){
     if (q.name && site.name !== q.name) patch.name = q.name;
     if (!site.phone && q.phone) patch.phone = fmtPhone(q.phone);
     if (!site.city && q.city) patch.city = questCity(q);
+    /* 1.66: fill a blank fax, and follow Quest when the saved one was Quest's old number. A fax the team typed is never replaced. */
+    var qf = questFax(q), wasF = questFax(curMap.get(questKey(site.code))); if (qf && qf !== site.fax && (!site.fax || site.fax === wasF)) patch.fax = qf;
     if (Object.keys(patch).length){ patch.updated_at = new Date().toISOString(); try { await saveTolerant(function(r){ return API.update("sites", site.id, r); }, patch); } catch(e){} }
   }
   var rec;
@@ -193,7 +196,7 @@ function questListHTML(items, kind){
   }).join("") + (more > 0 ? '<li class="q-more">and ' + more + ' more</li>' : "") + '</ul>';
 }
 function questSummaryHTML(r){
-  if (r.first) return '<div class="q-result"><h3>Site list imported</h3><p><b>' + r.total.toLocaleString() + '</b> Quest collection sites from the ' + fmtListDate(r.listDate) + ' list are now in the tracker. Site names, phones and cities will fill in from their codes.</p>' +
+  if (r.first) return '<div class="q-result"><h3>Site list imported</h3><p><b>' + r.total.toLocaleString() + '</b> Quest collection sites from the ' + fmtListDate(r.listDate) + ' list are now in the tracker. Site names, phones, faxes and cities will fill in from their codes.</p>' +
     (r.removed.length ? '<p class="q-sub">Quest also listed ' + r.removed.length + ' site' + (r.removed.length > 1 ? "s" : "") + ' as removed since their last report:</p>' + questListHTML(r.removed, "removed") : "") + '</div>';
   var n = r.added.length + r.removed.length + r.renamed.length;
   return '<div class="q-result"><h3>' + fmtListDate(r.listDate) + ' list uploaded</h3><p>' + r.total.toLocaleString() + ' sites. ' + (n ? "Here's what changed since the last list." : "Nothing changed since the last list.") + '</p>' +

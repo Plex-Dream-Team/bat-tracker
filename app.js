@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.65";
+var APP_BUILD = "1.66";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -236,8 +236,14 @@ function paintSiteSame(){
 }
 function siteFor(code, phone, name){
   var c = String(code || "").trim().toUpperCase(), p = fmtPhone(phone);
-  var hit = (c && S.sites.find(function(s){ return s.code && s.code.toUpperCase() === c; })) ||
-            (p && p.length === 12 && S.sites.find(function(s){ return s.phone === p; }));
+  var hit = c && S.sites.find(function(s){ return s.code && s.code.toUpperCase() === c; });
+  /* Patch 1.66: the same phone means the same site (Josh), except when both have a code and the codes differ. Quest lists
+     94 phones shared by two or more sites (Dec 18), and a shared phone used to put one clinic's email on another. */
+  if (!hit && p && p.length === 12){
+    var ph = S.sites.filter(function(s){ return s.phone === p && !(c && s.code && s.code.toUpperCase() !== c); });
+    if (ph.length > 1){ var n = norm(name); ph = ph.filter(function(s){ return n && norm(s.name) === n; }); if (ph.length !== 1) return null; }
+    hit = ph[0];
+  }
   if (hit) return hit;
   var same = sitesNamed(name);
   if (same.length !== 1 || (c && same[0].code && same[0].code.toUpperCase() !== c)) return null;
@@ -322,6 +328,13 @@ function phoneOf(e){ var q = !e.site_phone && typeof questOf === "function" ? qu
 function emailOf(e){ var s = (e.site_code || e.site_phone || e.site_name) ? siteFor(e.site_code, e.site_phone, e.site_name) : null; return (s && s.email) || ""; }
 function fmtEmails(s){ return String(s || "").split(/[\s,;]+/).map(function(x){ return x.trim().toLowerCase().replace(/^mailto:/, ""); }).filter(Boolean).join(", "); }
 function badEmails(s){ return fmtEmails(s).split(", ").filter(function(x){ return x && !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(x); }); }
+/* Patch 1.66 (Josh): "need a place to log collection site fax numbers as well. this information should be saved and retained like
+   all other clinic details". Kept on the remembered site (sites.fax, sql/21), like emails. Until the team saves one, Quest's
+   site list supplies it (questFax: about 9 in 10 of Quest's sites have one; its blanks and "0" are ignored). */
+function questFax(q){ var x = q ? fmtPhone(q.fax) : ""; return goodFax(x) ? x : ""; }
+function goodFax(x){ return /^\d{3}-\d{3}-\d{4}$/.test(x) && !/^(\d)\1\1-\1{3}-\1{4}$/.test(x); }
+function faxOf(e){ var s = siteOf(e); return (s && s.fax) || (typeof questOf === "function" ? questFax(questOf(e.site_code)) : ""); }
+var FAX_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3.5h10V9M7 17.5H4.5A1.5 1.5 0 0 1 3 16v-5.5A1.5 1.5 0 0 1 4.5 9h15a1.5 1.5 0 0 1 1.5 1.5V16a1.5 1.5 0 0 1-1.5 1.5H17"/><path d="M7 14h10v6.5H7z"/></svg>';
 var MAIL_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg>';
 var CLOCK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
 var PIN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z"/><circle cx="12" cy="10" r="2.3"/></svg>';
@@ -383,8 +396,8 @@ async function saveSiteInstr(id){
   } catch(x){ if (err){ err.textContent = "Couldn't save the instructions. " + errMsg(x); err.hidden = false; } }
   finally { SI_SAVING = false; if (btn && document.body.contains(btn)){ btn.disabled = false; btn.textContent = "Save Instructions"; } }
 }
-async function rememberSite(code, name, phone, city, email, clearEmail){
-  name = String(name || "").trim(); phone = fmtPhone(phone); code = String(code || "").trim().toUpperCase(); city = fmtCity(city); email = fmtEmails(email);
+async function rememberSite(code, name, phone, city, email, clearEmail, fax, clearFax){
+  name = String(name || "").trim(); phone = fmtPhone(phone); code = String(code || "").trim().toUpperCase(); city = fmtCity(city); email = fmtEmails(email); fax = fmtPhone(fax);
   if (!name) return;
   var ex = siteFor(code, phone, name);
   try {
@@ -395,8 +408,9 @@ async function rememberSite(code, name, phone, city, email, clearEmail){
       if (ex.name !== name && (code && ex.code === code)) patch.name = name;
       if (city && ex.city !== city) patch.city = city;
       if ((email && ex.email !== email) || (!email && clearEmail && ex.email)) patch.email = email;
+      if ((fax && ex.fax !== fax) || (!fax && clearFax && ex.fax)) patch.fax = fax;
       if (Object.keys(patch).length){ patch.updated_at = new Date().toISOString(); await saveTolerant(function(r){ return API.update("sites", ex.id, r); }, patch); }
-    } else { var ns = { code: code, name: name, phone: phone }; if (city) ns.city = city; if (email) ns.email = email; await saveTolerant(function(r){ return API.insert("sites", r); }, ns); }
+    } else { var ns = { code: code, name: name, phone: phone }; if (city) ns.city = city; if (email) ns.email = email; if (fax) ns.fax = fax; await saveTolerant(function(r){ return API.insert("sites", r); }, ns); }
   } catch(e){ /* the site directory is a convenience; never block a save on it */ }
 }
 
@@ -811,6 +825,7 @@ function rowHTML(e, cls){
       (qOf && qOf.removed_on ? '<div class="sub site-flag">Dropped from Quest’s site list ' + esc(fmtListDate(qOf.removed_on)) + (qOf.new_code ? " (new code " + esc(qOf.new_code) + ")" : "") + '</div>' : qOf && qOf.temp_closed ? '<div class="sub site-flag">Temporarily closed: ' + esc(questClosedNote(qOf)) + '</div>' : "") +
       (cityOf(e) ? '<div class="sub city"><span class="ct">' + PIN_SVG + esc(cityOf(e)) + '</span>' + siteTimeHTML(e) + '</div>' : siteName(e) ? '<div class="sub"><button type="button" class="missing" data-edit="' + e.id + '" data-focus="fSiteCity">Add City</button></div>' : "") +
       (sitePhone ? '<div class="sub phone-l"><b class="copyable mono" data-copy="' + esc(sitePhone) + '" title="Click to copy">' + esc(sitePhone) + '</b>' + siBtnHTML(e) + '</div>' : instrOf(e) ? '<div class="sub phone-l">' + siBtnHTML(e) + '</div>' : "") +
+      (faxOf(e) ? '<div class="sub site-fax">' + FAX_SVG + '<span>Fax <b class="copyable mono" data-copy="' + esc(faxOf(e)) + '" title="Fax number' + (siteOf(e) && siteOf(e).fax ? "" : " from Quest’s site list") + '. Click to copy">' + esc(faxOf(e)) + '</b></span></div>' : "") +
       (emailOf(e) ? '<div class="sub site-email">' + MAIL_SVG + '<span class="emails">' + emailOf(e).split(", ").map(function(m){ return '<b class="copyable" data-copy="' + esc(m) + '" title="Click to copy">' + esc(m).replace("@", "@<wbr>") + '</b>'; }).join("") + '</span></div>' : "") +
       (e.collector ? '<div class="sub coll">Collector: ' + esc(e.collector) + '</div>' : "") + siteMoreHTML(e) + '</div>' +
     '<div class="c" data-l="Client"><div class="main sq" style="font-weight:500;font-size:14.5px">' + (esc(e.client_name) || '<span class="note-empty">No client</span>') + '</div>' +
@@ -1131,7 +1146,7 @@ var FIELDS = [
 function openEntry(id, focus){
   var e = id ? S.entries.find(function(x){ return x.id === id; }) : null;
   if (id && !e) return;
-  ED = { clientOrig: e ? { account: e.client_account || "", name: e.client_name || "" } : null, emailWas: e ? emailOf(e) : "", view: "dob", siteMissing: false, id: id, pdf: null, page: 4, pages: 0, full: false, filled: {}, dobPage: 0, dobHow: "", nameOk: e ? e.donor_name : null, nameKept: null, nameAsk: null, client: e ? { account: e.client_account, name: e.client_name } : null };
+  ED = { clientOrig: e ? { account: e.client_account || "", name: e.client_name || "" } : null, emailWas: e ? emailOf(e) : "", faxWas: e ? faxOf(e) : "", auto: e ? siteAutoStart(e) : {}, seen: e ? { fSiteCode: e.site_code || "", fSitePhone: fmtPhone(e.site_phone), fSiteName: e.site_name || "" } : {}, view: "dob", siteMissing: false, id: id, pdf: null, page: 4, pages: 0, full: false, filled: {}, dobPage: 0, dobHow: "", nameOk: e ? e.donor_name : null, nameKept: null, nameAsk: null, client: e ? { account: e.client_account, name: e.client_name } : null };
   var siteOpts = S.sites.slice().sort(function(a, b){ return a.name.localeCompare(b.name); }).map(function(s){ return '<option value="' + esc(s.name) + '">'; }).join("");
   var clOpts = S.clients.map(function(c){ return '<option value="' + esc(c.name + " (" + c.account + ")") + '">'; }).join("");
   var stOpts = STATUSES.map(function(s){ return '<option value="' + s.k + '"' + ((e ? e.status : "new") === s.k ? " selected" : "") + '>' + s.label + '</option>'; }).join("");
@@ -1165,7 +1180,8 @@ function openEntry(id, focus){
         '<div class="fld"><label class="lbl" for="fSiteName">Collection Site</label><input id="fSiteName" list="siteList" autocomplete="off" value="' + esc(e ? e.site_name : "") + '"><datalist id="siteList">' + siteOpts + '</datalist><div id="siteSame" class="cl-res" hidden></div></div>' +
         fld("fSiteCity", "Site City, State", e && cityOf(e), "Elk Grove Village, IL") +
         fld("fSitePhone", "Site Phone", e && e.site_phone, "") +
-        fld("fSiteEmail", "Site Email", e && emailOf(e), "results@clinicname.com") +
+        fld("fSiteFax", "Site Fax", e && faxOf(e), "805-555-0142") +
+        '<div class="fld full"><label class="lbl" for="fSiteEmail">Site Email</label><input id="fSiteEmail" autocomplete="off" value="' + esc(e ? emailOf(e) : "") + '" placeholder="results@clinicname.com"></div>' +
         fld("fCollector", "Collector's Name", e && e.collector, "") +
         fld("fSiteCode", "Site Code", e && e.site_code, "", "From the PDF, e.g. CA682") +
         (e ? "" : '<div class="fld full"><label class="lbl" for="fFirstNote">First Note <span class="opt">Optional</span></label><textarea id="fFirstNote" rows="2"></textarea></div>') +
@@ -1224,6 +1240,47 @@ function trimPid(){
   var raw = el.value.replace(/\s+/g, ""), v = tidyPid(raw), cut = SSN_RE.test(raw);
   el.value = v; if (h) h.textContent = cut ? "That looked like a Social Security number, so only the last four are kept." : "";
 }
+/* Patch 1.66: what the form filled in from a site follows the site. Changing the code (or picking another saved name) used to
+   leave the first clinic's email, phone and city in the boxes, and saving put that email on the second clinic. ED.auto holds
+   what the form filled in itself; anything typed, pasted, read from a PDF or saved only on the entry is never replaced.
+   ED.seen holds the site boxes as last looked up, so tabbing through them does nothing. */
+function siteAutoStart(e){
+  var s = siteOf(e), q = typeof questOf === "function" ? questOf(e.site_code) : null, a = { fSiteFax: faxOf(e), fSiteEmail: emailOf(e) };
+  if (e.site_phone && ((s && s.phone === e.site_phone) || (q && fmtPhone(q.phone) === e.site_phone))) a.fSitePhone = e.site_phone;
+  var c = cityOf(e); if (c && ((s && s.city === c) || (q && questCity(q) === c))) a.fSiteCity = c;
+  return a;
+}
+function siteVal(id){ var el = document.getElementById(id); return el ? el.value.trim() : ""; }
+function siteTyped(id){ var v = siteVal(id); return v && v !== (ED.auto[id] || "") ? v : ""; }
+function siteFill(id, v){
+  var el = document.getElementById(id), f = el && el.closest(".fld"); if (!el || siteTyped(id)) return;
+  v = v || ""; ED.auto[id] = v; if (el.value === v) return;
+  el.value = v; if (f) f.classList.toggle("filled", !!v);
+}
+/* s: the remembered site, q: Quest's row for the code. Either can be missing. clear: the site changed, so empty what's unknown. */
+function siteApply(s, q, clear){
+  var v = { fSitePhone: (s && s.phone) || (q && q.phone ? fmtPhone(q.phone) : ""), fSiteCity: (s && s.city) || (q && q.city ? questCity(q) : ""),
+    fSiteFax: (s && s.fax) || questFax(q), fSiteEmail: (s && s.email) || "" };
+  Object.keys(v).forEach(function(id){ if (v[id] || clear) siteFill(id, v[id]); });
+}
+function siteSeen(){ ["fSiteCode", "fSitePhone", "fSiteName"].forEach(function(id){ ED.seen[id] = siteVal(id); }); }
+function siteFollow(from){
+  if (!ED || siteVal(from) === (ED.seen[from] || "")) return;
+  var was = ED.seen[from] || "", code = siteVal("fSiteCode"), s;
+  siteSeen();
+  if (from === "fSiteName"){
+    /* 1.63 (Josh: when the PDF can't read the site and he types a saved one, fill "the collection site code, all that information") */
+    s = siteFor(siteTyped("fSiteCode"), siteTyped("fSitePhone"), siteVal("fSiteName")); if (!s) return;   /* not a saved name: maybe just a spelling fix */
+    siteFill("fSiteCode", String(s.code || "").toUpperCase()); siteApply(s, null, true);
+    code = siteVal("fSiteCode"); siteSeen();
+    if (code && typeof questFillForm === "function") questFillForm(code);
+  } else if (from === "fSiteCode"){
+    if (!code) return;
+    s = siteFor(code, siteVal("fSitePhone"), siteVal("fSiteName"));
+    siteApply(s, null, !!s || !!was);
+    if (typeof questFillForm === "function") questFillForm(code);
+  } else if ((s = siteFor(code, siteVal("fSitePhone"), siteVal("fSiteName")))) siteApply(s, code && typeof questOf === "function" ? questOf(code) : null, true);
+}
 function fillFields(o){
   /* Patch 1.61: a name from a PDF or pasted details is checked even when it matches the saved one (Josh re-uploaded a
      PDF to an entry saved last name first and got no question). Only a Keep picked in this form stops the question.
@@ -1240,14 +1297,15 @@ function fillFields(o){
   if (o.specimen) setField("fSpec", o.specimen.replace(/\s+/g, ""));
   if (o.collected) setField("fColl", o.collected);
   if (o.collector) setField("fCollector", titleCase(o.collector));
+  var codeWas = siteVal("fSiteCode").toUpperCase();
   if (o.code) setField("fSiteCode", o.code.toUpperCase());
   if (o.phone) setField("fSitePhone", fmtPhone(o.phone));
   var known = siteFor(o.code, o.phone, o.site);
   if (o.site) setField("fSiteName", o.site);
   else if (known) setField("fSiteName", known.name);
-  if (!o.phone && known && known.phone) setField("fSitePhone", known.phone);
-  if (known && known.city && $("#fSiteCity") && !$("#fSiteCity").value) setField("fSiteCity", known.city);
-  if (known && known.email && $("#fSiteEmail") && !$("#fSiteEmail").value) setField("fSiteEmail", known.email);
+  if (o.fax) setField("fSiteFax", fmtPhone(o.fax));
+  if (known || (o.code && codeWas && codeWas !== o.code.toUpperCase())) siteApply(known, null, true);   /* 1.66 */
+  siteSeen();
   if (o.account) setClientInput(o.account, o.client);
   else if (o.client){ var inp = $("#fClientEd"); if (inp){ inp.value = o.client; paintClientRes(); } }
   checkDup();
@@ -1265,7 +1323,7 @@ function fmtReason(s){
 function parseTemplate(txt){
   var o = {}, map = [
     [/^donor\s*name/i, "donor"], [/^(account\s*(number|#)?|acct)/i, "account"], [/^client(\s*name)?/i, "client"], [/^collected/i, "collected"],
-    [/^(drug\s*)?specimen\s*id/i, "specimen"], [/^(coll(ection)?\s*site\s*ph#?|site\s*phone|phone)/i, "phone"], [/^(collection\s*site\s*code|site\s*code)/i, "code"],
+    [/^(drug\s*)?specimen\s*id/i, "specimen"], [/^((coll(ection)?\s*)?site\s*fax|fax)(\s*(number|#))?/i, "fax"], [/^(coll(ection)?\s*site\s*ph#?|site\s*phone|phone)/i, "phone"], [/^(collection\s*site\s*code|site\s*code)/i, "code"],
     [/^(collection\s*site(\s*name)?|site)/i, "site"], [/^collector'?s?\s*name|^collector/i, "collector"], [/^(dob|date\s*of\s*birth)/i, "dob"], [/^file\s*(number|#)/i, "file"], [/^primary\s*id/i, "pid"], [/^(test\s*reason|reason(\s*for\s*test)?)/i, "reason"], [/^passport/i, "skip"]
   ];
   String(txt || "").split(/\r?\n/).forEach(function(line){
@@ -1362,13 +1420,13 @@ function parseResultPdf(p1, p2){
 }
 /* Patch 1.46 (Audit 2, B5): dropping a second PDF for a different donor puts the form back to how it was before the first
    one, so the first donor's birth date, site, city, phone or collector can't end up on the second entry. */
-var PDF_FIELDS = ["fDonor", "fDob", "fPid", "fFile", "fSpec", "fColl", "fReason", "fClientEd", "fSiteName", "fSiteCity", "fSitePhone", "fSiteEmail", "fCollector", "fSiteCode"];
-function pdfSnap(){ var o = { nameOk: ED.nameOk, noDob: $("#fNoDob").checked }; PDF_FIELDS.forEach(function(id){ o[id] = document.getElementById(id).value; }); return o; }
+var PDF_FIELDS = ["fDonor", "fDob", "fPid", "fFile", "fSpec", "fColl", "fReason", "fClientEd", "fSiteName", "fSiteCity", "fSitePhone", "fSiteFax", "fSiteEmail", "fCollector", "fSiteCode"];
+function pdfSnap(){ var o = { nameOk: ED.nameOk, auto: Object.assign({}, ED.auto), seen: Object.assign({}, ED.seen), noDob: $("#fNoDob").checked }; PDF_FIELDS.forEach(function(id){ o[id] = document.getElementById(id).value; }); return o; }
 function pdfUndo(o){
   PDF_FIELDS.forEach(function(id){ var el = document.getElementById(id), f = el.closest(".fld"); el.value = o[id]; if (f) f.classList.remove("filled"); });
   $("#pidHint").textContent = ""; $("#fNoDob").checked = o.noDob; $("#fDob").placeholder = o.noDob ? "Not on the CCF" : "MM/DD/YYYY";
   $("#fCollector").placeholder = ""; $("#fSiteName").placeholder = ""; $("#fSiteCity").placeholder = "Elk Grove Village, IL";
-  ED.nameOk = o.nameOk; $("#edErr").hidden = true; askName(); paintClientRes(); checkDup();
+  ED.nameOk = o.nameOk; ED.auto = Object.assign({}, o.auto); ED.seen = Object.assign({}, o.seen); $("#edErr").hidden = true; askName(); paintClientRes(); checkDup();
 }
 async function readPdfInto(file){
   if (!window.pdfjsLib){ toast("The PDF reader didn't load. Refresh and try again."); return; }
@@ -1829,7 +1887,7 @@ function formRow(){
 function edDirty(){
   if (!ED) return false;
   var g = function(id){ var el = document.getElementById(id); return el ? el.value.trim() : ""; };
-  if (ED.id) return !!ED.file || !!ED.start && (JSON.stringify(formRow()) !== JSON.stringify(ED.start) || fmtEmails(g("fSiteEmail")) !== fmtEmails(ED.emailWas));
+  if (ED.id) return !!ED.file || !!ED.start && (JSON.stringify(formRow()) !== JSON.stringify(ED.start) || fmtEmails(g("fSiteEmail")) !== fmtEmails(ED.emailWas) || fmtPhone(g("fSiteFax")) !== ED.faxWas);
   return !!ED.pdf || $$("#edBody input:not([type=checkbox]):not([type=file]), #edBody textarea").some(function(x){ return x.value.trim(); });
 }
 async function saveEntry(){
@@ -1851,6 +1909,9 @@ async function saveEntry(){
   var row = formRow(), city = row.site_city || "", noDob = !!row.dob_missing;
   var siteEmail = fmtEmails(g("fSiteEmail")), badE = badEmails(siteEmail);
   if (badE.length){ err.textContent = "That doesn’t look like an email address: " + badE.join(", ") + "."; err.hidden = false; $("#fSiteEmail").focus(); return; }
+  var siteFax = fmtPhone(g("fSiteFax"));
+  if (siteFax && !goodFax(siteFax)){ err.textContent = "That fax number doesn’t look complete. It needs the area code and 7 digits."; err.hidden = false; $("#fSiteFax").focus(); return; }
+  if (siteFax && !g("fSiteName")){ err.textContent = "Add the collection site’s name so its fax number can be remembered."; err.hidden = false; $("#fSiteName").focus(); return; }
   if (siteEmail && !g("fSiteName")){ err.textContent = "Add the collection site’s name so its email can be remembered."; err.hidden = false; $("#fSiteName").focus(); return; }
   var dup = checkDup();
   if (dup){ err.textContent = "This specimen ID is already on the tracker for " + (dup.donor_name || "another entry") + ". " + (ed.id ? "Check the ID." : "Open that entry instead of adding it again."); err.hidden = false; $("#fSpec").focus(); return; }
@@ -1889,8 +1950,8 @@ async function saveEntry(){
   }
   /* Patch 1.46 (B7): an edit only teaches the remembered site what was changed here, so saving a file number can't put
      an older city or email back over a teammate's */
-  var siteNew = !wasEdit || ["site_name", "site_code", "site_phone"].some(function(k){ return k in send; }), mailNew = siteEmail !== fmtEmails(ed.emailWas);
-  if (siteNew || mailNew || "site_city" in send) await rememberSite(row.site_code, row.site_name, row.site_phone, siteNew || "site_city" in send ? city : "", siteNew || mailNew ? siteEmail : "", mailNew && ed.emailWas && !siteEmail);
+  var siteNew = !wasEdit || ["site_name", "site_code", "site_phone"].some(function(k){ return k in send; }), mailNew = siteEmail !== fmtEmails(ed.emailWas), faxNew = siteFax !== ed.faxWas;
+  if (siteNew || mailNew || faxNew || "site_city" in send) await rememberSite(row.site_code, row.site_name, row.site_phone, siteNew || "site_city" in send ? city : "", siteNew || mailNew ? siteEmail : "", mailNew && ed.emailWas && !siteEmail, siteNew || faxNew ? siteFax : "", faxNew && ed.faxWas && !siteFax);
   var doc = sid && API.docs && "doc_path" in saved && ed.file; if (doc) S.docUp.add(sid);   /* 1.48: uploads after the form closes; the row says Saving PDF */
   if ($("#entryDialog").open && ED === ed) $("#entryDialog").close();
   if (noteLeft && sid){ S.openNote.add(sid); S.noteDraft[sid] = noteLeft; }
@@ -1940,17 +2001,9 @@ $("#entryDialog").addEventListener("focusout", function(ev){
   if (ev.target.id === "fDonor" && ev.target.value){ ev.target.value = fixName(ev.target.value); askName(); }
   if (ev.target.id === "fSitePhone" && ev.target.value) ev.target.value = fmtPhone(ev.target.value);
   if (ev.target.id === "fDob" && ev.target.value){ var d = parseDob(ev.target.value); if (d) ev.target.value = showDob(d); }
-  if (ev.target.id === "fSiteName" && ev.target.value){ var s = siteFor("", "", ev.target.value), ph = $("#fSitePhone"), ct = $("#fSiteCity"), em = $("#fSiteEmail"), cd = $("#fSiteCode"); if (s && ph && !ph.value && s.phone) setField("fSitePhone", s.phone); if (s && ct && !ct.value && s.city) setField("fSiteCity", s.city); if (s && em && !em.value && s.email) setField("fSiteEmail", s.email);
-    /* Patch 1.63 (Josh: when the PDF can't read the site and he types a saved one, fill "the collection site code, all that
-       information"): the saved code fills an empty Site Code, then the Quest lookup runs as if it were typed. */
-    if (s && cd && !cd.value && s.code){ setField("fSiteCode", s.code.toUpperCase()); if (typeof questFillForm === "function") questFillForm(s.code); }
-    paintSiteSame(); }
-  if (ev.target.id === "fSiteName" && !ev.target.value) paintSiteSame();
-  if ((ev.target.id === "fSitePhone" || ev.target.id === "fSiteCode") && ev.target.value && $("#fSiteEmail") && !$("#fSiteEmail").value){ var s3 = ev.target.id === "fSitePhone" ? siteFor("", ev.target.value) : siteFor(ev.target.value); if (s3 && s3.email) $("#fSiteEmail").value = s3.email; }
+  if (ev.target.id === "fSiteFax" && ev.target.value) ev.target.value = fmtPhone(ev.target.value);
   if (ev.target.id === "fSiteEmail" && ev.target.value) ev.target.value = fmtEmails(ev.target.value);
-  if (ev.target.id === "fSiteCode" && ev.target.value && typeof questFillForm === "function") questFillForm(ev.target.value);
-  if (ev.target.id === "fSiteCode") paintSiteSame();
-  if ((ev.target.id === "fSitePhone" || ev.target.id === "fSiteCode") && ev.target.value && $("#fSiteCity") && !$("#fSiteCity").value){ var s2 = ev.target.id === "fSitePhone" ? siteFor("", ev.target.value) : siteFor(ev.target.value); if (s2 && s2.city) $("#fSiteCity").value = s2.city; }
+  if (ev.target.id === "fSiteName" || ev.target.id === "fSitePhone" || ev.target.id === "fSiteCode"){ siteFollow(ev.target.id); paintSiteSame(); }   /* 1.66 */
   if (ev.target.id === "fSiteCity" && ev.target.value) ev.target.value = fmtCity(ev.target.value);
 });
 $("#entryDialog").addEventListener("paste", function(ev){
@@ -2033,12 +2086,12 @@ function csvCell(v, isId){
   if (/^[=@]/.test(v) || /^[+\-][^\d\s.]/.test(v)) v = "'" + v;
   return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 }
-var CSV_ID_COLS = [0, 3, 5, 13];  /* File Number, Primary ID, Drug Specimen ID, Client Account # (1.53: Test Reason added after the specimen ID) */
+var CSV_ID_COLS = [0, 3, 5, 14];  /* File Number, Primary ID, Drug Specimen ID, Client Account # (1.53: Test Reason added after the specimen ID) */
 function exportCsv(){
-  var head = ["File Number","Donor Name","DOB","Primary ID","Collection Date","Drug Specimen ID","Test Reason","Collection Site Name","Collection Site City/State","Collection Site Phone","Collection Site Email","Collector's Name","Client Name","Client Account #","Status","Last Touched","Notes"];
+  var head = ["File Number","Donor Name","DOB","Primary ID","Collection Date","Drug Specimen ID","Test Reason","Collection Site Name","Collection Site City/State","Collection Site Phone","Collection Site Fax","Collection Site Email","Collector's Name","Client Name","Client Account #","Status","Last Touched","Notes"];
   var rows = sortEntries(liveEntries()).map(function(e){
     var notes = eventsFor(e.id).filter(function(v){ return v.kind === "note"; }).map(function(v){ return fmtDay(v.created_at) + " (" + (v.author_name || "") + "): " + v.body; }).join("\n");
-    return [e.file_number, e.donor_name, e.dob ? showDob(e.dob) : e.dob_missing ? "No DOB on CCF" : "", e.primary_id || "", e.collected, e.specimen_id, e.test_reason || "", siteName(e), cityOf(e), phoneOf(e), emailOf(e), e.collector, e.client_name, e.client_account, statusLabel(e.status), fmtStamp(e.touched_at), notes];
+    return [e.file_number, e.donor_name, e.dob ? showDob(e.dob) : e.dob_missing ? "No DOB on CCF" : "", e.primary_id || "", e.collected, e.specimen_id, e.test_reason || "", siteName(e), cityOf(e), phoneOf(e), faxOf(e), emailOf(e), e.collector, e.client_name, e.client_account, statusLabel(e.status), fmtStamp(e.touched_at), notes];
   });
   var csv = [head].concat(rows).map(function(r, ri){ return r.map(function(v, ci){ return csvCell(v, ri > 0 && CSV_ID_COLS.indexOf(ci) !== -1); }).join(","); }).join("\r\n");
   var a = document.createElement("a"), d = new Date();

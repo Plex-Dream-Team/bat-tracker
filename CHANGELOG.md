@@ -2,6 +2,20 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.66 (Dec 18, 2026): site fax numbers, and site details that follow the site
+
+Suggestion from Josh: "need a place to log collection site fax numbers as well. this information should be saved and retained like all other clinic details".
+
+- Site Fax in the entry form, beside Site Phone (Site Email moved to its own full-width line). Saved on the remembered site (`sites.fax`, sql/21, applied through the connector on the first try), so it stays after entries are removed and shows on every entry for that clinic: "Fax 555-201-0099" under the phone, click to copy. CSV column "Collection Site Fax" after the phone (`CSV_ID_COLS` shifted). Paste understands "site fax:".
+- Quest's weekly list already had a fax column, stored since 1.28 and never shown. `faxOf` uses it when the team hasn't saved one: 4,997 of 5,465 sites on Dec 18, 7 of the 15 entries that day. 6 are "0" and one is a single repeated digit; `goodFax` ignores those. The hover says "from Quest's site list". The weekly upload fills blank saved faxes and follows Quest's changes only when the saved one was Quest's old number.
+- An incomplete fax, or one with no site name, blocks the save (as a bad email does). Reason: these faxes carry donor details, so a wrong number matters.
+- Fix, found while building it and confirmed on 1.65 with the test first: auto-filled site boxes only ever filled when empty, so changing the code from clinic A to clinic B left A's email in the box, and saving wrote it onto clinic B's record. Phone and city stayed too. A fax box would have done the same. Now what the form filled in follows the site (`ED.auto`, `ED.seen`, `siteFollow`, `siteApply`; see HANDOFF). Live data was checked by count: no email was on two sites, so nothing was harmed.
+- Fix, same family: `siteFor` by phone ignored codes, so two Quest sites sharing a phone (94 such phones) would have been saved as one, each overwriting the other's city and email. Different codes are now different sites. No saved sites or entries were affected.
+- Considered, not done: several faxes per site (one is what Josh asked for); a "use Quest's" button; reading the fax off the CCF.
+- Tests: new tests/patch166.py (43 checks, `ONLY=patch166`), in the full run. Full suite 710 passed.
+
+Usage: about 760k weighted tokens, 11 steps (chat total 865k, growth 144k). Much of it was reading the form, save and Quest code to fix the carry-over bug.
+
 ## Patch 1.65 (Dec 16, 2026): Audit 4, the weekly bug audit
 
 Josh: "Let's do our weekly bug audit". Focus: everything changed since Audit 3 (1.59 to 1.64), plus the live database and Supabase's logs. Read the 1.59 to 1.64 code (sign-in limit, Clinic Report, specimen rule, site name fill, backwards names), api.js, the entry triggers, and the last 24 hours of Supabase logs. Each bug below was reproduced on 1.64 with its check in tests/audit4.py first, then fixed.
@@ -1034,6 +1048,7 @@ Moved from HANDOFF.md in Patch 1.44, word for word.
 
 | Patch | Date | What |
 |---|---|---|
+| 1.56 | Dec 9, 2026 | Follow Up waits 2 days; New waits until 3 business days after collection; each site's local time beside its city |
 | 1.55 | Dec 9, 2026 | Back to Previous View after "N at This Site" restores filters, search, sort and your row |
 | 1.38 | Dec 4, 2026 | Active header pill filled in with a check; Clear Filters pill when any filter is on |
 | 1.37 | Dec 4, 2026 | Header pills are clickable: pending shows all, need follow-up turns on that filter |
