@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.66";
+var APP_BUILD = "1.67";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -367,7 +367,7 @@ function openSiteInstr(id){
 function siTipEl(){ var d = $("#siTip"); if (!d){ d = document.createElement("div"); d.id = "siTip"; d.className = "si-tip"; d.setAttribute("role", "tooltip"); d.hidden = true; document.body.appendChild(d); } return d; }
 function showSiTip(btn){
   var d = siTipEl();
-  d.innerHTML = '<span class="si-tip-h">Site Instructions</span><span class="si-tip-t">' + esc(btn.dataset.tip) + '</span><span class="si-tip-f">Click to edit</span>';
+  d.innerHTML = btn.dataset.cn ? cnTipHTML(btn.dataset.cn) : '<span class="si-tip-h">Site Instructions</span><span class="si-tip-t">' + esc(btn.dataset.tip) + '</span><span class="si-tip-f">Click to edit</span>';
   d.hidden = false;
   var r = btn.getBoundingClientRect(), w = d.offsetWidth, h = d.offsetHeight;
   var left = Math.max(8, Math.min(r.left + r.width / 2 - 22, innerWidth - w - 8));
@@ -375,11 +375,11 @@ function showSiTip(btn){
   d.style.left = left + "px"; d.style.top = top + "px"; d.classList.toggle("up", top < r.top);
 }
 function hideSiTip(){ var d = $("#siTip"); if (d) d.hidden = true; }
-document.addEventListener("mouseover", function(ev){ var b = ev.target.closest && ev.target.closest(".si-btn.has"); if (b) showSiTip(b); });
-document.addEventListener("mouseout", function(ev){ var b = ev.target.closest && ev.target.closest(".si-btn.has"); if (b && !b.contains(ev.relatedTarget)) hideSiTip(); });
-document.addEventListener("focusin", function(ev){ var b = ev.target.closest && ev.target.closest(".si-btn.has"); if (b && b.matches(":focus-visible")) showSiTip(b); else hideSiTip(); });
+document.addEventListener("mouseover", function(ev){ var b = ev.target.closest && ev.target.closest(".si-btn.has,.cn-btn.has"); if (b) showSiTip(b); });
+document.addEventListener("mouseout", function(ev){ var b = ev.target.closest && ev.target.closest(".si-btn.has,.cn-btn.has"); if (b && !b.contains(ev.relatedTarget)) hideSiTip(); });
+document.addEventListener("focusin", function(ev){ var b = ev.target.closest && ev.target.closest(".si-btn.has,.cn-btn.has"); if (b && b.matches(":focus-visible")) showSiTip(b); else hideSiTip(); });
 window.addEventListener("scroll", hideSiTip, { passive: true });
-document.addEventListener("click", function(ev){ if (ev.target.closest && ev.target.closest("[data-si]")) hideSiTip(); }, true);
+document.addEventListener("click", function(ev){ if (ev.target.closest && ev.target.closest("[data-si],[data-cn]")) hideSiTip(); }, true);
 var SI_SAVING = false;
 async function saveSiteInstr(id){
   var e = S.entries.find(function(x){ return x.id === id; }), ta = $("#siText"), err = $("#siErr"); if (!e || !ta || SI_SAVING) return;
@@ -420,7 +420,7 @@ var LOAD_N = 0, LOADED_N = {};
 function applyLoaded(t, rows, n){ if ((LOADED_N[t] || 0) > n) return; LOADED_N[t] = n; applyTable(t, rows); }
 async function loadEverything(){
   var n = ++LOAD_N, d = await API.loadAll();
-  ["profiles", "clients", "sites", "settings", "entries", "entry_events", "suggestions"].forEach(function(t){ applyLoaded(t, d[t], n); });
+  ["profiles", "clients", "sites", "settings", "entries", "entry_events", "suggestions", "site_notes"].forEach(function(t){ applyLoaded(t, d[t], n); });
   if (typeof questRefresh === "function"){ await questRefresh(); questHistory(); }
   S.loaded = true; S.synced = new Date(); S.syncErr = false;
 }
@@ -432,6 +432,7 @@ function applyTable(t, rows){
   else if (t === "settings"){ var o = {}; rows.forEach(function(r){ o[r.key] = r.value; }); S.settings = o; }
   else if (t === "entries") S.entries = rows;
   else if (t === "entry_events") S.events = rows;
+  else if (t === "site_notes") setSiteNotes(rows);   /* 1.67, sites.js */
   else if (t === "suggestions"){ var m = new Map(); rows.forEach(function(r){ m.set(r.id, suggFromRow(r)); }); S.sugg = m; }
 }
 var reloadT = {}, reloadQ = {};
@@ -474,6 +475,7 @@ function renderAll(ts){
   if (!ts || ts.some(function(t){ return t !== "suggestions"; })) renderSoon();
   if (!ts || ts.indexOf("suggestions") !== -1 || ts.indexOf("profiles") !== -1){ if (window.suggChanged) suggChanged(); }
   if (!ts || ts.indexOf("profiles") !== -1) paintMe();
+  csLive(ts);
   if ($("#setDialog").open && ts && ts.some(function(t){ return t === "clients" || t === "profiles" || t === "settings"; })) renderSettings(true);
 }
 
@@ -821,10 +823,10 @@ function rowHTML(e, cls){
       (e.test_reason ? '<div class="sub">Test&nbsp;Reason <b>' + esc(e.test_reason) + '</b></div>' : "") +
       '<span class="age ' + lvl + '" title="Business days since ' + (e.collected_on ? "collection" : "it was added") + ' (weekends and federal holidays don’t count)">' + ageTxt + '</span>' +
       '</div>' +
-    '<div class="c" data-l="Collection Site"><div class="main sq" style="font-weight:500"' + (qOf && qOf.hours ? ' title="Hours: ' + esc(String(qOf.hours).split("|").join(" · ")) + '"' : "") + '>' + (esc(siteName(e)) || '<span class="note-empty">No site yet</span>') + '</div>' +
+    '<div class="c" data-l="Collection Site"><div class="main sq" style="font-weight:500"' + (qOf && qOf.hours ? ' title="Hours: ' + esc(String(qOf.hours).split("|").join(" · ")) + '"' : "") + '>' + (esc(siteName(e)) || '<span class="note-empty">No site yet</span>') + (sitePhone || instrOf(e) ? "" : cnIconHTML(e)) + '</div>' + cnLineHTML(e) +
       (qOf && qOf.removed_on ? '<div class="sub site-flag">Dropped from Quest’s site list ' + esc(fmtListDate(qOf.removed_on)) + (qOf.new_code ? " (new code " + esc(qOf.new_code) + ")" : "") + '</div>' : qOf && qOf.temp_closed ? '<div class="sub site-flag">Temporarily closed: ' + esc(questClosedNote(qOf)) + '</div>' : "") +
       (cityOf(e) ? '<div class="sub city"><span class="ct">' + PIN_SVG + esc(cityOf(e)) + '</span>' + siteTimeHTML(e) + '</div>' : siteName(e) ? '<div class="sub"><button type="button" class="missing" data-edit="' + e.id + '" data-focus="fSiteCity">Add City</button></div>' : "") +
-      (sitePhone ? '<div class="sub phone-l"><b class="copyable mono" data-copy="' + esc(sitePhone) + '" title="Click to copy">' + esc(sitePhone) + '</b>' + siBtnHTML(e) + '</div>' : instrOf(e) ? '<div class="sub phone-l">' + siBtnHTML(e) + '</div>' : "") +
+      (sitePhone ? '<div class="sub phone-l"><b class="copyable mono" data-copy="' + esc(sitePhone) + '" title="Click to copy">' + esc(sitePhone) + '</b><span class="phone-i">' + siBtnHTML(e) + cnIconHTML(e) + '</span></div>' : instrOf(e) ? '<div class="sub phone-l"><span class="phone-i">' + siBtnHTML(e) + cnIconHTML(e) + '</span></div>' : "") +
       (faxOf(e) ? '<div class="sub site-fax">' + FAX_SVG + '<span>Fax <b class="copyable mono" data-copy="' + esc(faxOf(e)) + '" title="Fax number' + (siteOf(e) && siteOf(e).fax ? "" : " from Quest’s site list") + '. Click to copy">' + esc(faxOf(e)) + '</b></span></div>' : "") +
       (emailOf(e) ? '<div class="sub site-email">' + MAIL_SVG + '<span class="emails">' + emailOf(e).split(", ").map(function(m){ return '<b class="copyable" data-copy="' + esc(m) + '" title="Click to copy">' + esc(m).replace("@", "@<wbr>") + '</b>'; }).join("") + '</span></div>' : "") +
       (e.collector ? '<div class="sub coll">Collector: ' + esc(e.collector) + '</div>' : "") + siteMoreHTML(e) + '</div>' +
@@ -1041,6 +1043,7 @@ $("#list").addEventListener("keydown", function(ev){ if ((ev.key === "Enter" || 
 $("#list").addEventListener("click", function(ev){
   var b;
   if ((b = ev.target.closest("[data-si]"))){ openSiteInstr(b.dataset.si); return; }
+  if ((b = ev.target.closest("[data-cn]"))){ csOpen({ entry: b.dataset.cn, focus: b.classList.contains("has") ? "" : "csNote" }); return; }
   if ((b = ev.target.closest("[data-copy]"))){ copyText(b.dataset.copy); return; }
   if ((b = ev.target.closest("[data-doc]"))){ openDoc(b.dataset.doc); return; }
   if ((b = ev.target.closest("[data-edit]"))){
@@ -2049,6 +2052,7 @@ $("#meMenu").addEventListener("click", function(e){
   if (b.dataset.menu === "pw") openPw();
   if (b.dataset.menu === "export") exportCsv();
   if (b.dataset.menu === "report") openReport();
+  if (b.dataset.menu === "sites") openSites();
 });
 function openAuxHTML(html){ var d = $("#auxDialog"); d.classList.remove("wide"); $("#auxBody").innerHTML = html; if (!d.open) d.showModal(); var af = $("#auxBody [autofocus]"); if (af) af.focus(); return d; }
 /* Logins start with a temporary password Josh creates in Supabase. Until someone picks their own (which sets pw_set
@@ -2350,9 +2354,9 @@ $("#setDialog").addEventListener("change", async function(ev){
 });
 
 /* ---------- aux dialog (shared with the suggestion box) ---------- */
-document.addEventListener("click", function(e){ if (e.target.closest("[data-aux-close]")){ var d = $("#auxDialog"); if (d.open) d.close(); } });
-$("#auxDialog").addEventListener("click", function(e){ if (e.target === $("#auxDialog") && !PW_FORCED) $("#auxDialog").close(); });
-$("#auxDialog").addEventListener("cancel", function(e){ if (PW_FORCED) e.preventDefault(); });
+document.addEventListener("click", function(e){ if (e.target.closest("[data-aux-close]")){ var d = $("#auxDialog"); if (d.open && !csHold()) d.close(); } });
+$("#auxDialog").addEventListener("click", function(e){ if (e.target === $("#auxDialog") && !PW_FORCED && !csHold()) $("#auxDialog").close(); });
+$("#auxDialog").addEventListener("cancel", function(e){ if (PW_FORCED || csHold()) e.preventDefault(); });   /* 1.67: csHold asks once before closing Site Details with unsaved changes */
 /* Patch 1.45: blocking "cancel" isn't enough, Chrome lets repeated Escapes close a dialog anyway. While someone still has
    to choose their own password, stop the key itself, and if the browser closes the screen some other way, put it back. */
 document.addEventListener("keydown", function(e){ if (e.key === "Escape" && PW_FORCED && $("#auxDialog").open) e.preventDefault(); });

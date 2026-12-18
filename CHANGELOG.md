@@ -2,6 +2,24 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.67 (Dec 18, 2026): Collection Sites and Clinic Notes
+
+Two suggestions, built together because both are about the clinic rather than an entry.
+Josh: "need a way to update details on collection sites even if there is not an active pending entry for that collection site. make sense?"
+Mayra: "Need a way to log specific notes about clinics" (her example: a clinic whose owner is hard to deal with, so the team always asks the client for the BAT first).
+
+- Name menu, Collection Sites: every saved site with its pending and note counts, a search box, and Add a Site. Searching also looks through Quest's whole list, so a clinic can be set up before it comes up. Opening one shows Site Details: name, code, phone, fax, city, email, instructions and notes.
+- Clinic Notes: new table `site_notes` (sql/22, applied through the connector on the first try). Each note has the person's name and the time, stamped by the database; own notes can be edited, own removed, the admin can remove any. They belong to the saved site, so they stay after entries are removed.
+- On the tracker, a clinic with notes shows an amber Clinic Note button right under its name, with the notes on hover. Without notes there's a faint icon beside the instructions icon. Both open Site Details.
+- A changed name, code, phone or city also goes onto that clinic's pending entries. Entries keep their own copy of those, so without this the tracker would still show the old phone.
+- New file sites.js (`CS`). `API.query` takes `search` and `searchCols`. The `#auxDialog` Close, outside click and Escape handlers check `csHold` first.
+- Database rules tested live as the team role, in a block that was rolled back: a faked author and date are overwritten, a teammate can read but not edit or delete, a blank note is refused, the admin can delete.
+- Tried and changed: the faint note icon first sat after the site's name and wrapped onto its own line at 1366, so it moved to the phone line.
+- Considered, not done: putting notes into Site Instructions (one box, no dates or names, and it's about getting through on the phone); removing or merging saved sites; notes in the Clinic Report.
+- Tests: new tests/patch167.py (63 checks, `ONLY=patch167`, including the search through the real Supabase library), in the full run. Full suite 773 passed.
+
+Usage: about 890k weighted tokens, 12 steps (chat total 1.01M, growth 160k). Two suggestions in one patch; 1.66 took 760k.
+
 ## Patch 1.66 (Dec 18, 2026): site fax numbers, and site details that follow the site
 
 Suggestion from Josh: "need a place to log collection site fax numbers as well. this information should be saved and retained like all other clinic details".
@@ -1048,6 +1066,7 @@ Moved from HANDOFF.md in Patch 1.44, word for word.
 
 | Patch | Date | What |
 |---|---|---|
+| 1.57 | Dec 9, 2026 | Simpler filtering: one Clear All Filters, x inside the search box, pills don't change the sort, pending is a plain count, N at This Site keeps other filters, Back to Previous View removed |
 | 1.56 | Dec 9, 2026 | Follow Up waits 2 days; New waits until 3 business days after collection; each site's local time beside its city |
 | 1.55 | Dec 9, 2026 | Back to Previous View after "N at This Site" restores filters, search, sort and your row |
 | 1.38 | Dec 4, 2026 | Active header pill filled in with a check; Clear Filters pill when any filter is on |

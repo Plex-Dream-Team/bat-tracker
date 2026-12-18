@@ -16,6 +16,7 @@
     suggestions: [],
     quest_sites: [],
     quest_imports: [],
+    site_notes: [],   /* 1.67, sql/22 */
     clinic_log: []    /* 1.60: written only by the "trigger" in remove below */
   };
   var evId = 1;
@@ -68,6 +69,12 @@
       if (t === "entry_events") return clone(addEvent(row));
       if (t === "clients" && !isAdmin()) throw new Error("not allowed");
       colCheck(t, row);
+      if (t === "site_notes"){
+        if (!T.sites.some(function(s){ return s.id === row.site_id; })) throw new Error('insert or update on table "site_notes" violates foreign key constraint');
+        if (!String(row.body || "").trim()) throw new Error('new row for relation "site_notes" violates check constraint');
+        var sn = { id: T.site_notes.reduce(function(m, x){ return Math.max(m, x.id); }, 0) + 1, site_id: row.site_id, body: row.body, author: ME.id, author_name: myName(), created_at: new Date().toISOString(), edited_at: null };
+        T.site_notes.push(sn); notify(t); return clone(sn);
+      }
       var r = clone(row);
       if (t === "entries" && specTaken(r.specimen_id, null)) throw new Error('duplicate key value violates unique constraint "entries_specimen_key_uq"');
       if (t === "entries"){
@@ -87,6 +94,7 @@
       var k = key || keyOf(t), r = T[t].find(function(x){ return x[k] === id; }); if (!r) throw new Error("not found");
       colCheck(t, patch);
       if (t === "entry_events"){ if (r.kind !== "note" || r.author !== ME.id) throw new Error('new row violates row-level security policy for table "entry_events"'); patch = { body: patch.body, edited_at: new Date().toISOString() }; }
+      if (t === "site_notes"){ if (r.author !== ME.id) return null; patch = { body: patch.body, edited_at: new Date().toISOString() }; }   /* someone else's: no row comes back */
       if (t === "suggestions" && (("status" in patch) || ("done_note" in patch)) && !isAdmin()) throw new Error("Only the admin can mark suggestions done");
       if ((t === "clients" || t === "settings" || t === "profiles") && !isAdmin()) throw new Error("not allowed");
       if (t === "entries" && "specimen_id" in patch && specTaken(patch.specimen_id, r.id)) throw new Error('duplicate key value violates unique constraint "entries_specimen_key_uq"');
@@ -104,6 +112,7 @@
     query: async function(t, o){
       o = o || {}; var rows = T[t].slice();
       if (o.inCol) rows = rows.filter(function(r){ return (o.inVals || []).indexOf(r[o.inCol]) !== -1; });
+      if (o.search) rows = rows.filter(function(r){ return o.search.every(function(w){ return o.searchCols.some(function(c){ return String(r[c] || "").toLowerCase().indexOf(w) !== -1; }); }); });
       if (o.order) rows.sort(function(a, b){ return (a[o.order] > b[o.order] ? 1 : a[o.order] < b[o.order] ? -1 : 0) * (o.desc ? -1 : 1); });
       if (o.limit) rows = rows.slice(0, o.limit);
       return clone(rows);

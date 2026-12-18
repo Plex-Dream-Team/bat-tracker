@@ -6,8 +6,8 @@
   var sb = window.supabase.createClient(cfg.url, cfg.key, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
   });
-  var TABLES = ["profiles", "clients", "sites", "settings", "entries", "entry_events", "suggestions"];
-  var ORDER = { entry_events: "created_at", suggestions: "created", entries: "created_at", clients: "name", sites: "name", profiles: "display_name", settings: "key" };
+  var TABLES = ["profiles", "clients", "sites", "settings", "entries", "entry_events", "suggestions", "site_notes"];
+  var ORDER = { entry_events: "created_at", site_notes: "created_at", suggestions: "created", entries: "created_at", clients: "name", sites: "name", profiles: "display_name", settings: "key" };
   var KEY = { clients: "account", settings: "key" };
   var liveCh = null, liveN = 0;
   function fail(r){ if (r.error) throw r.error; return r.data; }
@@ -52,6 +52,8 @@
       for (;;){
         var q = sb.from(t).select(o.cols || "*");
         if (o.inCol) q = q.in(o.inCol, o.inVals || []);
+        /* 1.67: each word has to be in at least one of the columns. Words are letters and digits only (csWords). */
+        (o.search || []).forEach(function(w){ q = q.or(o.searchCols.map(function(c){ return c + ".ilike.*" + w + "*"; }).join(",")); });
         if (o.order) q = q.order(o.order, { ascending: !o.desc });
         if (o.limit) return fail(await q.limit(o.limit)) || [];
         var rows = fail(await q.range(from, from + size - 1)) || []; all = all.concat(rows);
