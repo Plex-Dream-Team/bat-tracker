@@ -271,7 +271,7 @@ function reviewText(){
     open.map(function(x, n){ return (n + 1) + ". [" + (isBug(x) ? "Bug" : "Idea") + ", " + whereLabel(x) + ", id " + x.id + "] " + x.text + (x.expect ? " (Expected: " + x.expect + ")" : "") + (x.device ? " (" + x.device + ")" : "") + ((x.images || []).length ? " (" + x.images.length + " screenshot" + (x.images.length > 1 ? "s" : "") + ", attached to this chat if they matter)" : ""); }).join("\n") +
     "\n\nClaude can't mark items done in this app directly. When you're finished, give me one line per item in this form so I can paste them into Paste Done Notes:\ndone <id>: <what changed, in plain words>";
 }
-function openAux(html){ var d = $("#auxDialog"); $("#auxBody").innerHTML = html; if (!d.open){ if (d.showModal) d.showModal(); else d.setAttribute("open", ""); } return d; }
+function openAux(html){ var d = $("#auxDialog"); d.classList.remove("wide"); $("#auxBody").innerHTML = html; if (!d.open){ if (d.showModal) d.showModal(); else d.setAttribute("open", ""); } return d; }
 function closeAux(){ var d = $("#auxDialog"); if (d.open) d.close ? d.close() : d.removeAttribute("open"); }
 function suggReview(){
   if (!isAdmin()) return;

@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.68";
+var APP_BUILD = "1.69";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -234,21 +234,37 @@ function paintSiteSame(){
   el.hidden = !show;
   el.textContent = show ? n + " saved sites have this name. Type the Site Code to fill in the rest." : "";
 }
+/* Audit 5 (E1): the code, if it really names one clinic, else "". Some results print "ZZ" or a ZIP where the site code goes
+   (clinics outside Quest's network), and those were trusted: a second ZZ clinic got the first one's name, city, email and
+   fax, and saving it overwrote the first one's record. Quest has no all-number codes and none of these placeholders. */
+function siteCode(code){
+  var c = String(code || "").trim().toUpperCase(); if (!c) return "";
+  if (typeof questOf === "function" && questOf(c)) return c;
+  return /^\d+(-\d+)?$/.test(c) || /^(Z{2,}|X{2,}|N\/?A|NONE|UNK|UNKNOWN|TBD)$/.test(c) ? "" : c;
+}
 function siteFor(code, phone, name){
-  var c = String(code || "").trim().toUpperCase(), p = fmtPhone(phone);
-  var hit = c && S.sites.find(function(s){ return s.code && s.code.toUpperCase() === c; });
+  var c = siteCode(code), p = fmtPhone(phone);
+  var hit = c && S.sites.find(function(s){ return siteCode(s.code) === c; });
   /* Patch 1.66: the same phone means the same site (Josh), except when both have a code and the codes differ. Quest lists
      94 phones shared by two or more sites (Dec 18), and a shared phone used to put one clinic's email on another. */
   if (!hit && p && p.length === 12){
-    var ph = S.sites.filter(function(s){ return s.phone === p && !(c && s.code && s.code.toUpperCase() !== c); });
+    var ph = S.sites.filter(function(s){ return s.phone === p && !(c && siteCode(s.code) && siteCode(s.code) !== c); });
     if (ph.length > 1){ var n = norm(name); ph = ph.filter(function(s){ return n && norm(s.name) === n; }); if (ph.length !== 1) return null; }
     hit = ph[0];
   }
   if (hit) return hit;
   var same = sitesNamed(name);
-  if (same.length !== 1 || (c && same[0].code && same[0].code.toUpperCase() !== c)) return null;
+  if (same.length !== 1 || (c && siteCode(same[0].code) && siteCode(same[0].code) !== c)) return null;
   return same[0];
 }
+/* Audit 5 (E2): which clinic an entry belongs to, for the Site filter, N at This Site, the shading and the Clinic Report.
+   They used the name alone, so two clinics sharing a name (49 names in Quest's network) were counted as one. */
+function siteKey(e){
+  var s = siteOf(e), c = siteCode(e.site_code) || (s ? siteCode(s.code) : ""), n = norm(siteName(e));
+  return c ? "c:" + c : s ? "s:" + s.id : n ? "n:" + n : "";
+}
+/* Audit 5 (E8): the account decides the client, so a client renamed in Admin Settings shows its new name on every entry */
+function clientName(e){ var c = e.client_account ? clientByAccount(e.client_account) : null; return (c && c.name) || e.client_name || ""; }
 /* Patch 1.17: "elk grove village il" or "ELK GROVE VILLAGE, IL" -> "Elk Grove Village, IL" */
 function fmtCity(s){
   s = String(s || "").replace(/\s+/g, " ").trim(); if (!s) return "";
@@ -344,7 +360,7 @@ function siteOf(e){ return (e.site_code || e.site_phone || e.site_name) ? siteFo
 function siTipEl(){ var d = $("#siTip"); if (!d){ d = document.createElement("div"); d.id = "siTip"; d.className = "si-tip"; d.setAttribute("role", "tooltip"); d.hidden = true; document.body.appendChild(d); } return d; }
 function showSiTip(btn){
   var d = siTipEl();
-  d.innerHTML = cnTipHTML(btn.dataset.cn);
+  d.dataset.cn = btn.dataset.cn; d.innerHTML = cnTipHTML(btn.dataset.cn);
   d.hidden = false;
   var r = btn.getBoundingClientRect(), w = d.offsetWidth, h = d.offsetHeight;
   var left = Math.max(8, Math.min(r.left + r.width / 2 - 22, innerWidth - w - 8));
@@ -352,27 +368,30 @@ function showSiTip(btn){
   d.style.left = left + "px"; d.style.top = top + "px"; d.classList.toggle("up", top < r.top);
 }
 function hideSiTip(){ var d = $("#siTip"); if (d) d.hidden = true; }
-document.addEventListener("mouseover", function(ev){ var b = ev.target.closest && ev.target.closest(".cn-btn.has"); if (b) showSiTip(b); });
+document.addEventListener("mouseover", function(ev){ var b = ev.target.closest && ev.target.closest(".cn-btn.has"); if (b) showSiTip(b); else if (!document.querySelector(".cn-btn.has:focus-visible")) hideSiTip(); });
+/* Audit 5 (E7): a redraw can take the button away without the mouse ever leaving it, which left the card on screen */
+function tipFollow(){ var d = $("#siTip"); if (!d || d.hidden) return; var b = $('.cn-btn.has[data-cn="' + d.dataset.cn + '"]'); if (b) showSiTip(b); else hideSiTip(); }
 document.addEventListener("mouseout", function(ev){ var b = ev.target.closest && ev.target.closest(".cn-btn.has"); if (b && !b.contains(ev.relatedTarget)) hideSiTip(); });
 document.addEventListener("focusin", function(ev){ var b = ev.target.closest && ev.target.closest(".cn-btn.has"); if (b && b.matches(":focus-visible")) showSiTip(b); else hideSiTip(); });
 window.addEventListener("scroll", hideSiTip, { passive: true });
 document.addEventListener("click", function(ev){ if (ev.target.closest && ev.target.closest("[data-cn]")) hideSiTip(); }, true);
 async function rememberSite(code, name, phone, city, email, clearEmail, fax, clearFax){
-  name = String(name || "").trim(); phone = fmtPhone(phone); code = String(code || "").trim().toUpperCase(); city = fmtCity(city); email = fmtEmails(email); fax = fmtPhone(fax);
-  if (!name) return;
+  name = String(name || "").trim(); phone = fmtPhone(phone); code = siteCode(code); city = fmtCity(city); email = fmtEmails(email); fax = fmtPhone(fax);
+  if (!name) return null;
   var ex = siteFor(code, phone, name);
   try {
     if (ex){
       var patch = {};
-      if (code && !ex.code) patch.code = code;
+      if (code && !siteCode(ex.code)) patch.code = code;
       if (phone && !ex.phone) patch.phone = phone;
       if (ex.name !== name && (code && ex.code === code)) patch.name = name;
       if (city && ex.city !== city) patch.city = city;
       if ((email && ex.email !== email) || (!email && clearEmail && ex.email)) patch.email = email;
       if ((fax && ex.fax !== fax) || (!fax && clearFax && ex.fax)) patch.fax = fax;
       if (Object.keys(patch).length){ patch.updated_at = new Date().toISOString(); await saveTolerant(function(r){ return API.update("sites", ex.id, r); }, patch); }
-    } else { var ns = { code: code, name: name, phone: phone }; if (city) ns.city = city; if (email) ns.email = email; if (fax) ns.fax = fax; await saveTolerant(function(r){ return API.insert("sites", r); }, ns); }
-  } catch(e){ /* the site directory is a convenience; never block a save on it */ }
+      return ex;
+    } else { var ns = { code: code, name: name, phone: phone }; if (city) ns.city = city; if (email) ns.email = email; if (fax) ns.fax = fax; return (await saveTolerant(function(r){ return API.insert("sites", r); }, ns)).saved; }
+  } catch(e){ return ex || null; /* the site directory is a convenience; never block a save on it */ }
 }
 
 /* ---------- loading and live updates ---------- */
@@ -569,7 +588,7 @@ function searchHit(e, q){
      Patch 1.47 (Josh): and the Primary ID.
      Dropped: DOB, "No DOB on CCF", collected date, site city, phone and email, notes (and the collector in 1.41).
      Each searched field is marked .sq in rowHTML so highlightSearch marks only these. */
-  var pid = e.primary_id || "", hay = [e.donor_name, e.file_number, e.specimen_id, pid, pid.replace(/-/g, ""), siteName(e), e.client_name, e.client_account].join(" ").toLowerCase();
+  var pid = e.primary_id || "", hay = [e.donor_name, e.file_number, e.specimen_id, pid, pid.replace(/-/g, ""), siteName(e), clientName(e), e.client_account].join(" ").toLowerCase();
   return q.toLowerCase().split(/\s+/).every(function(w){ return hay.indexOf(w) !== -1 || (SSN_RE.test(w) && pid === w.slice(-4)); });
 }
 /* Patch 1.53 (Josh): with a filter on, adding a note moved the row out of Due Now or Never Contacted before he could change
@@ -600,8 +619,8 @@ function holdPlaces(list){
 }
 function matchesFilters(e, skipTier){
   var f = S.f;
-  if (f.client && e.client_account + "|" + e.client_name !== f.client) return false;
-  if (f.site && norm(siteName(e)) !== f.site) return false;
+  if (f.client && e.client_account + "|" + clientName(e) !== f.client) return false;
+  if (f.site && siteKey(e) !== f.site) return false;
   if (f.status && e.status !== f.status) return false;
   if (f.tier && !skipTier && tierGroup(e) !== f.tier) return false;
   return searchHit(e, f.q.trim());
@@ -622,8 +641,8 @@ function cmp(a, b){ return a < b ? -1 : a > b ? 1 : 0; }
 var SORTS = {
   donor:     { label: "Donor", v: function(e){ return (e.donor_name || "").toLowerCase() || "~"; } },
   collected: { label: "Collected", v: function(e){ return e.collected_on || "9999"; } },
-  site:      { label: "Collection Site", v: function(e){ return norm(siteName(e)) || "~"; } },
-  client:    { label: "Client", v: function(e){ return (e.client_name || "").toLowerCase() || "~"; } },
+  site:      { label: "Collection Site", v: function(e){ return (norm(siteName(e)) || "~") + "|" + siteKey(e); } },
+  client:    { label: "Client", v: function(e){ return clientName(e).toLowerCase() || "~"; } },
   status:    { label: "Status", v: function(e){ return statusLabel(e.status).toLowerCase(); } },
   touched:   { label: "Notes", v: function(e){ return new Date(followUpFrom(e)).getTime() || 0; } },
   /* Patch 1.49 (Josh): what to work on first. Due entries come first: priority clients, then never contacted, then the
@@ -652,7 +671,7 @@ function headHTML(){
       SORTS[k].label + '<span class="lh-ar">' + (desc ? ARROW_DN : ARROW_UP) + '</span></button></div>';
   }).join("") + '<div></div></div>';
 }
-function groupKey(e){ var k = S.f.sort; return k === "client" ? e.client_account + e.client_name : k === "site" ? norm(siteName(e)) : null; }
+function groupKey(e){ var k = S.f.sort; return k === "client" ? e.client_account + clientName(e) : k === "site" ? siteKey(e) : null; }
 
 /* ---------- render ---------- */
 var COPY_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>';
@@ -660,7 +679,7 @@ var CHECK_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 
 var STACK_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l8 4-8 4-8-4 8-4zM4 12l8 4 8-4M4 16l8 4 8-4"/></svg>';
 /* Patch 1.5: when the list isn't sorted (or filtered) by site, flag sites with more than one pending result */
 function siteMoreHTML(e){
-  var k = norm(siteName(e)), n = (S.siteN && S.siteN.get(k)) || 0;
+  var k = siteKey(e), n = (S.siteN && S.siteN.get(k)) || 0;
   if (!k || n < 2 || S.f.sort === "site" || S.f.site) return "";
   return '<button type="button" class="site-more" data-site="' + esc(k) + '" title="Show every pending result at this site">' + STACK_I + n + ' at This Site</button>';
 }
@@ -668,7 +687,7 @@ function siteMoreHTML(e){
    Site filter and leaves the search and other filters alone. All Sites (or Clear All Filters) is the way back. 1.55's
    Back to Previous View (`SITE_BACK`, `siteBack`, `#fBack`) was removed with it; see Patch 1.55 in CHANGELOG.md. */
 function showSite(k){
-  var e = liveEntries().find(function(x){ return norm(siteName(x)) === k; });
+  var e = liveEntries().find(function(x){ return siteKey(x) === k; });
   S.f.site = k; render(); window.scrollTo({ top: 0, behavior: window.__nofx ? "auto" : "smooth" });
   var shown = filtered().length, n = (S.siteN && S.siteN.get(k)) || 0;
   toast("Showing " + (e ? siteName(e) : "this site") + (shown < n ? " (" + shown + " of its " + n + " match your other filters)" : "") + ". Pick All Sites to go back.");
@@ -679,7 +698,7 @@ function render(){
   if (!S.loaded) return;
   var keep = keepNoteDrafts();
   paintFilters(); paintSync();
-  FS_CACHE = new Map(); Promise.resolve().then(function(){ FS_CACHE = null; });   /* one render's worth of caching */
+  FS_CACHE = new Map(); Promise.resolve().then(function(){ FS_CACHE = null; tipFollow(); });   /* one render's worth of caching */
   /* 1.59 (Josh, from Audit 3's list): the header counts follow the search and the Client, Site and Status filters. The pills
      don't narrow each other, so they still add up to the pending number shown. The site flag still counts everything. */
   var all = liveEntries(), nT = { never: 0, due: 0, wait: 0 }, nf = !!(S.f.q.trim() || S.f.client || S.f.site || S.f.status);
@@ -697,7 +716,7 @@ function render(){
     pill("never", "hot", "never contacted", "Old enough to chase and nobody has added a note yet") +
     pill("due", "due", "due now", "Contacted before, and the wait after the last note is over") +
     pill("wait", "wait", "waiting", "Waiting after a note, or too soon after collection");
-  S.siteN = new Map(); all.forEach(function(e){ var k = norm(siteName(e)); if (k) S.siteN.set(k, (S.siteN.get(k) || 0) + 1); });
+  S.siteN = new Map(); all.forEach(function(e){ var k = siteKey(e); if (k) S.siteN.set(k, (S.siteN.get(k) || 0) + 1); });
   var list = holdPlaces(sortEntries(filtered())), box = $("#list");
   var anyF = S.f.q || S.f.client || S.f.site || S.f.status || S.f.tier;
   $("#fClear").hidden = !anyF;  /* 1.50: shown for any filter or search (1.47 hid it for a search alone when the toolbar was fuller) */
@@ -791,7 +810,7 @@ function rowHTML(e, cls){
       (faxOf(e) ? '<div class="sub site-fax">' + FAX_SVG + '<span>Fax <b class="copyable mono" data-copy="' + esc(faxOf(e)) + '" title="Fax number' + (siteOf(e) && siteOf(e).fax ? "" : " from Quest’s site list") + '. Click to copy">' + esc(faxOf(e)) + '</b></span></div>' : "") +
       (emailOf(e) ? '<div class="sub site-email">' + MAIL_SVG + '<span class="emails">' + emailOf(e).split(", ").map(function(m){ return '<b class="copyable" data-copy="' + esc(m) + '" title="Click to copy">' + esc(m).replace("@", "@<wbr>") + '</b>'; }).join("") + '</span></div>' : "") +
       (e.collector ? '<div class="sub coll">Collector: ' + esc(e.collector) + '</div>' : "") + siteMoreHTML(e) + '</div>' +
-    '<div class="c" data-l="Client"><div class="main sq" style="font-weight:500;font-size:14.5px">' + (esc(e.client_name) || '<span class="note-empty">No client</span>') + '</div>' +
+    '<div class="c" data-l="Client"><div class="main sq" style="font-weight:500;font-size:14.5px">' + (esc(clientName(e)) || '<span class="note-empty">No client</span>') + '</div>' +
       (e.client_account ? '<div class="sub mono sq">' + esc(e.client_account) + '</div>' : "") + (fs.priority ? '<span class="prio" title="Priority client: these come first in Next Up">' + STAR_SVG + 'Priority</span>' : "") + '</div>' +
     /* Patch 1.34 (Josh): long statuses wrap instead of being cut off. A native dropdown can't wrap, so a pill shows the
        label and the real dropdown sits invisibly on top of it (clicks and keyboard still open the normal list). */
@@ -843,18 +862,22 @@ function closeNote(id){ S.openNote.delete(id); delete S.noteDraft[id]; }
 function restoreNoteDrafts(k){
   Object.keys(k).forEach(function(id){ var t = $("#nt-" + id); if (t){ t.value = k[id].t; if (k[id].focus){ t.focus({ preventScroll: true }); t.setSelectionRange(k[id].s, k[id].e); } } });
 }
+/* Audit 5 (E12): the list redraws at least once a minute; rebuilding a menu someone has open closes it or loses their place */
+function setMenu(sel, html, cur){ if (sel._html !== html){ sel.innerHTML = html; sel._html = html; } if (sel.value !== cur) sel.value = cur; }
 function paintFilters(){
   var all = liveEntries();
-  var cmap = new Map(); all.forEach(function(e){ if (e.client_name || e.client_account) cmap.set(e.client_account + "|" + e.client_name, e.client_name || e.client_account); });
-  var smap = new Map(); all.forEach(function(e){ if (siteName(e)) smap.set(norm(siteName(e)), siteName(e)); });
+  var cmap = new Map(); all.forEach(function(e){ if (clientName(e) || e.client_account) cmap.set(e.client_account + "|" + clientName(e), clientName(e) || e.client_account); });
+  var smap = new Map(), same = new Map();
+  all.forEach(function(e){ var k = siteName(e) && siteKey(e), n = norm(siteName(e)); if (!k || smap.has(k)) return; smap.set(k, { name: siteName(e), n: n, tell: cityOf(e) || siteCode(e.site_code) || phoneOf(e) }); same.set(n, (same.get(n) || 0) + 1); });
+  smap.forEach(function(x, k){ smap.set(k, x.name + (same.get(x.n) > 1 && x.tell ? " (" + x.tell + ")" : "")); });
   var opt = function(sel, first, map, cur){
     var items = Array.from(map.entries()).sort(function(a, b){ return a[1].localeCompare(b[1]); });
     if (cur && !map.has(cur)) items.unshift([cur, "(none left)"]);
-    sel.innerHTML = '<option value="">' + first + '</option>' + items.map(function(x){ return '<option value="' + esc(x[0]) + '"' + (x[0] === cur ? " selected" : "") + '>' + esc(x[1]) + '</option>'; }).join("");
+    setMenu(sel, '<option value="">' + first + '</option>' + items.map(function(x){ return '<option value="' + esc(x[0]) + '">' + esc(x[1]) + '</option>'; }).join(""), cur);
   };
   opt($("#fClient"), "All Clients", cmap, S.f.client);
   opt($("#fSite"), "All Sites", smap, S.f.site);
-  $("#fStatus").innerHTML = '<option value="">All Statuses</option>' + STATUSES.map(function(s){ return '<option value="' + s.k + '"' + (S.f.status === s.k ? " selected" : "") + '>' + s.label + '</option>'; }).join("");
+  setMenu($("#fStatus"), '<option value="">All Statuses</option>' + STATUSES.map(function(s){ return '<option value="' + s.k + '">' + s.label + '</option>'; }).join(""), S.f.status);
   $("#fSort").value = S.f.sort;
   /* Patch 1.50: a filter that's in use is tinted green so it's clear what Clear All Filters will undo */
   [["#fClient", S.f.client], ["#fSite", S.f.site], ["#fStatus", S.f.status]].forEach(function(x){ $(x[0]).classList.toggle("on", !!x[1]); });
@@ -902,7 +925,7 @@ async function reloadFor(ts){
    Cancel has the focus, so a stray Enter doesn't delete anything. No Undo afterward, to match what the box says. */
 function resultIn(id){
   var e = S.entries.find(function(x){ return x.id === id; }); if (!e) return;
-  var bits = [e.specimen_id ? "specimen " + e.specimen_id : "", siteName(e), e.client_name].filter(Boolean).join(" · ");
+  var bits = [e.specimen_id ? "specimen " + e.specimen_id : "", siteName(e), clientName(e)].filter(Boolean).join(" · ");
   openAuxHTML('<div class="sheet-head"><h2>Remove This Entry?</h2></div>' +
     '<div class="confirm-who"><b>' + esc(e.donor_name || "This entry") + '</b>' + (bits ? '<span>' + esc(bits) + '</span>' : "") + '</div>' +
     '<p>Marking the result as in removes this row from the tracker for everyone, along with its notes' + (e.doc_path ? ", history and results PDF" : " and history") + '.</p>' +
@@ -966,7 +989,11 @@ async function keepDoc(id, file, who){
     if (!row){ await API.docs.remove([name]); return; }   /* removed by a teammate meanwhile */
     await dropDocs(id, name).catch(function(){});         /* an earlier PDF this one replaces */
     await reloadFor(["entries"]);
-  } catch(err){ toast("The results PDF wasn't kept for " + (who || "this entry") + ". The details are saved. Open Edit and drop the PDF again. " + errMsg(err), null, null, 12000); }
+  } catch(err){
+    /* Audit 5 (E10): if the entry was removed meanwhile, there's nothing to redo. Asked of the database, since the list here may be behind. */
+    var left = null; try { left = await API.query("entries", { cols: "id", inCol: "id", inVals: [id] }); } catch(x){}
+    if (left && !left.length) return;
+    toast("The results PDF wasn't kept for " + (who || "this entry") + ". The details are saved. Open Edit and drop the PDF again. " + errMsg(err), null, null, 12000); }
   finally { S.docUp.delete(id); renderSoon(); }
 }
 /* deletes an entry's files, except the one to keep */
@@ -1147,6 +1174,8 @@ function openEntry(id, focus){
         '<div class="fld full"><label class="lbl" for="fSiteEmail">Site Email</label><input id="fSiteEmail" autocomplete="off" value="' + esc(e ? emailOf(e) : "") + '" placeholder="results@clinicname.com"></div>' +
         fld("fCollector", "Collector's Name", e && e.collector, "") +
         fld("fSiteCode", "Site Code", e && e.site_code, "", "From the PDF, e.g. CA682") +
+        /* Patch 1.69 (Josh): "clinic notes should also be able to be added from the edit entry screen" */
+        '<div class="fld full"><label class="lbl" for="fClinicNote">Clinic Note <span class="opt">Optional</span></label><textarea id="fClinicNote" rows="2" maxlength="1000" placeholder="Select option 4, then ask to be transferred to the lab."></textarea><span class="s">About the clinic, not this donor. It stays after the entry is removed, so leave donor details out.</span><div id="edNotes" class="ed-notes" hidden></div></div>' +
         (e ? "" : '<div class="fld full"><label class="lbl" for="fFirstNote">First Note <span class="opt">Optional</span></label><textarea id="fFirstNote" rows="2"></textarea></div>') +
       '</div>' +
       '<div id="edWarn"></div>' +
@@ -1156,7 +1185,7 @@ function openEntry(id, focus){
     '</div>';
   var d = $("#entryDialog"); if (!d.open) d.showModal();
   if (!id) setTimeout(function(){ ocrWorker().catch(function(){}); }, 800); /* 1.23: get the scan reader ready before a PDF arrives */
-  paintClientRes();
+  paintClientRes(); paintEntryNotes();
   /* Patch 1.43 (A2): remember what the form started with, so Save sends only what was changed here and a teammate's
      change to another field (most often the status) isn't undone. The client starts as saved on the entry. */
   if (e){ ED.start = formRow(); ED.start.client_account = e.client_account || ""; ED.start.client_name = e.client_name || ""; }
@@ -1226,6 +1255,15 @@ function siteApply(s, q, clear){
     fSiteFax: (s && s.fax) || questFax(q), fSiteEmail: (s && s.email) || "" };
   Object.keys(v).forEach(function(id){ if (v[id] || clear) siteFill(id, v[id]); });
 }
+/* Patch 1.69: the notes already on this clinic, under the Clinic Note box. Follows the site as it's typed. */
+function paintEntryNotes(){
+  var el = $("#edNotes"); if (!el || !ED) return;
+  var s = siteFor(siteVal("fSiteCode"), siteVal("fSitePhone"), siteVal("fSiteName")), list = s ? notesForSite(s.id) : [], max = 3;
+  el.hidden = !list.length;
+  el.innerHTML = list.length ? '<b class="ed-notes-h">' + (list.length === 1 ? "1 note" : list.length + " notes") + " on " + esc(s.name) + '</b><div class="hist">' + list.slice(0, max).map(function(n){
+    return '<div class="ev"><span class="note">' + esc(n.body) + '</span><div class="note-meta">' + esc(n.author_name || "Someone") + " · " + esc(fmtStamp(n.created_at)) + '</div></div>'; }).join("") + '</div>' +
+    (list.length > max ? '<span class="s">' + (list.length - max) + " more in Site Details (the Clinic Notes button on the row).</span>" : "") : "";
+}
 function siteSeen(){ ["fSiteCode", "fSitePhone", "fSiteName"].forEach(function(id){ ED.seen[id] = siteVal(id); }); }
 function siteFollow(from){
   if (!ED || siteVal(from) === (ED.seen[from] || "")) return;
@@ -1260,6 +1298,7 @@ function fillFields(o){
   if (o.specimen) setField("fSpec", o.specimen.replace(/\s+/g, ""));
   if (o.collected) setField("fColl", o.collected);
   if (o.collector) setField("fCollector", titleCase(o.collector));
+  if (o.code) o.code = siteCode(o.code);
   var codeWas = siteVal("fSiteCode").toUpperCase();
   if (o.code) setField("fSiteCode", o.code.toUpperCase());
   if (o.phone) setField("fSitePhone", fmtPhone(o.phone));
@@ -1267,11 +1306,13 @@ function fillFields(o){
   if (o.site) setField("fSiteName", o.site);
   else if (known) setField("fSiteName", known.name);
   if (o.fax) setField("fSiteFax", fmtPhone(o.fax));
+  if (o.city) setField("fSiteCity", fmtCity(o.city));
+  if (o.email) setField("fSiteEmail", fmtEmails(o.email));
   if (known || (o.code && codeWas && codeWas !== o.code.toUpperCase())) siteApply(known, null, true);   /* 1.66 */
   siteSeen();
   if (o.account) setClientInput(o.account, o.client);
   else if (o.client){ var inp = $("#fClientEd"); if (inp){ inp.value = o.client; paintClientRes(); } }
-  checkDup();
+  checkDup(); paintEntryNotes();
 }
 /* Patch 1.53 (Josh): the test reason from page 1 of the results ("RANDOM", "PRE-EMPLOYMENT"), shown in title case */
 var REASON_RE = /^(random|pre[\s\-]?employment|post[\s\-]?accident|reasonable\s+(suspicion|cause)(\s*\/\s*(suspicion|cause))?|return[\s\-]+to[\s\-]+duty|follow[\s\-]?up|periodic|promotion|pre[\s\-]?placement|post[\s\-]?treatment|job\s+transfer|contractual|court\s+ordered|other)$/i;
@@ -1285,8 +1326,10 @@ function fmtReason(s){
 /* the copy/paste template: "Donor Name: Last, First", "Account Number ...", "Collected ...", "site: ...", etc. */
 function parseTemplate(txt){
   var o = {}, map = [
-    [/^donor\s*name/i, "donor"], [/^(account\s*(number|#)?|acct)/i, "account"], [/^client(\s*name)?/i, "client"], [/^collected/i, "collected"],
+    [/^donor\s*name/i, "donor"], [/^((client\s*)?account\s*(number|#)?|acct)/i, "account"], [/^client(\s*name)?/i, "client"], [/^(collected|collection\s*date)/i, "collected"],
     [/^(drug\s*)?specimen\s*id/i, "specimen"], [/^((coll(ection)?\s*)?site\s*fax|fax)(\s*(number|#))?/i, "fax"], [/^(coll(ection)?\s*site\s*ph#?|site\s*phone|phone)/i, "phone"], [/^(collection\s*site\s*code|site\s*code)/i, "code"],
+    /* Audit 5 (E6): these two used to fall through to "site" and become the clinic's name */
+    [/^((coll(ection)?\s*)?site\s*)?e-?mail(\s*address)?/i, "email"], [/^(coll(ection)?\s*)?site\s*city(\s*(,|\/|&|and)?\s*state)?/i, "city"],
     [/^(collection\s*site(\s*name)?|site)/i, "site"], [/^collector'?s?\s*name|^collector/i, "collector"], [/^(dob|date\s*of\s*birth)/i, "dob"], [/^file\s*(number|#)/i, "file"], [/^primary\s*id/i, "pid"], [/^(test\s*reason|reason(\s*for\s*test)?)/i, "reason"], [/^passport/i, "skip"]
   ];
   String(txt || "").split(/\r?\n/).forEach(function(line){
@@ -1348,7 +1391,7 @@ function parseResultPdf(p1, p2){
   o.code = grab(p2, "Collection Site") || grab(p1, "Collection Site");
   /* Patch 1.39: some results put a ZIP in the "Collection Site" spot (Josh's download_5, 7 and 8). Quest site codes
      have letters (like CA186), so a bare 5-digit number is dropped unless it's on Quest's site list. */
-  if (o.code && /^\d{5}$/.test(o.code) && !(typeof questOf === "function" && questOf(o.code))) o.code = "";
+  if (o.code) o.code = siteCode(o.code);   /* Audit 5 (E1): and "ZZ" */
   o.phone = grab(p2, "COLL SITE PH#") || grab(p1, "CSO\\(s\\):\\s*COLL SITE PH#\\s*-") || grab(p1, "COLL SITE PH#\\s*-");
   o.collector = grab(p2, "COLLECTOR'S NAME") || grab(p2, "COLLECTOR’S NAME");
   /* account: on page 2 it sits right after the donor's name; otherwise any 8-digit number that's on the client list */
@@ -1383,20 +1426,20 @@ function parseResultPdf(p1, p2){
 }
 /* Patch 1.46 (Audit 2, B5): dropping a second PDF for a different donor puts the form back to how it was before the first
    one, so the first donor's birth date, site, city, phone or collector can't end up on the second entry. */
-var PDF_FIELDS = ["fDonor", "fDob", "fPid", "fFile", "fSpec", "fColl", "fReason", "fClientEd", "fSiteName", "fSiteCity", "fSitePhone", "fSiteFax", "fSiteEmail", "fCollector", "fSiteCode"];
+var PDF_FIELDS = ["fDonor", "fDob", "fPid", "fFile", "fSpec", "fColl", "fReason", "fClientEd", "fSiteName", "fSiteCity", "fSitePhone", "fSiteFax", "fSiteEmail", "fCollector", "fSiteCode", "fClinicNote"];
 function pdfSnap(){ var o = { nameOk: ED.nameOk, auto: Object.assign({}, ED.auto), seen: Object.assign({}, ED.seen), noDob: $("#fNoDob").checked }; PDF_FIELDS.forEach(function(id){ o[id] = document.getElementById(id).value; }); return o; }
 function pdfUndo(o){
   PDF_FIELDS.forEach(function(id){ var el = document.getElementById(id), f = el.closest(".fld"); el.value = o[id]; if (f) f.classList.remove("filled"); });
   $("#pidHint").textContent = ""; $("#fNoDob").checked = o.noDob; $("#fDob").placeholder = o.noDob ? "Not on the CCF" : "MM/DD/YYYY";
   $("#fCollector").placeholder = ""; $("#fSiteName").placeholder = ""; $("#fSiteCity").placeholder = "Elk Grove Village, IL";
-  ED.nameOk = o.nameOk; ED.auto = Object.assign({}, o.auto); ED.seen = Object.assign({}, o.seen); $("#edErr").hidden = true; askName(); paintClientRes(); checkDup();
+  ED.nameOk = o.nameOk; ED.auto = Object.assign({}, o.auto); ED.seen = Object.assign({}, o.seen); $("#edErr").hidden = true; askName(); paintClientRes(); checkDup(); paintEntryNotes();
 }
 async function readPdfInto(file){
   if (!window.pdfjsLib){ toast("The PDF reader didn't load. Refresh and try again."); return; }
   /* 1.46 (B6): stop if the form closed or another PDF was dropped while this one was being read, and put the old picture
      away at once so the first donor's birth date never sits next to the second donor's name */
   var ed = ED, n = ed.readN = (ed.readN || 0) + 1, stale = function(){ return ED !== ed || ed.readN !== n; }, was = ed.pdf, wasFile = ed.file;
-  ed.pdf = null; ed.file = null; $("#edPrev").hidden = true; $("#edGrid").classList.add("no-prev");
+  ed.pdf = null; ed.file = null; ed.reading = n; $("#edPrev").hidden = true; $("#edGrid").classList.add("no-prev");
   $("#edDropT").textContent = "Reading " + file.name + "…";
   try {
     var pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
@@ -1406,6 +1449,7 @@ async function readPdfInto(file){
     if (!ed.snap) ed.snap = pdfSnap(); else if (!key || key !== ed.pdfKey) pdfUndo(ed.snap);
     ed.pdfKey = key; ed.view = "dob"; ed.siteMissing = false; was = null; wasFile = null;
     var got = ["donor", "collected", "specimen", "account", "phone", "collector"].filter(function(k){ return o[k]; }).length;
+    ed.file = file; ed.reading = 0; if (/^Still reading/.test($("#edErr").textContent)) $("#edErr").hidden = true;   /* from here a save keeps the PDF (E4) */
     fillFields(o);
     var qs = o.code && typeof questFillForm === "function" ? await questFillForm(o.code) : null;
     if (stale()) return;
@@ -1447,6 +1491,7 @@ async function readPdfInto(file){
     else if ($("#fSiteName") && !$("#fSiteName").value) $("#fSiteName").focus();
   } catch(err){
     if (stale()) return;
+    ed.reading = 0;
     /* Audit 3 (C2): the PDF read before this one is still the one kept with the entry (its file used to be dropped) */
     if (was){ ed.pdf = was; ed.file = wasFile; $("#edGrid").classList.remove("no-prev"); $("#edPrev").hidden = false; paintPreview(); }
     $("#edDropT").textContent = "Couldn't read " + file.name; $("#edDropS").textContent = errMsg(err) + (was && wasFile ? " Still using " + wasFile.name + "." : "");
@@ -1850,12 +1895,14 @@ function formRow(){
 function edDirty(){
   if (!ED) return false;
   var g = function(id){ var el = document.getElementById(id); return el ? el.value.trim() : ""; };
-  if (ED.id) return !!ED.file || !!ED.start && (JSON.stringify(formRow()) !== JSON.stringify(ED.start) || fmtEmails(g("fSiteEmail")) !== fmtEmails(ED.emailWas) || fmtPhone(g("fSiteFax")) !== ED.faxWas);
+  if (ED.id) return !!ED.file || !!g("fClinicNote") || !!ED.start && (JSON.stringify(formRow()) !== JSON.stringify(ED.start) || fmtEmails(g("fSiteEmail")) !== fmtEmails(ED.emailWas) || fmtPhone(g("fSiteFax")) !== ED.faxWas);
   return !!ED.pdf || $$("#edBody input:not([type=checkbox]):not([type=file]), #edBody textarea").some(function(x){ return x.value.trim(); });
 }
 async function saveEntry(){
   var ed = ED; if (!ed || ed.saving) return;   /* Patch 1.43 (A4): Ctrl+Enter twice added the entry twice */
   var err = $("#edErr"), btn = $("#edSave"); err.hidden = true;
+  /* Audit 5 (E4): saving before the PDF had opened closed the form and lost the PDF without a word */
+  if (ed.reading){ err.textContent = "Still reading the PDF. Save again in a moment."; err.hidden = false; return; }
   var g = function(id){ var el = document.getElementById(id); return el ? el.value.trim() : ""; };
   var donor = fixName(g("fDonor"));
   if (!donor){ err.textContent = "Add the donor's name first."; err.hidden = false; $("#fDonor").focus(); return; }
@@ -1865,6 +1912,8 @@ async function saveEntry(){
   if (dobRaw && !dob){ err.textContent = "The date of birth doesn't look right. It needs to be a real date, not in the future, as MM/DD/YYYY."; err.hidden = false; $("#fDob").focus(); return; }
   var coll = g("fColl");
   if (/\d{1,2}\/\d{1,2}\/\d{2,4}/.test(coll) && !collectedOn(coll)){ err.textContent = "The collection date isn't a real date. Check the month and day."; err.hidden = false; $("#fColl").focus(); return; }
+  /* Audit 5 (E3): a date typed a year ahead said "Collected today" and waited, unseen, until that day. One day's grace for time zones. */
+  if (collectedOn(coll) > ymd(new Date(Date.now() + 86400000))){ err.textContent = "The collection date is in the future. Check the year."; err.hidden = false; $("#fColl").focus(); return; }
   paintClientRes();
   var r = resolveClient(g("fClientEd"));
   if (g("fClientEd") && r.state === "pick"){ err.textContent = "Pick which account this client is."; err.hidden = false; return; }
@@ -1876,6 +1925,9 @@ async function saveEntry(){
   if (siteFax && !goodFax(siteFax)){ err.textContent = "That fax number doesn’t look complete. It needs the area code and 7 digits."; err.hidden = false; $("#fSiteFax").focus(); return; }
   if (siteFax && !g("fSiteName")){ err.textContent = "Add the collection site’s name so its fax number can be remembered."; err.hidden = false; $("#fSiteName").focus(); return; }
   if (siteEmail && !g("fSiteName")){ err.textContent = "Add the collection site’s name so its email can be remembered."; err.hidden = false; $("#fSiteName").focus(); return; }
+  var cnote = g("fClinicNote").replace(/\r/g, "");
+  if (cnote && !g("fSiteName")){ err.textContent = "Add the collection site’s name so its clinic note has somewhere to go."; err.hidden = false; $("#fSiteName").focus(); return; }
+  if (cnote && !siteCode(row.site_code) && !siteFor("", row.site_phone, row.site_name) && sitesNamed(row.site_name).length){ err.textContent = "More than one saved site has this name. Add the Site Code so the clinic note goes to the right one."; err.hidden = false; $("#fSiteCode").focus(); return; }
   var dup = checkDup();
   if (dup){ err.textContent = "This specimen ID is already on the tracker for " + (dup.donor_name || "another entry") + ". " + (ed.id ? "Check the ID." : "Open that entry instead of adding it again."); err.hidden = false; $("#fSpec").focus(); return; }
   /* Patch 1.43 (A2): an edit sends only the fields changed in this form */
@@ -1914,15 +1966,28 @@ async function saveEntry(){
   /* Patch 1.46 (B7): an edit only teaches the remembered site what was changed here, so saving a file number can't put
      an older city or email back over a teammate's */
   var siteNew = !wasEdit || ["site_name", "site_code", "site_phone"].some(function(k){ return k in send; }), mailNew = siteEmail !== fmtEmails(ed.emailWas), faxNew = siteFax !== ed.faxWas;
-  if (siteNew || mailNew || faxNew || "site_city" in send) await rememberSite(row.site_code, row.site_name, row.site_phone, siteNew || "site_city" in send ? city : "", siteNew || mailNew ? siteEmail : "", mailNew && ed.emailWas && !siteEmail, siteNew || faxNew ? siteFax : "", faxNew && ed.faxWas && !siteFax);
+  var noteSite = null, noteLost = false;
+  if (siteNew || mailNew || faxNew || "site_city" in send) noteSite = await rememberSite(row.site_code, row.site_name, row.site_phone, siteNew || "site_city" in send ? city : "", siteNew || mailNew ? siteEmail : "", mailNew && ed.emailWas && !siteEmail, siteNew || faxNew ? siteFax : "", faxNew && ed.faxWas && !siteFax);
+  /* 1.69: the clinic note goes on the saved site; a site that isn't saved yet is saved with it */
+  if (cnote){
+    try {
+      noteSite = noteSite || siteFor(row.site_code, row.site_phone, row.site_name) || await rememberSite(row.site_code, row.site_name, row.site_phone, city, siteEmail, false, siteFax, false);
+      if (!noteSite) throw new Error("no site");
+      await API.insert("site_notes", { site_id: noteSite.id, body: cnote });
+    } catch(e5){ noteLost = true; }
+  }
   var doc = sid && API.docs && "doc_path" in saved && ed.file; if (doc) S.docUp.add(sid);   /* 1.48: uploads after the form closes; the row says Saving PDF */
   if ($("#entryDialog").open && ED === ed) $("#entryDialog").close();
   if (noteLeft && sid){ S.openNote.add(sid); S.noteDraft[sid] = noteLeft; }
-  try { await reloadFor(["entries", "entry_events", "sites"]); } catch(e4){}
+  try { await reloadFor(["entries", "entry_events", "sites"].concat(cnote ? ["site_notes"] : [])); } catch(e4){}
   if (noteLeft){ var nt = $("#nt-" + sid); if (nt) nt.value = noteLeft; }
   var r2 = sid && $('.row[data-id="' + sid + '"]'); if (r2){ r2.classList.add("flash"); r2.scrollIntoView({ block: "nearest", behavior: window.__nofx ? "auto" : "smooth" }); }
   if (noteLeft) toast(donor + " added, but the first note didn't save. It's waiting in the note box on the row; click Save Note.", null, null, 9000);
-  else toast((wasEdit ? "Changes saved" : donor + " added to the tracker") + (lost.length ? ". Not saved yet: " + lost.join(" and ") + "." : ""));
+  else if (noteLost && !lost.length){
+    toast((wasEdit ? "Changes saved" : donor + " added") + ", but the clinic note didn’t save. It’s waiting here; click Add Note.", null, null, 9000);
+  }
+  else toast((wasEdit ? (cnote && !Object.keys(send).length && !mailNew && !faxNew ? "Clinic note added" : cnote ? "Changes and clinic note saved" : "Changes saved") : donor + " added to the tracker") + (lost.length ? ". Not saved yet: " + lost.join(" and ") + "." : ""));
+  if (noteLost && sid){ await csOpen({ entry: sid, focus: "csNote" }); var cb = $("#csNote"); if (cb && !cb.value) cb.value = cnote; }
   if (doc) keepDoc(sid, doc, donor);   /* last, so a failed PDF's message isn't covered by "Changes saved" */
 }
 $("#entryDialog").addEventListener("click", function(ev){
@@ -1935,7 +2000,8 @@ $("#entryDialog").addEventListener("click", function(ev){
   if (ev.target.closest("[data-name-keep]") && ED.nameAsk){ ED.nameOk = ED.nameKept = ED.nameAsk.from; askName(); $("#edErr").hidden = true; return; }
   if (ev.target.closest("#edPasteGo")){ var o = parseTemplate($("#edPaste").value); if (!Object.keys(o).length){ toast("Couldn't find any details in that text"); return; } fillFields(o); toast("Filled in from the pasted details"); return; }
   if ((b = ev.target.closest("[data-pick]"))){ setClientInput(b.dataset.pick); return; }
-  if ((b = ev.target.closest("[data-ed-goto]"))){ d.close(); var r = $('.row[data-id="' + b.dataset.edGoto + '"]'); if (r){ r.scrollIntoView({ block: "center", behavior: "smooth" }); r.classList.add("flash"); } return; }
+  if ((b = ev.target.closest("[data-ed-goto]"))){ d.close(); ED = null; var r = $('.row[data-id="' + b.dataset.edGoto + '"]'); if (!r) openEntry(b.dataset.edGoto);   /* Audit 5 (E5): hidden by a filter */
+    else { r.scrollIntoView({ block: "center", behavior: "smooth" }); r.classList.add("flash"); } return; }
   if (ev.target.closest("#pvFull")){ ED.full = !ED.full; paintPreview(); return; }
   if (ev.target.closest("#pvSite")){ ED.view = ED.view === "site" ? "dob" : "site"; ED.full = false; if (ED.dobPage) ED.page = ED.dobPage; paintPreview(); return; }
   if (ev.target.closest("#pvRetry") && ED && ED.pdf){ ED.pdf.getPage(ED.page).then(function(pg){ delete pg._dobBox; delete pg._ocr; delete pg._ocrErr; delete pg._ocrBy; pg._ocrRead = {}; ED.full = false; paintPreview(); }); return; }
@@ -1966,7 +2032,7 @@ $("#entryDialog").addEventListener("focusout", function(ev){
   if (ev.target.id === "fDob" && ev.target.value){ var d = parseDob(ev.target.value); if (d) ev.target.value = showDob(d); }
   if (ev.target.id === "fSiteFax" && ev.target.value) ev.target.value = fmtPhone(ev.target.value);
   if (ev.target.id === "fSiteEmail" && ev.target.value) ev.target.value = fmtEmails(ev.target.value);
-  if (ev.target.id === "fSiteName" || ev.target.id === "fSitePhone" || ev.target.id === "fSiteCode"){ siteFollow(ev.target.id); paintSiteSame(); }   /* 1.66 */
+  if (ev.target.id === "fSiteName" || ev.target.id === "fSitePhone" || ev.target.id === "fSiteCode"){ siteFollow(ev.target.id); paintSiteSame(); paintEntryNotes(); }   /* 1.66 */
   if (ev.target.id === "fSiteCity" && ev.target.value) ev.target.value = fmtCity(ev.target.value);
 });
 $("#entryDialog").addEventListener("paste", function(ev){
@@ -2055,7 +2121,7 @@ function exportCsv(){
   var head = ["File Number","Donor Name","DOB","Primary ID","Collection Date","Drug Specimen ID","Test Reason","Collection Site Name","Collection Site City/State","Collection Site Phone","Collection Site Fax","Collection Site Email","Collector's Name","Client Name","Client Account #","Status","Last Touched","Notes"];
   var rows = sortEntries(liveEntries()).map(function(e){
     var notes = eventsFor(e.id).filter(function(v){ return v.kind === "note"; }).map(function(v){ return fmtDay(v.created_at) + " (" + (v.author_name || "") + "): " + v.body; }).join("\n");
-    return [e.file_number, e.donor_name, e.dob ? showDob(e.dob) : e.dob_missing ? "No DOB on CCF" : "", e.primary_id || "", e.collected, e.specimen_id, e.test_reason || "", siteName(e), cityOf(e), phoneOf(e), faxOf(e), emailOf(e), e.collector, e.client_name, e.client_account, statusLabel(e.status), fmtStamp(e.touched_at), notes];
+    return [e.file_number, e.donor_name, e.dob ? showDob(e.dob) : e.dob_missing ? "No DOB on CCF" : "", e.primary_id || "", e.collected, e.specimen_id, e.test_reason || "", siteName(e), cityOf(e), phoneOf(e), faxOf(e), emailOf(e), e.collector, clientName(e), e.client_account, statusLabel(e.status), fmtStamp(e.touched_at), notes];
   });
   var csv = [head].concat(rows).map(function(r, ri){ return r.map(function(v, ci){ return csvCell(v, ri > 0 && CSV_ID_COLS.indexOf(ci) !== -1); }).join(","); }).join("\r\n");
   var a = document.createElement("a"), d = new Date();
@@ -2077,7 +2143,7 @@ var CR_TIPS = { n: "Entries removed with Result In in this period", days: "Avera
 async function openReport(){
   openAuxHTML('<div class="sheet-head"><h2>Clinic Report</h2><button type="button" class="btn ghost" data-aux-close>Close</button></div><div id="crBody"><p class="hint">Loading the report…</p></div>');
   $("#auxDialog").classList.add("wide");
-  try { CR.rows = await API.query("clinic_log", { order: "removed_at", desc: true }); CR.err = ""; }
+  try { CR.rows = await API.query("clinic_log", { order: "removed_at", desc: true, tie: "id" }); CR.err = ""; }
   catch(err){ CR.rows = null; CR.err = crLoadError(errMsg(err)); }
   paintReport();
 }
@@ -2093,7 +2159,8 @@ function crGroupOf(r){
     var acct = String(r.client_account || "").replace(/\D/g, ""), c = acct ? clientByAccount(acct) : null;
     return { key: acct ? "a:" + acct : "n:" + norm(r.client_name), label: (c && c.name) || r.client_name || "No Client", sub: acct ? "Account " + acct : "" };
   }
-  var code = questKey(r.site_code), q = code ? questOf(code) : null;
+  var code = siteCode(r.site_code), q = code ? questOf(code) : null;
+  if (!code){ var ks = siteFor("", "", r.site_name); code = ks ? siteCode(ks.code) : ""; q = code ? questOf(code) : null; }   /* logged before the team saved its code */
   return { key: code ? "c:" + code : "n:" + norm(r.site_name), label: (q && q.name) || r.site_name || "No Site Name", sub: cityOf(r) };
 }
 function crGroups(){

@@ -23,13 +23,13 @@ def run(b, page_for, check, OUT):
     check("a row has the site button", bool(first))
     st = p.evaluate(f"S.entries.find(e => e.id === '{first}').status")
     p.select_option("#fStatus", st); p.fill("#fSearch", "e"); p.wait_for_timeout(300)
-    site_key = p.evaluate(f"norm(siteName(S.entries.find(e => e.id === '{first}')))")
+    site_key = p.evaluate(f"siteKey(S.entries.find(e => e.id === '{first}'))")
     if p.locator(f'.row[data-id="{first}"] .site-more').count():
         p.click(f'.row[data-id="{first}"] .site-more'); p.wait_for_timeout(300)
     else:
         p.evaluate(f"showSite('{site_key}')"); p.wait_for_timeout(300)
     check("N at This Site picks the site and keeps the status filter and search", p.input_value("#fSite") == site_key and p.input_value("#fStatus") == st and p.input_value("#fSearch") == "e", [p.input_value("#fSite"), p.input_value("#fStatus")])
-    check("every row shown is at that site", all(p.evaluate("liveEntries().filter(e => document.querySelector('#list .row[data-id=\"' + e.id + '\"]')).map(e => norm(siteName(e)))")[i] == site_key for i in range(len(ids()))))
+    check("every row shown is at that site", all(p.evaluate("liveEntries().filter(e => document.querySelector('#list .row[data-id=\"' + e.id + '\"]')).map(e => siteKey(e))")[i] == site_key for i in range(len(ids()))))
     check("the toast says to pick All Sites to go back", "All Sites" in p.inner_text("#toast"), p.inner_text("#toast"))
     p.select_option("#fSite", ""); p.wait_for_timeout(250)
     check("All Sites goes back, keeping the rest", p.input_value("#fStatus") == st and p.input_value("#fSearch") == "e" and p.evaluate("S.f.site") == "")

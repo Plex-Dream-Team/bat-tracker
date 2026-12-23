@@ -95,6 +95,12 @@ with sync_playwright() as pw:
         sys.path.insert(0, os.path.join(ROOT, "tests")); import patch163; patch163.run(b, page_for, check, OUT)
         print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
 
+    if os.environ.get("ONLY") == "audit5":
+        sys.path.insert(0, os.path.join(ROOT, "tests")); import audit5; audit5.run(b, page_for, check, OUT)
+        print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
+    if os.environ.get("ONLY") == "patch169":
+        sys.path.insert(0, os.path.join(ROOT, "tests")); import patch169; patch169.run(b, page_for, check, OUT)
+        print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
     if os.environ.get("ONLY") == "patch168":
         sys.path.insert(0, os.path.join(ROOT, "tests")); import patch168; patch168.run(b, page_for, check, OUT)
         print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
@@ -276,7 +282,7 @@ with sync_playwright() as pw:
     p.click(".row .site-more"); p.wait_for_timeout(300)
     sites = p.evaluate("Array.from(document.querySelectorAll('.row [data-l=\"Collection Site\"] .main')).map(x => x.textContent)")
     check("clicking it shows that site's entries that still match the client filter (1.57: other filters stay)", sites == ["Sample Health Clinic"], sites)
-    check("it keeps the client filter and picks the site in the Site filter (1.57)", p.eval_on_selector("#fClient", "s => s.value") != "" and p.eval_on_selector("#fSite", "s => s.value") == "samplehealthclinic")
+    check("it keeps the client filter and picks the site in the Site filter (1.57)", p.eval_on_selector("#fClient", "s => s.value") != "" and p.eval_on_selector("#fSite", "s => s.value") == "s:s1")
     check("flags hide once filtered to that site", p.locator(".site-more").count() == 0)
     check("a toast says what's showing and how to go back", toast_visible(p) and "Showing Sample Health Clinic (1 of its 2 match your other filters)" in p.inner_text("#toast") and "All Sites" in p.inner_text("#toast"), p.inner_text("#toast"))
     p.click("#fClear")
@@ -1023,6 +1029,8 @@ with sync_playwright() as pw:
     import patch166; patch166.run(b, page_for, check, OUT)
     import patch167; patch167.run(b, page_for, check, OUT)
     import patch168; patch168.run(b, page_for, check, OUT)
+    import audit5; audit5.run(b, page_for, check, OUT)
+    import patch169; patch169.run(b, page_for, check, OUT)
     import audit4; audit4.run(b, page_for, check, OUT); audit4.run_tabs(b, URL, check)
     b.close()
 

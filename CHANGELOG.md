@@ -2,6 +2,30 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.69 (Dec 23, 2026): Audit 5, and clinic notes from the entry form
+
+Josh (Dec 22): "let's do another comprehensive bug audit." Read app.js, sites.js, quest.js, sugg.js and api.js in full, every database rule, trigger and function, the live data (counts, plus clinic details for codes not on Quest's list) and 24 hours of logs. Each bug was reproduced on 1.68 with tests/audit5.py first (24 of 29 checks failed there).
+
+- E1 (high, happened in the live data) "ZZ" or a ZIP in a result's site code spot was trusted as a clinic's code. A second clinic with the same one got the first one's name, city, email and fax, and saving it could rename and overwrite the first one's saved record. One live entry had a phone that isn't its named clinic's; Josh was told which one and asked to correct it. New `siteCode`, used in `siteFor`, `rememberSite`, `parseResultPdf`, `fillFields`, Site Details and the Clinic Report.
+- E2 (medium) clinics sharing a name but with different codes were one clinic to N at This Site, the Site filter and the shading. New `siteKey`; the filter adds the city when names repeat. No pending entries were affected on Dec 22.
+- E3 (medium) a collection date typed a year ahead said "Collected today" and sat in Waiting until that date. Now refused.
+- E4 (medium) saving while a dropped PDF was still opening closed the form and lost the PDF with no message. Save now waits, and once the boxes fill the PDF is kept however soon you save (`ed.reading`, `ed.file` set earlier).
+- E5 (low) Open That One on a duplicate did nothing when a filter hid the entry. It opens it.
+- E6 (low) pasting "Site Email:" or "Site City, State:" made that the clinic's name; "Client Account #" and "Collection Date" weren't understood.
+- E7 (low) the clinic notes hover card stayed on screen after its row went away (`tipFollow`).
+- E8 (low) renaming a client in Admin Settings left pending entries, the Client filter and search on the old name (`clientName`).
+- E9 (low) Suggestion Box pop-ups opened extra wide after the Clinic Report or Collection Sites (`openAux`).
+- E10 (low) removing an entry while its PDF was uploading said to open Edit and drop the PDF again.
+- E12 (low) every redraw (at least once a minute) rebuilt the filter menus, which can close an open one (`setMenu`). Tested by the menu items staying put; an open menu can't be tested offline.
+- Clinic Report: a line logged with no code joins its clinic when the team has since saved the code; pages past 1,000 lines have a fixed order (`tie`).
+- sql/23 (applied): took leftover rights nobody used off clinic_log for visitors, and "empty the whole table" off everyone. Row rules already blocked reading.
+- Suggestion (Josh): a Clinic Note box in Add an Entry and Edit Entry, with the clinic's newest notes under it. See HANDOFF, Clinic Notes.
+- Checked and fine: the New Year (holidays and business days across it), sign-in limit, kept rows, follow-up timing, Quest import, suggestions, escaping, storage rules, all database functions. Live counts: 11 entries, 30 history lines, 11 PDFs all present, 0 orphans, leftovers, duplicates, stuck flags or temporary passwords; Quest list of Dec 21. Logs: one failed cleanup sweep on an expired sign-in, the same harmless kind as in Audit 4.
+- Noted, not changed: a phone typed in Edit Entry changes that entry only, not the saved clinic (city, email and fax do carry over); Site Details is the place for it.
+- Tests: tests/audit5.py (29) and tests/patch169.py (19). patch157.py and one run-tests check now expect `siteKey`. Full suite 819 passed.
+
+Usage: about 1.25M weighted tokens, 9 steps (chat total 1.8M, growth 465k). Audits 3 and 4 took about 1.75M each.
+
 ## Patch 1.68 (Dec 18, 2026): Clinic Notes replace Site Instructions
 
 Josh: "Now that we have clinic notes, this can probably replace site instructions. unless you can think of a separate purpose for both. but anything that is currently in site instructions would need to be moved over to clinic notes. let me know if you can think of any reason to not make this change".
@@ -1080,6 +1104,7 @@ Moved from HANDOFF.md in Patch 1.44, word for word.
 
 | Patch | Date | What |
 |---|---|---|
+| 1.59 | Dec 9, 2026 | Header counts follow the search and filters ("X of N pending"); the database refuses a second entry with the same specimen ID |
 | 1.58 | Dec 9, 2026 | Audit 3: 5 fixes (suggestions send without live updates, a bad second PDF keeps the first, new entries stay in a filtered list, kept rows follow a new sort, a pill at zero stays while on) |
 | 1.57 | Dec 9, 2026 | Simpler filtering: one Clear All Filters, x inside the search box, pills don't change the sort, pending is a plain count, N at This Site keeps other filters, Back to Previous View removed |
 | 1.56 | Dec 9, 2026 | Follow Up waits 2 days; New waits until 3 business days after collection; each site's local time beside its city |

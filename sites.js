@@ -46,11 +46,11 @@ function cnTipHTML(id){
 /* ---------- which pending entries belong to a site ---------- */
 function csEntries(site, v){
   if (site) return S.entries.filter(function(e){ var s = siteOf(e); return !!s && s.id === site.id; });
-  var code = questKey(v.code), n = norm(v.name);
+  var code = siteCode(v.code), n = norm(v.name);
   return S.entries.filter(function(e){
     if (siteOf(e)) return false;
     if (e.id === CS.entry) return true;
-    return code ? questKey(e.site_code) === code : !e.site_code && !!n && norm(e.site_name) === n && (!e.site_phone || !v.phone || fmtPhone(e.site_phone) === v.phone);
+    return code ? siteCode(e.site_code) === code : !siteCode(e.site_code) && !!n && norm(e.site_name) === n && (!e.site_phone || !v.phone || fmtPhone(e.site_phone) === v.phone);
   });
 }
 
@@ -215,9 +215,9 @@ async function csSave(stay){
     if (v.fax && v.fax !== CS.start.fax && !goodFax(v.fax)){ csErr("That fax number doesn’t look complete. It needs the area code and 7 digits."); $("#csFax").focus(); return false; }
     if (bad.length){ csErr("That email doesn’t look right: " + bad[0]); $("#csEmail").focus(); return false; }
     /* one saved record per clinic */
-    var twin = site ? (ch.indexOf("code") !== -1 && v.code ? S.sites.find(function(s){ return s.id !== site.id && questKey(s.code) === v.code; }) : null) : siteFor(v.code, v.phone, v.name);
+    var twin = site ? (ch.indexOf("code") !== -1 && siteCode(v.code) ? S.sites.find(function(s){ return s.id !== site.id && siteCode(s.code) === siteCode(v.code); }) : null) : siteFor(v.code, v.phone, v.name);
     if (twin){ csErr("", esc(twin.name) + (twin.code ? " (" + esc(twin.code) + ")" : "") + " is already saved" + (questKey(twin.code) === v.code && v.code ? " with that code" : "") + '. <button type="button" class="linkish" data-cs-open="' + twin.id + '">Open That One</button> (what’s typed here won’t carry over).'); return false; }
-    if ((!site || ch.indexOf("name") !== -1) && !v.code && sitesNamed(v.name).some(function(s){ return !site || s.id !== site.id; })){ csErr("Another saved site has this name. Add the Site Code so the tracker can tell them apart."); $("#csCode").focus(); return false; }
+    if ((!site || ch.indexOf("name") !== -1) && !siteCode(v.code) && sitesNamed(v.name).some(function(s){ return !site || s.id !== site.id; })){ csErr("Another saved site has this name. Add the Site Code so the tracker can tell them apart."); $("#csCode").focus(); return false; }
     var mine = csEntries(site, CS.start), res, failed = 0;
     if (site && ch.length){
       var patch = { updated_at: new Date().toISOString() }; ch.forEach(function(k){ patch[k] = v[k]; });
@@ -297,6 +297,7 @@ async function csNoteAct(b){
 
 /* ---------- live changes and clicks ---------- */
 function csLive(ts){
+  if ($("#entryDialog").open && (!ts || ts.indexOf("site_notes") !== -1)) paintEntryNotes();   /* 1.69 */
   if (csActive("list")) csPaintList();
   else if (csActive("site") && CS.editNote === null && (!ts || ts.indexOf("site_notes") !== -1)) csPaintNotes();
 }

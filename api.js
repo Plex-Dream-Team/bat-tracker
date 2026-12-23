@@ -55,6 +55,7 @@
         /* 1.67: each word has to be in at least one of the columns. Words are letters and digits only (csWords). */
         (o.search || []).forEach(function(w){ q = q.or(o.searchCols.map(function(c){ return c + ".ilike.*" + w + "*"; }).join(",")); });
         if (o.order) q = q.order(o.order, { ascending: !o.desc });
+        if (o.tie) q = q.order(o.tie, { ascending: true });   /* past 1,000 rows, pages need a fixed order */
         if (o.limit) return fail(await q.limit(o.limit)) || [];
         var rows = fail(await q.range(from, from + size - 1)) || []; all = all.concat(rows);
         if (rows.length < size) return all;
