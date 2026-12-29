@@ -1,4 +1,4 @@
-"""Patch 1.70 checks (Request Results), called by run-tests.py. `ONLY=patch170 python3 tests/run-tests.py` runs just these.
+"""Patch 1.70 and 1.71 checks (Request Results), called by run-tests.py. `ONLY=patch170 python3 tests/run-tests.py` runs just these.
 Made-up data only."""
 import os, urllib.parse
 
@@ -13,8 +13,9 @@ def run(b, page_for, check, OUT):
     shut = lambda: (p.evaluate("$('#auxDialog').open && $('#auxDialog').close()"), p.wait_for_timeout(80))
     notes = lambda i: p.evaluate(f"{T}.entry_events.filter(v => v.entry_id === '{i}' && v.kind === 'note').map(v => v.body)")
     ent = lambda i: p.evaluate(f"{T}.entries.find(e => e.id === '{i}')")
+    p.context.grant_permissions(["clipboard-read", "clipboard-write"])
     p.evaluate("window.rqOpen = h => { RQ.href = h; window.__href = h; }; 1")
-    p.evaluate(T + ".settings.push({ key: 'request', value: { email: '', fax: '555-700-0001', phone: '' } }); " + T + ".sites[0].city = 'Fresno, CA'; refreshAll()"); p.wait_for_timeout(300)
+    p.evaluate(T + ".settings.push({ key: 'request', value: { email: '', fax: '555-700-0001', phone: '', cc: 'team@example.com' } }); " + T + ".sites[0].city = 'Fresno, CA'; refreshAll()"); p.wait_for_timeout(300)
     p.screenshot(path=os.path.join(OUT, "p170-row-1366.png"))
 
     # nothing saved yet
@@ -24,24 +25,32 @@ def run(b, page_for, check, OUT):
     m = V("#rqBody")
     check("the message has what the clinic needs", all(x in m for x in ["Donor: Pat Example", "DOB: 02/03/1980", "Collected: 11/02/2026, 9:00 AM PT", "Specimen ID: 1000001", "Collector: Alex Collector"]), m)
     check("it asks for email first, with the fax as the fallback", "reply to this email" in m and "If you can’t email it, fax it to 555-700-0001" in m and m.index("reply to this email") < m.index("fax it to"))
-    check("the subject has no donor name", V("#rqSubj") == "BAT Result Needed, Specimen ID 1000001")
+    check("the subject has the donor's name", V("#rqSubj") == "BAT Result Needed: Pat Example, Specimen ID 1000001", V("#rqSubj"))
+    check("it says BAT, and is signed by Plexus only", "If no BAT was done" in m and "breath test" not in m and m.endswith("Thank you,\nPlexus Global Inc."), m[-160:])
+    check("the CC is filled in", V("#rqCc") == "team@example.com")
+    check("the details show as a table", p.locator("#rqPrev tr").count() == 1 + sum(1 for l in m.split("\n") if l.split(":")[0] in ("Donor", "DOB", "Collected", "Specimen ID", "Test Reason", "Collector")) and p.is_hidden("#rqBody"))
     p.screenshot(path=os.path.join(OUT, "p170-email-1366.png"))
     p.click("#rqGo"); p.wait_for_timeout(100)
     check("no address is stopped", p.is_visible("#rqErr") and p.locator("#rqYes").count() == 0)
     p.fill("#rqTo", "not an email"); p.click("#rqGo"); p.wait_for_timeout(80)
     check("so is a bad one", "doesn’t look right" in p.inner_text("#rqErr"))
-    p.fill("#rqTo", "Records@Sample.com; lab@sample.com"); p.fill("#rqName", "Josh Testname"); p.wait_for_timeout(60)
-    check("the signature follows Sign As", "Thank you,\nJosh Testname\nPlexus Global Inc." in V("#rqBody"))
+    p.fill("#rqTo", "Records@Sample.com; lab@sample.com"); p.fill("#rqCc", "nope"); p.click("#rqGo"); p.wait_for_timeout(80)
+    check("a bad CC is stopped", "CC address" in p.inner_text("#rqErr"))
+    p.fill("#rqCc", "team@example.com"); p.click("#rqEdit"); p.fill("#rqBody", V("#rqBody").replace("Hello,", "Hello <b>& all,")); p.click("#rqEdit")
+    check("edited wording shows in the email, safely", "Hello <b>& all," in p.inner_text("#rqPrev") and p.is_visible("#rqPrev"))
     n0 = len(notes("e1")); p.click("#rqGo"); p.wait_for_timeout(400)
     h = p.evaluate("window.__href"); q = urllib.parse.parse_qs(h.split("?")[1])
-    check("Outlook gets the addresses, subject and message", h.startswith("mailto:records%40sample.com;lab%40sample.com?") and q["subject"][0] == "BAT Result Needed, Specimen ID 1000001" and "Pat Example\r\n" in q["body"][0], h[:120])
+    check("Outlook gets the addresses, CC and subject", h.startswith("mailto:records%40sample.com;lab%40sample.com?") and q["subject"][0] == "BAT Result Needed: Pat Example, Specimen ID 1000001" and q["cc"][0] == "team@example.com" and "body" not in q, h[:200])
+    clip = p.evaluate("navigator.clipboard.read().then(async i => [await (await i[0].getType('text/html')).text(), await (await i[0].getType('text/plain')).text()])")
+    check("the formatted email is copied, ready to paste", "<table" in clip[0] and "Collection Details" in clip[0] and "Pat Example" in clip[0] and "Donor: Pat Example" in clip[1], clip[0][:300])
+    check("it says to press Ctrl + V", "press Ctrl + V" in aux(), aux())
     check("the link is short enough for Windows", len(h) < 2000, len(h))
     check("the new address is saved for the clinic", p.evaluate(T + ".sites[0].email") == "records@sample.com, lab@sample.com")
     check("nothing is logged until you say it was sent", len(notes("e1")) == n0 and ent("e1")["status"] == "voicemail")
     p.screenshot(path=os.path.join(OUT, "p170-sent-1366.png"))
     shut(); check("closing logs nothing", len(notes("e1")) == n0)
     p.evaluate("openRequest('e1')"); p.wait_for_timeout(100)
-    check("next time the address and name are filled in", V("#rqTo") == "records@sample.com, lab@sample.com" and V("#rqName") == "Josh Testname" and "No fax or email" not in aux())
+    check("next time the address is filled in", V("#rqTo") == "records@sample.com, lab@sample.com" and "No fax or email" not in aux())
     p.click("#rqGo"); p.wait_for_timeout(200); p.dblclick("#rqYes"); p.wait_for_timeout(500)
     check("Yes adds one note and sets Emailed Request", notes("e1").count("Emailed a results request to records@sample.com, lab@sample.com.") == 1 and ent("e1")["status"] == "emailed", notes("e1"))
     check("and says when it's due again", "Next follow-up" in p.inner_text("#toastMsg"), p.inner_text("#toastMsg"))
@@ -69,12 +78,19 @@ def run(b, page_for, check, OUT):
     check("the PDF's name has no donor in it", d.value.suggested_filename == "Fax Request 1000003.pdf", d.value.suggested_filename)
     data = open(path, "rb").read()
     txt = p.evaluate("""async b => { const d = await pdfjsLib.getDocument({ data: new Uint8Array(b) }).promise, c = await (await d.getPage(1)).getTextContent(); return d.numPages + '|' + c.items.map(i => i.str).join(' '); }""", list(data))
-    check("the fax is one readable page", txt.startswith("1|") and all(x in txt for x in ["Another Test Site", "555-202-0099", "Jordan Testcase", "1000003", "josh@example.com", "555-700-0001", "you’re closed", "1 of 1"]), txt)
+    check("the fax is one readable page", txt.startswith("1|") and all(x in txt for x in ["Another Test Site", "555-202-0099", "Jordan Testcase", "Drug Screening Team", "1000003", "josh@example.com", "555-700-0001", "you’re closed", "1 of 1"]), txt)
     check("the clinic is saved with its fax", p.evaluate(T + ".sites.some(s => s.name === 'Another Test Site' && s.fax === '555-202-0099')"))
     p.click("#rqYes"); p.wait_for_timeout(500)
     check("Yes logs the fax", ent("e3")["status"] == "faxed" and "Faxed a results request to 555-202-0099." in notes("e3"))
     n = p.evaluate("(() => { RQ.text = Array(120).fill('A long line of words for the clinic to read.').join('\\n'); return rqPdf(S.entries[0]).text().then(t => (t.match(/Type \\/Page /g) || []).length); })()")
     check("a long message runs onto more pages", n > 1, n)
+
+    # a browser that won't copy still gets the plain message
+    p.evaluate("window.__rc = rqClip; window.rqClip = () => Promise.reject(new Error('no')); openRequest('e1')"); p.click("#rqGo"); p.wait_for_timeout(150)
+    q = urllib.parse.parse_qs(p.evaluate("window.__href").split("?")[1])
+    check("without copying, Outlook gets plain text", "Pat Example\r\n" in q["body"][0] and "plain text" in aux()); shut()
+    p.evaluate("openRequest('e1')"); p.click("#rqCopy"); p.wait_for_timeout(150); check("and Copy Email says so", "won’t copy" in p.inner_text("#rqErr") and p.is_visible("#rqBody")); shut()
+    p.evaluate("window.rqClip = window.__rc; 1")
 
     # escalated, failures, removed
     p.evaluate(T + ".entries.find(e => e.id === 'e2').status = 'escalate'; refreshAll()"); p.wait_for_timeout(300)
@@ -90,8 +106,8 @@ def run(b, page_for, check, OUT):
     # settings
     p.evaluate("SET_TAB = 'requests'; renderSettings(); $('#setDialog').showModal()"); p.wait_for_timeout(100)
     check("Admin Settings has the reply details", V("#rsFax") == "555-700-0001"); p.screenshot(path=os.path.join(OUT, "p170-settings-1366.png"))
-    p.fill("#rsEmail", "results@example.com"); p.fill("#rsFax", "5557000002"); p.click("#rsSave"); p.wait_for_timeout(300); p.evaluate("$('#setDialog').close(); openRequest('e1')"); p.wait_for_timeout(100)
-    check("a shared reply email and new fax show in the message", "results@example.com" in V("#rqBody") and "555-700-0002" in V("#rqBody"))
+    p.fill("#rsEmail", "results@example.com"); p.fill("#rsFax", "5557000002"); p.fill("#rsCc", "Other@example.com"); p.click("#rsSave"); p.wait_for_timeout(300); p.evaluate("$('#setDialog').close(); openRequest('e1')"); p.wait_for_timeout(100)
+    check("a shared reply email and new fax show in the message", "results@example.com" in V("#rqBody") and "555-700-0002" in V("#rqBody") and V("#rqCc") == "other@example.com")
     for w in (1024, 440):
         p.set_viewport_size({"width": w, "height": 900}); p.wait_for_timeout(150)
         check(f"it fits at {w}", p.evaluate("(() => { const d = $('#auxDialog'); return d.scrollWidth <= d.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth; })()"))

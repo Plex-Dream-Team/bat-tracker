@@ -315,6 +315,11 @@ select{cursor:pointer}
 .rq-notes p{margin-top:4px;white-space:pre-line;overflow-wrap:anywhere}
 .rq-warn{font-size:13.5px;color:var(--warn)}
 .rq textarea{width:100%;line-height:1.5;resize:vertical}
+.rq-mh{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.rq-prev{background:#fff;border:1px solid var(--line);border-radius:10px;padding:18px 18px 4px;overflow-wrap:anywhere}
+.rq-prev[hidden],.rq textarea[hidden]{display:none}
+.rq-paste{background:var(--tint);border-radius:10px;padding:12px 14px;font-size:15.5px;line-height:1.7}
+.rq-paste kbd{font:600 13px/1 inherit;font-family:inherit;background:var(--surface);border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:3px 8px}
 mark.hit{background:#fde68a;color:inherit;border-radius:3px;padding:0 1px;box-shadow:0 0 0 1px #f5d36a}
 /* Patch 1.28: Quest site list */
 .mi-2{display:flex;flex-direction:column;align-items:flex-start;gap:1px}
@@ -781,15 +786,15 @@ dialog.sheet.wide{width:min(820px, calc(100vw - 24px))}
 
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button type="button" id="toastAct" hidden></button></div>
 
-<script src="config.js?v=1.70"></script>
+<script src="config.js?v=1.71"></script>
 <script src="vendor/supabase.js"></script>
 <script src="vendor/pdf.min.js"></script>
-<script src="api.js?v=1.70"></script>
-<script src="names.js?v=1.70"></script>
-<script src="app.js?v=1.70"></script>
-<script src="quest.js?v=1.70"></script>
-<script src="sites.js?v=1.70"></script>
-<script src="request.js?v=1.70"></script>
-<script src="sugg.js?v=1.70"></script>
+<script src="api.js?v=1.71"></script>
+<script src="names.js?v=1.71"></script>
+<script src="app.js?v=1.71"></script>
+<script src="quest.js?v=1.71"></script>
+<script src="sites.js?v=1.71"></script>
+<script src="request.js?v=1.71"></script>
+<script src="sugg.js?v=1.71"></script>
 </body>
 </html>

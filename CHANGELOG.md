@@ -2,6 +2,20 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.71 (Dec 29, 2026): Request emails, formatted
+
+Josh, after trying 1.70, asked for five things about the email:
+
+- Subject has the donor's name: "it's too hard for us to track in our inboxes without that information". Now "BAT Result Needed: <donor>, Specimen ID <id>" (`rqSubject`). This reverses 1.70's rule.
+- The details stand out: "the plain text is too bland and makes it an eye sore to sort through the important details". A green-headed table (`rqHtml`), copied to the clipboard (`rqClip`) and pasted into Outlook, because mailto links are plain text only. The preview shows the formatted email; Edit the Wording shows the text. The 2,000 character limit now matters only when copying fails.
+- Last line says "If no BAT was done".
+- Ends "Thank you, Plexus Global Inc." with no personal name. Sign As removed (`rqName`, `rqNameKey`, `bat.rqname.*`); the fax says From "Drug Screening Team". The optional phone is off the message, still at the top of the fax.
+- The team mailbox is on the CC line: new `cc` in settings "request" (set in the live data; no table change), a CC box on the email and in Admin Settings.
+- Not tested in real Outlook: how the pasted table looks there. Styles are inline with a table layout, which Outlook supports.
+- Tests: tests/patch170.py extended (51 pass). Full suite 868 passed, 2 failed; the same 2 DOB reader tests fail on 1.70 (see HANDOFF, Open Items).
+
+Usage: about 295k weighted tokens before the final steps, 4 steps (catch-up about 60k of that).
+
 ## Patch 1.70 (Dec 29, 2026): Request Results
 
 Josh asked on Dec 24 what the tracker lacked most; a button that writes the request was one of the ideas. He raised that most clinics have no email or fax saved, passed on it that day, and came back to it on Dec 29. The version built handles that: with neither saved, it tells you to call and saves what you're given. Coverage that day: 7 of 12 pending entries had an email or fax, all 12 a phone.
@@ -1115,6 +1129,7 @@ Moved from HANDOFF.md in Patch 1.44, word for word.
 
 | Patch | Date | What |
 |---|---|---|
+| 1.61 | Dec 10, 2026 | Backwards names: asks again when a re-uploaded PDF gives back a name saved last name first; judged by Census name lists (names.js) |
 | 1.60 | Dec 10, 2026 | Clinic Report: every removed entry leaves a donor-free log line (site, client, dates, notes, escalated); report ranks sites or clients; Added by Mistake, Don't Count box |
 | 1.59 | Dec 9, 2026 | Header counts follow the search and filters ("X of N pending"); the database refuses a second entry with the same specimen ID |
 | 1.58 | Dec 9, 2026 | Audit 3: 5 fixes (suggestions send without live updates, a bad second PDF keeps the first, new entries stay in a filtered list, kept rows follow a new sort, a pill at zero stays while on) |
