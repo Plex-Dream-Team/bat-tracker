@@ -1,6 +1,6 @@
-"""Patch 1.70 and 1.71 checks (Request Results), called by run-tests.py. `ONLY=patch170 python3 tests/run-tests.py` runs just these.
+"""Patch 1.70 to 1.72 checks (Request Results), called by run-tests.py. `ONLY=patch170 python3 tests/run-tests.py` runs just these.
 Made-up data only."""
-import os, urllib.parse
+import email, email.policy, os
 
 T = "window.__MOCK__.T"
 
@@ -14,7 +14,10 @@ def run(b, page_for, check, OUT):
     notes = lambda i: p.evaluate(f"{T}.entry_events.filter(v => v.entry_id === '{i}' && v.kind === 'note').map(v => v.body)")
     ent = lambda i: p.evaluate(f"{T}.entries.find(e => e.id === '{i}')")
     p.context.grant_permissions(["clipboard-read", "clipboard-write"])
-    p.evaluate("window.rqOpen = h => { RQ.href = h; window.__href = h; }; 1")
+    def eml():
+        with p.expect_download() as d: p.click("#rqGo")
+        f = os.path.join(OUT, "p170-request.eml"); d.value.save_as(f); p.wait_for_timeout(300)
+        raw = open(f, "rb").read(); return d.value.suggested_filename, raw, email.message_from_bytes(raw, policy=email.policy.default)
     p.evaluate(T + ".settings.push({ key: 'request', value: { email: '', fax: '555-700-0001', phone: '', cc: 'team@example.com' } }); " + T + ".sites[0].city = 'Fresno, CA'; refreshAll()"); p.wait_for_timeout(300)
     p.screenshot(path=os.path.join(OUT, "p170-row-1366.png"))
 
@@ -38,13 +41,13 @@ def run(b, page_for, check, OUT):
     check("a bad CC is stopped", "CC address" in p.inner_text("#rqErr"))
     p.fill("#rqCc", "team@example.com"); p.click("#rqEdit"); p.fill("#rqBody", V("#rqBody").replace("Hello,", "Hello <b>& all,")); p.click("#rqEdit")
     check("edited wording shows in the email, safely", "Hello <b>& all," in p.inner_text("#rqPrev") and p.is_visible("#rqPrev"))
-    n0 = len(notes("e1")); p.click("#rqGo"); p.wait_for_timeout(400)
-    h = p.evaluate("window.__href"); q = urllib.parse.parse_qs(h.split("?")[1])
-    check("Outlook gets the addresses, CC and subject", h.startswith("mailto:records%40sample.com;lab%40sample.com?") and q["subject"][0] == "BAT Result Needed: Pat Example, Specimen ID 1000001" and q["cc"][0] == "team@example.com" and "body" not in q, h[:200])
-    clip = p.evaluate("navigator.clipboard.read().then(async i => [await (await i[0].getType('text/html')).text(), await (await i[0].getType('text/plain')).text()])")
-    check("the formatted email is copied, ready to paste", "<table" in clip[0] and "Collection Details" in clip[0] and "Pat Example" in clip[0] and "Donor: Pat Example" in clip[1], clip[0][:300])
-    check("it says to press Ctrl + V", "press Ctrl + V" in aux(), aux())
-    check("the link is short enough for Windows", len(h) < 2000, len(h))
+    n0 = len(notes("e1")); name, raw, m = eml(); body = m.get_content()
+    check("the email file opens as a new message", raw.startswith(b"X-Unsent: 1\r\n") and m.get_content_type() == "text/html")
+    check("it has the addresses, CC and subject", m["To"] == "records@sample.com, lab@sample.com" and m["Cc"] == "team@example.com" and m["Subject"] == "BAT Result Needed: Pat Example, Specimen ID 1000001", str(m.items()))
+    check("and the formatted message", "<table" in body and "Collection Details" in body and "Pat Example" in body and "Hello &lt;b&gt;&amp; all," in body and "Thank you,<br>Plexus Global Inc." in body, body[:300])
+    check("its name has no donor in it", name == "BAT Request 1000001.eml", name)
+    check("every line is short and ends the way mail needs", all(len(l) < 990 for l in raw.split(b"\r\n")) and raw.count(b"\n") == raw.count(b"\r\n"))
+    check("there is no paste step", "Ctrl" not in aux() and "ready to send" in aux(), aux())
     check("the new address is saved for the clinic", p.evaluate(T + ".sites[0].email") == "records@sample.com, lab@sample.com")
     check("nothing is logged until you say it was sent", len(notes("e1")) == n0 and ent("e1")["status"] == "voicemail")
     p.screenshot(path=os.path.join(OUT, "p170-sent-1366.png"))
@@ -85,12 +88,17 @@ def run(b, page_for, check, OUT):
     n = p.evaluate("(() => { RQ.text = Array(120).fill('A long line of words for the clinic to read.').join('\\n'); return rqPdf(S.entries[0]).text().then(t => (t.match(/Type \\/Page /g) || []).length); })()")
     check("a long message runs onto more pages", n > 1, n)
 
-    # a browser that won't copy still gets the plain message
-    p.evaluate("window.__rc = rqClip; window.rqClip = () => Promise.reject(new Error('no')); openRequest('e1')"); p.click("#rqGo"); p.wait_for_timeout(150)
-    q = urllib.parse.parse_qs(p.evaluate("window.__href").split("?")[1])
-    check("without copying, Outlook gets plain text", "Pat Example\r\n" in q["body"][0] and "plain text" in aux()); shut()
-    p.evaluate("openRequest('e1')"); p.click("#rqCopy"); p.wait_for_timeout(150); check("and Copy Email says so", "won’t copy" in p.inner_text("#rqErr") and p.is_visible("#rqBody")); shut()
-    p.evaluate("window.rqClip = window.__rc; 1")
+    # accents, a line break in the subject, and no CC
+    p.evaluate("openRequest('e1')"); p.fill("#rqCc", ""); p.fill("#rqSubj", "BAT Result Needed: José Ñandú-Example de la Peña, Specimen ID 1000001"); _, raw, m = eml()
+    check("accents survive in the subject", m["Subject"] == "BAT Result Needed: José Ñandú-Example de la Peña, Specimen ID 1000001" and all(c < 128 for c in raw), m["Subject"])
+    check("an empty CC is left out", m["Cc"] is None); shut()
+    check("a subject can't add header lines", p.evaluate("emlText('Hi\\r\\nBcc: x@example.com')") == "Hi Bcc: x@example.com")
+    # Copy Email, the fallback
+    p.evaluate("openRequest('e1')"); p.click("#rqCopy"); p.wait_for_timeout(200)
+    clip = p.evaluate("navigator.clipboard.read().then(async i => [await (await i[0].getType('text/html')).text(), await (await i[0].getType('text/plain')).text()])")
+    check("Copy Email copies it formatted", "<table" in clip[0] and "Donor: Pat Example" in clip[1] and "Paste it" in aux()); shut()
+    p.evaluate("window.__rc = rqClip; window.rqClip = () => Promise.reject(new Error('no')); openRequest('e1')"); p.click("#rqCopy"); p.wait_for_timeout(150)
+    check("a browser that won't copy says so", "won’t copy" in p.inner_text("#rqErr") and p.is_visible("#rqBody")); shut(); p.evaluate("window.rqClip = window.__rc; 1")
 
     # escalated, failures, removed
     p.evaluate(T + ".entries.find(e => e.id === 'e2').status = 'escalate'; refreshAll()"); p.wait_for_timeout(300)

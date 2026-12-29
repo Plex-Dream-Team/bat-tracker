@@ -2,8 +2,8 @@
    result by email or fax, and logs it. "I want to push them to reply via email rather than fax."
    - openRequest(id): the preview, in #auxDialog. No fax or email saved? It says to call, shows the phone and the clinic
      notes, and saves what's typed for that clinic.
-   - Email opens in the person's own Outlook (mailto, like the welcome emails). Such a link can only carry plain text, so the
-     formatted message (rqHtml) is copied and pasted in with Ctrl + V (1.71); if copying fails, the link carries plain text. Fax makes a one-page PDF for the online fax
+   - Email makes a draft file (.eml with X-Unsent: 1, rqEml) that opens in the person's own Outlook, addressed, formatted and
+     ready to send (1.72). A mailto link can only carry plain text. Fax makes a one-page PDF for the online fax
      service. The app can't send either, so it asks "Did you send it?" and only a yes logs a note and changes the status.
    - Where clinics reply: settings "request" (Admin Settings, Requests), never in this public repo.
    State is RQ. */
@@ -135,38 +135,40 @@ function rqCheck(){
   if (RQ.way === "email" && !RQ.subject) return rqFail("Add a subject.", $("#rqSubj"));
   return true;
 }
-/* Outlook splits several addresses on semicolons. The body is left out when the formatted email is on the clipboard. */
-function rqMailto(body){
-  var list = function(v){ return v.split(", ").map(encodeURIComponent).join(";"); };
-  return "mailto:" + list(RQ.email) + "?" + (RQ.cc ? "cc=" + list(RQ.cc) + "&" : "") + "subject=" + encodeURIComponent(RQ.subject) + (body ? "&body=" + encodeURIComponent(RQ.text.replace(/\r?\n/g, "\r\n")) : "");
+/* The email as a draft file. X-Unsent tells Outlook to open it as a new message, not a received one. The body is base64 so accents
+   and long lines survive. */
+function b64(t){ var b = ""; new TextEncoder().encode(t).forEach(function(n){ b += String.fromCharCode(n); }); return btoa(b); }
+function emlText(t){   /* a header line: one line only, with anything past plain ASCII encoded in short pieces */
+  t = String(t).replace(/\s+/g, " ").trim(); if (!/[^ -~]/.test(t)) return t;
+  return (Array.from(t).join("\u0000").match(/(?:[^\u0000]+\u0000?){1,10}/g) || []).map(function(x){ return "=?UTF-8?B?" + b64(x.replace(/\u0000/g, "")) + "?="; }).join("\r\n ");
+}
+function rqEml(){
+  var html = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>' + rqHtml(RQ.text) + '</body></html>';
+  return ["X-Unsent: 1", "To: " + RQ.email].concat(RQ.cc ? ["Cc: " + RQ.cc] : [], ["Subject: " + emlText(RQ.subject), "MIME-Version: 1.0", "Content-Type: text/html; charset=UTF-8", "Content-Transfer-Encoding: base64", "", b64(html).replace(/.{76}/g, "$&\r\n"), ""]).join("\r\n");
+}
+function rqSaveFile(blob, name){
+  var url = URL.createObjectURL(blob), a = document.createElement("a");
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(url); }, 60000);
 }
 function rqGo(copy){
   var e = rqEntry(); if (!e){ $("#auxDialog").close(); toast(GONE_MSG); return; }
   if (!rqCheck()) return;
-  if (RQ.way === "email"){
+  var tag = String(e.specimen_id || "").replace(/[^A-Za-z0-9_-]/g, "") || "BAT";
+  if (copy){
     var q = RQ;
-    rqClip().then(function(){ if (RQ !== q || !$("#rqGo")) return; if (!copy) rqOpen(rqMailto(false)); rqAsk(copy ? "copy" : "paste"); if (copy) toast("Email copied"); }, function(){
-      if (RQ !== q || !$("#rqGo")) return;
-      var href = rqMailto(true);
-      if (copy || href.length > 2000){ rqEditing(true); rqFail("This browser won’t copy. Select the message and copy it.", $("#rqBody")); return; }   /* Windows cuts longer mailto links off */
-      rqOpen(href); rqAsk("plain");
-    });
+    rqClip().then(function(){ if (RQ === q && $("#rqGo")){ rqAsk(true); toast("Email copied"); } }, function(){ if (RQ === q && $("#rqGo")){ rqEditing(true); rqFail("This browser won’t copy. Select the message and copy it.", $("#rqBody")); } });
     return;
-  } else {
-    var url = URL.createObjectURL(rqPdf(e)), a = document.createElement("a");
-    a.href = url; a.download = "Fax Request " + (String(e.specimen_id || "").replace(/[^A-Za-z0-9_-]/g, "") || "BAT") + ".pdf"; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function(){ URL.revokeObjectURL(url); }, 60000);
   }
-  rqAsk("");
+  if (RQ.way === "email") rqSaveFile(new Blob([rqEml()], { type: "message/rfc822" }), "BAT Request " + tag + ".eml");
+  else rqSaveFile(rqPdf(e), "Fax Request " + tag + ".pdf");
+  rqAsk(false);
 }
-function rqOpen(href){ RQ.href = href; var a = document.createElement("a"); a.href = href; document.body.appendChild(a); a.click(); a.remove(); }
 function rqKeepsStatus(e){ return e.status === "escalate"; }   /* an escalation is still going; a request doesn't end it */
-function rqAsk(how){
+function rqAsk(copied){
   var e = rqEntry(), mail = RQ.way === "email", to = mail ? RQ.email : RQ.fax; if (!e) return; RQ.step = 2;
   var c = function(v){ return '<b class="copyable" data-copy="' + esc(v) + '" title="Click to copy">' + esc(v) + '</b>'; };
   openAuxHTML('<div class="rq" id="rqRoot"><div class="sheet-head"><h2>Did You Send It?</h2><button type="button" class="btn ghost" data-aux-close>Close</button></div>' +
-    (how === "paste" ? '<p class="rq-paste">Outlook opened with the addresses and subject filled in. Click in the message and press <kbd>Ctrl</kbd> + <kbd>V</kbd> to add the email.</p>' : "") +
-    '<p class="hint">' + (mail ? (how === "copy" ? "Paste it into a new Outlook message and send it. " : how === "plain" ? "It’s open in Outlook as plain text, because this browser won’t copy the formatted version. " : "If nothing opened, go back and use Copy Email. ") : "The PDF is in your Downloads. Upload it to your fax service and send it. ") + 'The tracker can’t see what you send, so tell it here.</p>' +
+    '<p class="hint">' + (mail ? (copied ? "Paste it into a new Outlook message and send it. " : "The email is in your browser’s downloads. Click it there and it opens in Outlook, filled in and ready to send. ") : "The PDF is in your Downloads. Upload it to your fax service and send it. ") + 'The tracker can’t see what you send, so tell it here.</p>' +
     '<div class="wl-meta"><div><span>' + (mail ? "To" : "Fax") + '</span>' + c(to) + '</div>' + (mail && RQ.cc ? '<div><span>CC</span>' + c(RQ.cc) + '</div>' : "") + (mail ? '<div><span>Subject</span>' + c(RQ.subject) + '</div>' : "") + '</div>' +
     '<p class="hint">Yes adds a note with your name and ' + (rqKeepsStatus(e) ? "leaves the status on Escalated to Quest." : "sets the status to " + statusLabel(mail ? "emailed" : "faxed") + ".") + ' Closing this logs nothing.</p>' +
     '<p class="f-err" id="rqErr" hidden></p>' +

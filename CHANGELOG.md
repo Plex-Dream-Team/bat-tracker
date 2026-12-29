@@ -2,6 +2,16 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.72 (Dec 29, 2026): Request emails open complete in Outlook
+
+Josh, on 1.71: "i don't want any extra steps. is there no way around this?" He attached an .eml made by another tool as the example. Open in Outlook now makes the same kind of file: `X-Unsent: 1`, To, Cc, Subject and an HTML body (`rqEml`, `emlText`, `b64`, `rqSaveFile`, request.js).
+
+- Removed: `rqMailto`, `rqOpen`, the Ctrl + V instructions and the 2,000 character limit. `rqClip` is now only for Copy Email.
+- Subject lines with accents are encoded, and line breaks are taken out so typed text can't add headers. The file name has the specimen ID, not the donor.
+- Tests: tests/patch170.py reads the downloaded file back with a mail parser. Full suite: only the 2 known DOB reader failures.
+
+Usage: about 175k weighted tokens including the last steps of 1.71, 5 steps (chat total 470k, growth 83k).
+
 ## Patch 1.71 (Dec 29, 2026): Request emails, formatted
 
 Josh, after trying 1.70, asked for five things about the email:
@@ -1129,6 +1139,7 @@ Moved from HANDOFF.md in Patch 1.44, word for word.
 
 | Patch | Date | What |
 |---|---|---|
+| 1.62 | Dec 10, 2026 | Fix: the Clinic Report said "isn't set up" because signed-in users had no permission to read the log (sql/20); permission errors now say so |
 | 1.61 | Dec 10, 2026 | Backwards names: asks again when a re-uploaded PDF gives back a name saved last name first; judged by Census name lists (names.js) |
 | 1.60 | Dec 10, 2026 | Clinic Report: every removed entry leaves a donor-free log line (site, client, dates, notes, escalated); report ranks sites or clients; Added by Mistake, Don't Count box |
 | 1.59 | Dec 9, 2026 | Header counts follow the search and filters ("X of N pending"); the database refuses a second entry with the same specimen ID |

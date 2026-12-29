@@ -1,6 +1,6 @@
 # BAT Tracker Handoff
 
-Snapshot as of Dec 29, 2026. Live version: Patch 1.71 (Dec 29, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
+Snapshot as of Dec 29, 2026. Live version: Patch 1.72 (Dec 29, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
 
 ## Start Here (for the New Chat)
 
@@ -55,6 +55,7 @@ That's the whole request (Josh, Dec 22, 2026: "In the future can I just say bug 
 
 | Patch | Date | What |
 |---|---|---|
+| 1.72 | Dec 29, 2026 | Request emails open in Outlook complete, as a draft file; the paste step from 1.71 is gone |
 | 1.71 | Dec 29, 2026 | Request emails: donor name in the subject, details in a formatted table (pasted into Outlook with Ctrl + V), team CC, signed Plexus Global Inc. only, "BAT" in the last line |
 | 1.70 | Dec 29, 2026 | Request Results: writes the clinic an Outlook email or a fax PDF asking for a missing result, saves new emails and faxes, and logs it once you say it was sent |
 | 1.69 | Dec 23, 2026 | Audit 5: 11 fixes (made-up site codes like ZZ or a ZIP no longer mix clinics up; same-named clinics counted apart; a PDF saved too soon isn't lost; and more); clinic notes can be added from Add an Entry and Edit Entry |
@@ -64,11 +65,10 @@ That's the whole request (Josh, Dec 22, 2026: "In the future can I just say bug 
 | 1.65 | Dec 16, 2026 | Audit 4: a second tab no longer cuts off someone mid-entry at 10 hours; a failed Don't Count removal no longer hides the next one from the Clinic Report; clinics sharing a name don't borrow or overwrite each other's details |
 | 1.64 | Dec 14, 2026 | Sign-ins end 10 hours after the password is typed, on that computer only; a warning line 10 minutes before; the sign-in screen says why |
 | 1.63 | Dec 11, 2026 | Typing a saved collection site name also fills its site code (then Quest's details), plus phone, city and email; all show the filled-in tint |
-| 1.62 | Dec 10, 2026 | Fix: the Clinic Report said "isn't set up" because signed-in users had no permission to read the log (sql/20); permission errors now say so |
 
 Older patches: the table at the end of CHANGELOG.md.
 
-Next patch number: 1.72.
+Next patch number: 1.73.
 
 ## Open Items and Parked Ideas
 
@@ -122,7 +122,7 @@ Next patch number: 1.72.
   - He faxes through an online fax service, so Fax downloads a one-page PDF to upload (`rqPdf`, hand-made, black on white, no fills because shading turns to noise). The app can't send, attach or see replies.
   - "The majority of clinics don't have an email or fax saved": with neither, the preview says to call and shows the phone and clinic notes. What's typed is saved for the clinic (`rqSaveContact`, through `rememberSite`).
   - "The time zone listed should always match the location of the clinic": `rqCollected` converts the collection time to the clinic's zone (from its city) and the preview says what the entry had. No city, only the date. This is the request only; the tracker's rows still show what ESP printed.
-  - The email is formatted (1.71, Josh: plain text is "too bland" and "an eye sore to sort through"). A mailto link can only carry plain text, so Open in Outlook copies the email as HTML (`rqHtml`, `rqClip`), opens Outlook with To, CC and subject filled in and an empty message, and tells the person to press Ctrl + V. If the browser won't copy, the link carries the plain text instead. `rqHtml` works from the message text (`RQ_LINE` finds the detail lines), so edited wording is formatted too; the preview shows it, and Edit the Wording (`rqEditing`) swaps in the text box. Not used: an Outlook web compose link, because it would put donor details in a web address.
+  - The email is formatted (1.71, Josh: plain text is "too bland" and "an eye sore to sort through"). Open in Outlook downloads a draft file, "BAT Request <specimen>.eml" (1.72, `rqEml`): the `X-Unsent: 1` line makes Outlook open it as a new message with To, CC, subject and the formatted body in place. Josh, on 1.71's Ctrl + V step: "i don't want any extra steps"; he showed an .eml from another tool he uses, so this format works in his Outlook. Don't go back to mailto (plain text only) or pasting. Copy Email stays as the fallback. `rqHtml` builds the body from the message text (`RQ_LINE` finds the detail lines), so edited wording is formatted too; the preview shows it, and Edit the Wording (`rqEditing`) swaps in the text box. The files hold donor details and stay in Downloads until someone deletes them. Not used: an Outlook web compose link, because it would put donor details in a web address.
   - CC (1.71): `cc` in settings "request" (Admin Settings, Requests, CC on Every Email), filled in on each email and editable there (`#rqCc`). The address isn't in this repo. A clinic's plain Reply goes only to the sender; the CC gets it only on Reply All.
   - Signed "Thank you, Plexus Global Inc." (1.71, Josh: "our individual names don't need to be included"), on the fax too, so Sign As is gone. The Phone setting shows only at the top of faxes.
   - "Did You Send It?": only Yes logs a note and sets Emailed or Faxed Request (`rqYes`). An Escalated entry stays Escalated.
