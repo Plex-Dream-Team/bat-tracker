@@ -39,7 +39,7 @@ function rqBody(e, way){
   var out = ["Hello,", "", "Plexus Global is missing the breath alcohol test (BAT) result for this collection:", ""];
   rows.forEach(function(r){ if (r[1]) out.push(r[0] + ": " + r[1]); });
   out.push("");
-  if (way === "email") out.push("Please reply to this email with a copy of the result or the completed alcohol testing form." + (s.own ? "" : " You can also send it to " + s.email + "."));
+  if (way === "email") out.push("Please reply to this email with a copy of the result or the completed alcohol testing form." + (s.own || s.cc.split(", ").indexOf(s.email) >= 0 ? "" : " You can also send it to " + s.email + "."));
   else out.push("Please email a copy of the result or the completed alcohol testing form to " + (s.email || "the address above") + ".");
   if (s.fax) out.push("", "Email is the best way to reach us. If you can’t email it, fax it to " + s.fax + ".");
   out.push("", "If no BAT was done, please let us know" + (way === "email" ? "" : " by email") + " so we can close this out.", "", "Thank you,", "Plexus Global Inc.");
@@ -50,17 +50,19 @@ function rqSubject(e){ return "BAT Result Needed" + (e.donor_name ? ": " + e.don
 /* The message as a formatted email: runs of "Donor: ..." lines become a table, the rest paragraphs. Works from the text, so an
    edited message is formatted too. Styles are inline and the layout is a table because Outlook ignores most other CSS. */
 var RQ_LINE = /^(Donor|DOB|Collected|Specimen ID|Test Reason|Collector):\s*(.+)$/;
-function rqHtml(text){
+function rqHtml(text, fax){
+  var C = fax ? { edge: "#000000", bar: "#ffffff", barInk: "#000000", tint: "#ffffff", line: "#000000", lab: "#000000", ink: "#000000" } : { edge: "#487f68", bar: "#487f68", barInk: "#ffffff", tint: "#EAF2EE", line: "#cfdfd7", lab: "#3f5a4e", ink: "#1d211f" };
+  var say = function(t){ return esc(t).replace(/\b\d{3}-\d{3}-\d{4}\b/g, '<span style="white-space:nowrap">$&</span>'); };
   var F = "font-family:'Segoe UI',Arial,sans-serif;", out = [], rows = [], para = [];
   function flush(){
-    if (para.length){ out.push('<p style="margin:0 0 14px;' + F + 'font-size:15px;line-height:1.5;color:#2B2F2D">' + para.map(esc).join("<br>") + '</p>'); para = []; }
+    if (para.length){ out.push('<p style="margin:0 0 14px;' + F + 'font-size:15px;line-height:1.5;color:#2B2F2D">' + para.map(say).join("<br>") + '</p>'); para = []; }
     if (rows.length){
-      out.push('<table cellpadding="0" cellspacing="0" border="0" width="480" style="border-collapse:collapse;width:480px;max-width:100%;margin:0 0 16px;border:1px solid #487f68">' +
-        '<tr><td colspan="2" bgcolor="#487f68" style="background:#487f68;color:#ffffff;padding:8px 14px;' + F + 'font-size:14px;font-weight:bold">Collection Details</td></tr>' +
+      out.push('<table cellpadding="0" cellspacing="0" border="0" width="480" style="border-collapse:collapse;width:480px;max-width:100%;margin:0 0 16px;border:' + (fax ? 2 : 1) + 'px solid ' + C.edge + '">' +
+        '<tr><td colspan="2" bgcolor="' + C.bar + '" style="background:' + C.bar + ';color:' + C.barInk + ';padding:8px 14px;' + (fax ? "border-bottom:2px solid #000000;" : "") + F + 'font-size:14px;font-weight:bold">Collection Details</td></tr>' +
         rows.map(function(m, i){
-          var line = i < rows.length - 1 ? "border-bottom:1px solid #cfdfd7;" : "";
-          return '<tr><td width="125" bgcolor="#EAF2EE" style="background:#EAF2EE;width:125px;padding:8px 14px;' + line + F + 'font-size:14px;color:#3f5a4e;vertical-align:top">' + m[1] + '</td>' +
-            '<td bgcolor="#ffffff" style="background:#ffffff;padding:8px 14px;' + line + F + 'font-size:15px;font-weight:bold;color:#1d211f;vertical-align:top">' + esc(m[2]) + '</td></tr>';
+          var line = i < rows.length - 1 ? "border-bottom:1px solid " + C.line + ";" : "";
+          return '<tr><td width="125" bgcolor="' + C.tint + '" style="background:' + C.tint + ';width:125px;padding:8px 14px;' + line + (fax ? "border-right:1px solid #000000;" : "") + F + 'font-size:14px;color:' + C.lab + ';vertical-align:top">' + m[1] + '</td>' +
+            '<td bgcolor="#ffffff" style="background:#ffffff;padding:8px 14px;' + line + F + 'font-size:15px;font-weight:bold;color:' + C.ink + ';vertical-align:top">' + esc(m[2]) + '</td></tr>';
         }).join("") + '</table>'); rows = [];
     }
   }
@@ -107,18 +109,18 @@ function rqPaint(){
     '<div class="fg"><div class="fld' + (mail ? "" : " full") + '"><label class="lbl" for="rqTo">' + (mail ? "Clinic’s Email" : "Clinic’s Fax") + '</label><input id="rqTo" autocomplete="off" value="' + esc(RQ[w]) + '" placeholder="' + (mail ? "results@clinicname.com" : "805-555-0142") + '"></div>' +
       (mail ? '<div class="fld"><label class="lbl" for="rqCc">CC</label><input id="rqCc" autocomplete="off" value="' + esc(RQ.cc) + '" placeholder="team@example.com"></div>' : "") +
       (mail ? '<div class="fld full"><label class="lbl" for="rqSubj">Subject</label><input id="rqSubj" autocomplete="off" maxlength="150" value="' + esc(RQ.subject) + '"></div>' : "") +
-      '<div class="fld full"><div class="rq-mh"><label class="lbl" for="rqBody">Message</label>' + (mail ? '<button type="button" class="linkish" id="rqEdit" aria-pressed="false">Edit the Wording</button>' : "") + '</div>' +
-        (mail ? '<div class="rq-prev" id="rqPrev">' + rqHtml(text) + '</div>' : "") + '<textarea id="rqBody" rows="13"' + (mail ? " hidden" : "") + '>' + esc(text) + '</textarea></div></div>' +
+      '<div class="fld full"><div class="rq-mh"><label class="lbl" for="rqBody">Message</label>' + '<button type="button" class="linkish" id="rqEdit" aria-pressed="false">Edit the Wording</button>' + '</div>' +
+        '<div class="rq-prev" id="rqPrev">' + rqHtml(text, !mail) + '</div><textarea id="rqBody" rows="13" hidden>' + esc(text) + '</textarea></div></div>' +
     (e.dob ? "" : '<p class="rq-warn">There’s no DOB on this entry, and clinics usually ask for it. <button type="button" class="linkish" data-rq-dob>Add DOB</button></p>') +
     (when.note ? '<p class="rq-warn">' + esc(when.note) + '</p>' : "") +
     '<p class="f-err" id="rqErr" hidden></p>' +
     '<div class="row-btns"><button type="button" class="btn primary" id="rqGo">' + (mail ? "Open in Outlook" : "Download Fax PDF") + '</button>' + (mail ? '<button type="button" class="btn ghost" id="rqCopy">Copy Email</button>' : "") + '</div></div>');
 }
-/* the email shows as the clinic will see it; Edit the Wording swaps in the plain text */
+/* the message shows as the clinic will see it (the fax page adds its own heading, rqPdf); Edit the Wording swaps in the plain text */
 function rqEditing(on){
   var t = $("#rqBody"), v = $("#rqPrev"), b = $("#rqEdit"); if (!v) return;
-  if (!on) v.innerHTML = rqHtml(t.value);
-  t.hidden = !on; v.hidden = on; b.textContent = on ? "Show the Email" : "Edit the Wording"; b.setAttribute("aria-pressed", on); if (on) t.focus();
+  if (!on) v.innerHTML = rqHtml(t.value, RQ.way === "fax");
+  t.hidden = !on; v.hidden = on; b.textContent = on ? (RQ.way === "fax" ? "Show the Fax" : "Show the Email") : "Edit the Wording"; b.setAttribute("aria-pressed", on); if (on) t.focus();
 }
 function rqFail(msg, el){ var er = $("#rqErr"); er.textContent = msg; er.hidden = false; if (el) el.focus(); return false; }
 function rqCheck(){
@@ -241,10 +243,21 @@ function rqPdf(e){
   y -= 2; rule(y, 1); y -= 26;
   text(L, y, "BAT Result Needed", 16, true); y -= 26;
   function room(){ if (y < 108) page(); }
+  /* the details as a boxed table: each row draws its own box, so it can carry on to a second page */
+  var MID = L + 118, inTable = false;
+  function box(top, h, w, split){ ops.push(w + " w " + L + " " + (top - h).toFixed(1) + " " + (R - L) + " " + h.toFixed(1) + " re S"); if (split) ops.push(w + " w " + MID + " " + (top - h).toFixed(1) + " m " + MID + " " + top.toFixed(1) + " l S"); }
+  function row(label, value){
+    var v = pdfWrap(value, 13, true, R - MID - 24), h = v.length * 17 + 11; if (y - h < 96) page();
+    box(y, h, 1, true); text(L + 12, y - 18, label, 12); v.forEach(function(t, i){ text(MID + 12, y - 18 - i * 17, t, 13, true); }); y -= h;
+  }
   RQ.text.split(/\r?\n/).forEach(function(line){
+    var m = RQ_LINE.exec(line.trim());
+    if (m){
+      if (!inTable){ inTable = true; y += 6; if (y < 200) page(); box(y, 27, 2); text(L + 12, y - 18, "Collection Details", 13, true); y -= 27; }
+      row(m[1], m[2]); return;
+    }
+    if (inTable){ inTable = false; y -= 17; }
     if (!line.trim()){ y -= 9; return; }
-    var m = RQ_LINE.exec(line);
-    if (m){ pdfWrap(m[2], 13, true, R - L - 110).forEach(function(t, i){ room(); if (!i) text(L, y, m[1], 12); text(L + 110, y, t, 13, true); y -= 19; }); return; }
     pdfWrap(line, 12, false, R - L).forEach(function(t){ room(); text(L, y, t, 12); y -= 17; });
   });
   pages.forEach(function(p, i){

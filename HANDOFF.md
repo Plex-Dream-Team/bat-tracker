@@ -1,6 +1,6 @@
 # BAT Tracker Handoff
 
-Snapshot as of Dec 29, 2026. Live version: Patch 1.72 (Dec 29, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
+Snapshot as of Dec 29, 2026. Live version: Patch 1.73 (Dec 29, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
 
 ## Start Here (for the New Chat)
 
@@ -55,6 +55,7 @@ That's the whole request (Josh, Dec 22, 2026: "In the future can I just say bug 
 
 | Patch | Date | What |
 |---|---|---|
+| 1.73 | Dec 29, 2026 | Request faxes: the details are a boxed table on the page and in the preview; replies go to the shared results mailbox |
 | 1.72 | Dec 29, 2026 | Request emails open in Outlook complete, as a draft file; the paste step from 1.71 is gone |
 | 1.71 | Dec 29, 2026 | Request emails: donor name in the subject, details in a formatted table (pasted into Outlook with Ctrl + V), team CC, signed Plexus Global Inc. only, "BAT" in the last line |
 | 1.70 | Dec 29, 2026 | Request Results: writes the clinic an Outlook email or a fax PDF asking for a missing result, saves new emails and faxes, and logs it once you say it was sent |
@@ -64,11 +65,10 @@ That's the whole request (Josh, Dec 22, 2026: "In the future can I just say bug 
 | 1.66 | Dec 18, 2026 | Site Fax: saved per clinic like emails, filled from Quest's list when the team hasn't saved one; fix: changing a form's site no longer carries the first clinic's email, phone or city onto the second |
 | 1.65 | Dec 16, 2026 | Audit 4: a second tab no longer cuts off someone mid-entry at 10 hours; a failed Don't Count removal no longer hides the next one from the Clinic Report; clinics sharing a name don't borrow or overwrite each other's details |
 | 1.64 | Dec 14, 2026 | Sign-ins end 10 hours after the password is typed, on that computer only; a warning line 10 minutes before; the sign-in screen says why |
-| 1.63 | Dec 11, 2026 | Typing a saved collection site name also fills its site code (then Quest's details), plus phone, city and email; all show the filled-in tint |
 
 Older patches: the table at the end of CHANGELOG.md.
 
-Next patch number: 1.73.
+Next patch number: 1.74.
 
 ## Open Items and Parked Ideas
 
@@ -119,14 +119,14 @@ Next patch number: 1.73.
 - Request Results (1.70, request.js, state `RQ`; Josh, Dec 24 to 29): the Request button on each row (`rqBtnHTML`, `openRequest`) opens a preview with Email and Fax tabs. Things decided with Josh:
   - Name and DOB may go in regular email "for the purposes of obtaining pending results" (Dec 29). Since 1.71 the subject has the donor's name too (Josh: "too hard for us to track in our inboxes without that information"). The fax PDF's file name still doesn't.
   - "I want to push them to reply via email rather than fax": email opens first unless only a fax is saved, both messages ask for an email reply, and the fax number is the fallback.
-  - He faxes through an online fax service, so Fax downloads a one-page PDF to upload (`rqPdf`, hand-made, black on white, no fills because shading turns to noise). The app can't send, attach or see replies.
+  - He faxes through an online fax service, so Fax downloads a one-page PDF to upload (`rqPdf`, hand-made, black on white, no fills because shading turns to noise). Its details are a boxed table (1.73, `row` and `box` inside `rqPdf`), and the Fax tab previews the message the same way (`rqHtml(text, true)`), without the page's heading. The app can't send, attach or see replies.
   - "The majority of clinics don't have an email or fax saved": with neither, the preview says to call and shows the phone and clinic notes. What's typed is saved for the clinic (`rqSaveContact`, through `rememberSite`).
   - "The time zone listed should always match the location of the clinic": `rqCollected` converts the collection time to the clinic's zone (from its city) and the preview says what the entry had. No city, only the date. This is the request only; the tracker's rows still show what ESP printed.
   - The email is formatted (1.71, Josh: plain text is "too bland" and "an eye sore to sort through"). Open in Outlook downloads a draft file, "BAT Request <specimen>.eml" (1.72, `rqEml`): the `X-Unsent: 1` line makes Outlook open it as a new message with To, CC, subject and the formatted body in place. Josh, on 1.71's Ctrl + V step: "i don't want any extra steps"; he showed an .eml from another tool he uses, so this format works in his Outlook. Don't go back to mailto (plain text only) or pasting. Copy Email stays as the fallback. `rqHtml` builds the body from the message text (`RQ_LINE` finds the detail lines), so edited wording is formatted too; the preview shows it, and Edit the Wording (`rqEditing`) swaps in the text box. The files hold donor details and stay in Downloads until someone deletes them. Not used: an Outlook web compose link, because it would put donor details in a web address.
   - CC (1.71): `cc` in settings "request" (Admin Settings, Requests, CC on Every Email), filled in on each email and editable there (`#rqCc`). The address isn't in this repo. A clinic's plain Reply goes only to the sender; the CC gets it only on Reply All.
   - Signed "Thank you, Plexus Global Inc." (1.71, Josh: "our individual names don't need to be included"), on the fax too, so Sign As is gone. The Phone setting shows only at the top of faxes.
   - "Did You Send It?": only Yes logs a note and sets Emailed or Faxed Request (`rqYes`). An Escalated entry stays Escalated.
-  - Reply details are in settings "request" (Admin Settings, Requests), not in this public repo. An empty reply email means the sender's own login email.
+  - Reply details are in settings "request" (Admin Settings, Requests), not in this public repo. An empty reply email means the sender's own login email. It's set to the shared results mailbox since Dec 29, the same address as the CC (Josh: faxes should name it "instead of" his own); the email leaves out "You can also send it to ..." when that address is already on the CC line.
 - Clinic Notes (1.67, Mayra: "Need a way to log specific notes about clinics"): table `site_notes` (sql/22), one row per note, tied to the saved site, so they outlive entries. The database stamps name and time; people edit only their own, remove their own (admin any). `S.siteNotes` is a Map by site id (`setSiteNotes`, `notesForSite`, `clinicNotesOf`). On a row: with notes, an amber "Clinic Note" or "N Clinic Notes" button under the site's name (`cnLineHTML`), meant to be seen before calling, hover shows the newest three in the `#siTip` card (`cnTipHTML`); with none, a faint icon beside the phone (`cnIconHTML`; after the name when there's no phone). Adding a note to a site that isn't saved yet saves the site too, and Save Changes also saves a half-typed note. They cover how to get through on the phone too, since 1.68. The form asks people to leave donor details out, because these stay. Not in the CSV, search or Clinic Report. Since 1.69 (Josh, Dec 18: "clinic notes should also be able to be added from the edit entry screen") the entry form, new or edit, has a Clinic Note box (`fClinicNote`) with the clinic's newest three notes under it (`paintEntryNotes`). `saveEntry` saves it after `rememberSite`, on that site; it needs a site name, and a shared name needs a code. If only the note fails, Site Details opens with it still in the box. Editing and removing notes stays in Site Details.
 - No Site Instructions (retired in 1.68, Josh, Dec 18: "Now that we have clinic notes, this can probably replace site instructions"). 1.54 had added an info icon beside the phone with one shared text per site. It was never used (0 of 19 sites), so nothing needed moving. Two things it did that notes don't: anyone could correct the text (a note is edited only by its author; the admin can remove it), and it never got buried. The `sites.instructions` column (sql/17) is still in the database, empty, and nothing reads or writes it. Don't reuse it for something else.
 - Site emails (1.27): stored only on the remembered site (`sites.email`), never on the entry, because Josh wanted them "remembered ... even after entries are deleted". Several allowed (`fmtEmails`); a bad address, or an email without a site name, blocks the save. Clearing it on an existing entry clears the site's email (`ED.emailWas`). In the CSV, not searched. (full notes: Site Emails)

@@ -2,6 +2,18 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.73 (Dec 29, 2026): Request faxes, formatted
+
+Josh: "is there anything that can be done about the formatting for the fax template? also the email referenced should be [the shared results mailbox] instead of" his own.
+
+- The fax PDF's details are a boxed table with a "Collection Details" heading, black on white. The Fax tab shows a matching preview with Edit the Wording, like Email.
+- Reply email in settings "request" set to the shared mailbox (live data only). `rqBody` skips "You can also send it to ..." in emails when that address is on the default CC line, so the email's wording didn't change.
+- Phone and fax numbers no longer break across lines (`say` in `rqHtml`).
+- Between 1.72 and this, the CC address was corrected in settings (Josh had given the wrong mailbox).
+- Tests: tests/patch170.py. Full suite: only the 2 known DOB reader failures.
+
+Usage: about 470k weighted tokens, 7 steps, including the end of 1.72 and the CC fix (chat total 935k, growth 210k). High because the chat sat idle for over an hour and had to be loaded again.
+
 ## Patch 1.72 (Dec 29, 2026): Request emails open complete in Outlook
 
 Josh, on 1.71: "i don't want any extra steps. is there no way around this?" He attached an .eml made by another tool as the example. Open in Outlook now makes the same kind of file: `X-Unsent: 1`, To, Cc, Subject and an HTML body (`rqEml`, `emlText`, `b64`, `rqSaveFile`, request.js).
@@ -1139,6 +1151,7 @@ Moved from HANDOFF.md in Patch 1.44, word for word.
 
 | Patch | Date | What |
 |---|---|---|
+| 1.63 | Dec 11, 2026 | Typing a saved collection site name also fills its site code (then Quest's details), plus phone, city and email; all show the filled-in tint |
 | 1.62 | Dec 10, 2026 | Fix: the Clinic Report said "isn't set up" because signed-in users had no permission to read the log (sql/20); permission errors now say so |
 | 1.61 | Dec 10, 2026 | Backwards names: asks again when a re-uploaded PDF gives back a name saved last name first; judged by Census name lists (names.js) |
 | 1.60 | Dec 10, 2026 | Clinic Report: every removed entry leaves a donor-free log line (site, client, dates, notes, escalated); report ranks sites or clients; Added by Mistake, Don't Count box |

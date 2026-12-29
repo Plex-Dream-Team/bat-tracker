@@ -1,4 +1,4 @@
-"""Patch 1.70 to 1.72 checks (Request Results), called by run-tests.py. `ONLY=patch170 python3 tests/run-tests.py` runs just these.
+"""Patch 1.70 to 1.73 checks (Request Results), called by run-tests.py. `ONLY=patch170 python3 tests/run-tests.py` runs just these.
 Made-up data only."""
 import email, email.policy, os
 
@@ -72,6 +72,8 @@ def run(b, page_for, check, OUT):
     check("a clinic with no city sends the date without the time", "Collected: 12/01/2026\n" in V("#rqBody") and "Only the date is included" in aux(), V("#rqBody")[:260])
     p.click('[data-rq-way="fax"]'); p.wait_for_timeout(80)
     check("the fax asks for an email reply to the sender", "to josh@example.com." in V("#rqBody"), V("#rqBody"))
+    check("the fax shows its details as a black and white table", p.is_visible("#rqPrev") and p.is_hidden("#rqBody") and "Collection Details" in p.inner_text("#rqPrev") and "487f68" not in p.inner_html("#rqPrev") and "EAF2EE" not in p.inner_html("#rqPrev"))
+    p.screenshot(path=os.path.join(OUT, "p170-fax-1366.png")); p.click("#rqEdit"); check("its wording can be edited", p.inner_text("#rqEdit") == "Show the Fax")
     p.fill("#rqBody", V("#rqBody") + "\nPlease call if you’re closed."); p.click('[data-rq-way="email"]'); p.wait_for_timeout(60); p.click('[data-rq-way="fax"]'); p.wait_for_timeout(60)
     check("switching keeps an edited message", "if you’re closed" in V("#rqBody"))
     p.fill("#rqTo", "5552020"); p.click("#rqGo"); p.wait_for_timeout(80); check("a short fax number is stopped", "10 digits" in p.inner_text("#rqErr"))
@@ -81,7 +83,7 @@ def run(b, page_for, check, OUT):
     check("the PDF's name has no donor in it", d.value.suggested_filename == "Fax Request 1000003.pdf", d.value.suggested_filename)
     data = open(path, "rb").read()
     txt = p.evaluate("""async b => { const d = await pdfjsLib.getDocument({ data: new Uint8Array(b) }).promise, c = await (await d.getPage(1)).getTextContent(); return d.numPages + '|' + c.items.map(i => i.str).join(' '); }""", list(data))
-    check("the fax is one readable page", txt.startswith("1|") and all(x in txt for x in ["Another Test Site", "555-202-0099", "Jordan Testcase", "Drug Screening Team", "1000003", "josh@example.com", "555-700-0001", "you’re closed", "1 of 1"]), txt)
+    check("the fax is one readable page", txt.startswith("1|") and all(x in txt for x in ["Collection Details", "Another Test Site", "555-202-0099", "Jordan Testcase", "Drug Screening Team", "1000003", "josh@example.com", "555-700-0001", "you’re closed", "1 of 1"]), txt)
     check("the clinic is saved with its fax", p.evaluate(T + ".sites.some(s => s.name === 'Another Test Site' && s.fax === '555-202-0099')"))
     p.click("#rqYes"); p.wait_for_timeout(500)
     check("Yes logs the fax", ent("e3")["status"] == "faxed" and "Faxed a results request to 555-202-0099." in notes("e3"))
@@ -116,6 +118,8 @@ def run(b, page_for, check, OUT):
     check("Admin Settings has the reply details", V("#rsFax") == "555-700-0001"); p.screenshot(path=os.path.join(OUT, "p170-settings-1366.png"))
     p.fill("#rsEmail", "results@example.com"); p.fill("#rsFax", "5557000002"); p.fill("#rsCc", "Other@example.com"); p.click("#rsSave"); p.wait_for_timeout(300); p.evaluate("$('#setDialog').close(); openRequest('e1')"); p.wait_for_timeout(100)
     check("a shared reply email and new fax show in the message", "results@example.com" in V("#rqBody") and "555-700-0002" in V("#rqBody") and V("#rqCc") == "other@example.com")
+    p.click('[data-rq-way="fax"]'); p.wait_for_timeout(60); check("the fax asks for replies at the shared email", "form to results@example.com." in V("#rqBody"))
+    p.evaluate("S.settings.request.cc = 'results@example.com'; openRequest('e1')"); p.wait_for_timeout(60); check("the email doesn't repeat an address that's on the CC line", "You can also" not in V("#rqBody"))
     for w in (1024, 440):
         p.set_viewport_size({"width": w, "height": 900}); p.wait_for_timeout(150)
         check(f"it fits at {w}", p.evaluate("(() => { const d = $('#auxDialog'); return d.scrollWidth <= d.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth; })()"))
