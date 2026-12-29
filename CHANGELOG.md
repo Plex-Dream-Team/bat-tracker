@@ -2,6 +2,17 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.70 (Dec 29, 2026): Request Results
+
+Josh asked on Dec 24 what the tracker lacked most; a button that writes the request was one of the ideas. He raised that most clinics have no email or fax saved, passed on it that day, and came back to it on Dec 29. The version built handles that: with neither saved, it tells you to call and saves what you're given. Coverage that day: 7 of 12 pending entries had an email or fax, all 12 a phone.
+
+- New request.js, a Request button on each row, an Admin Settings tab (Requests), settings key "request". No database change beyond that one settings row. Details and Josh's decisions are in HANDOFF, Request Results.
+- The first draft left the time out when the entry's zone didn't match the clinic's state. Josh (mid-build): "the time zone listed should always match the location of the clinic where the test was completed", so it converts instead. One live entry (a California clinic showing CT) is affected. Conversion assumes the printed label is right; if ESP stamps CT on a time that was already local, the result is off, which is why the preview says to check it against the CCF.
+- mailto links: several addresses are joined with semicolons for Outlook; past 2,000 characters Windows cuts them off, so the message is copied instead.
+- Tests: tests/patch170.py. Full suite 862 passed.
+
+Usage: about 510k weighted tokens, 6 steps (chat total 4.7M over several days). Lighter than 1.69 (1.25M, a full audit).
+
 ## Patch 1.69 (Dec 23, 2026): Audit 5, and clinic notes from the entry form
 
 Josh (Dec 22): "let's do another comprehensive bug audit." Read app.js, sites.js, quest.js, sugg.js and api.js in full, every database rule, trigger and function, the live data (counts, plus clinic details for codes not on Quest's list) and 24 hours of logs. Each bug was reproduced on 1.68 with tests/audit5.py first (24 of 29 checks failed there).
@@ -1104,6 +1115,7 @@ Moved from HANDOFF.md in Patch 1.44, word for word.
 
 | Patch | Date | What |
 |---|---|---|
+| 1.60 | Dec 10, 2026 | Clinic Report: every removed entry leaves a donor-free log line (site, client, dates, notes, escalated); report ranks sites or clients; Added by Mistake, Don't Count box |
 | 1.59 | Dec 9, 2026 | Header counts follow the search and filters ("X of N pending"); the database refuses a second entry with the same specimen ID |
 | 1.58 | Dec 9, 2026 | Audit 3: 5 fixes (suggestions send without live updates, a bad second PDF keeps the first, new entries stay in a filtered list, kept rows follow a new sort, a pill at zero stays while on) |
 | 1.57 | Dec 9, 2026 | Simpler filtering: one Clear All Filters, x inside the search box, pills don't change the sort, pending is a plain count, N at This Site keeps other filters, Back to Previous View removed |

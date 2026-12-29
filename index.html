@@ -305,6 +305,16 @@ select{cursor:pointer}
 .doc-up{font-size:13px;color:var(--muted);text-align:center;padding:7px 4px;white-space:nowrap}
 .btn.got{color:var(--green-strong);border-color:color-mix(in srgb, var(--green) 45%, var(--line))}
 .btn.got:hover{background:var(--tint)}
+.acts [data-rq] svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.rq{display:flex;flex-direction:column;gap:12px}
+.rq p{margin:0}
+.rq .confirm-who span b{font-size:inherit;color:var(--ink)}
+.rq-call{background:var(--warn-tint);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:14.5px;line-height:1.45}
+.rq-notes{border-left:2px solid var(--green);padding-left:11px;font-size:14px}
+.rq-notes b{font-size:13px;font-weight:600}
+.rq-notes p{margin-top:4px;white-space:pre-line;overflow-wrap:anywhere}
+.rq-warn{font-size:13.5px;color:var(--warn)}
+.rq textarea{width:100%;line-height:1.5;resize:vertical}
 mark.hit{background:#fde68a;color:inherit;border-radius:3px;padding:0 1px;box-shadow:0 0 0 1px #f5d36a}
 /* Patch 1.28: Quest site list */
 .mi-2{display:flex;flex-direction:column;align-items:flex-start;gap:1px}
@@ -771,14 +781,15 @@ dialog.sheet.wide{width:min(820px, calc(100vw - 24px))}
 
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button type="button" id="toastAct" hidden></button></div>
 
-<script src="config.js?v=1.69"></script>
+<script src="config.js?v=1.70"></script>
 <script src="vendor/supabase.js"></script>
 <script src="vendor/pdf.min.js"></script>
-<script src="api.js?v=1.69"></script>
-<script src="names.js?v=1.69"></script>
-<script src="app.js?v=1.69"></script>
-<script src="quest.js?v=1.69"></script>
-<script src="sites.js?v=1.69"></script>
-<script src="sugg.js?v=1.69"></script>
+<script src="api.js?v=1.70"></script>
+<script src="names.js?v=1.70"></script>
+<script src="app.js?v=1.70"></script>
+<script src="quest.js?v=1.70"></script>
+<script src="sites.js?v=1.70"></script>
+<script src="request.js?v=1.70"></script>
+<script src="sugg.js?v=1.70"></script>
 </body>
 </html>

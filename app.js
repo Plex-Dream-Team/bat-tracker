@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.69";
+var APP_BUILD = "1.70";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -824,7 +824,7 @@ function rowHTML(e, cls){
         (hist.length ? '<button type="button" class="linkish" data-hist="' + e.id + '" aria-expanded="' + histOpen + '">' + (histOpen ? "Hide History" : "History · " + hist.length) + '</button>' : "") + '</div>' +
       (noteOpen ? noteFormHTML(e) : "") +
       (histOpen && hist.length ? histHTML(hist) : "") + '</div>' +
-    '<div class="c c-acts"><div class="acts"><button type="button" class="btn got" data-got="' + e.id + '" title="Marks the result as in and removes this entry for everyone. You\'ll be asked to confirm.">' + CHECK_I + '<span class="got-l"><span>Result In</span><small>Removes Entry</small></span></button><button type="button" class="btn ghost" data-edit="' + e.id + '">' + EDIT_I + 'Edit</button>' +
+    '<div class="c c-acts"><div class="acts"><button type="button" class="btn got" data-got="' + e.id + '" title="Marks the result as in and removes this entry for everyone. You\'ll be asked to confirm.">' + CHECK_I + '<span class="got-l"><span>Result In</span><small>Removes Entry</small></span></button>' + rqBtnHTML(e) + '<button type="button" class="btn ghost" data-edit="' + e.id + '">' + EDIT_I + 'Edit</button>' +
       (S.docUp && S.docUp.has(e.id) ? '<span class="doc-up" role="status">Saving PDF…</span>' : e.doc_path ? '<button type="button" class="btn ghost" data-doc="' + e.id + '" title="Opens the results PDF in a new tab">' + DOC_SVG + 'View PDF</button>' : "") + '</div></div>' +
   '</div>';
 }
@@ -2232,7 +2232,7 @@ function renderSettings(keep){
   if (keep && document.activeElement && $("#setDialog").contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
   var a = aging(), q = ($("#clSearch") && $("#clSearch").value) || "";
   var body = '<div class="sheet-head"><h2 id="setTitle">Admin Settings</h2><button type="button" class="btn ghost" data-set-close>Close</button></div>' +
-    '<div class="tabs" role="tablist">' + [["clients", "Client List"], ["timing", "Follow-Up Timing"], ["team", "Team"]].map(function(t){ return '<button type="button" role="tab" data-tab="' + t[0] + '" aria-selected="' + (SET_TAB === t[0]) + '">' + t[1] + '</button>'; }).join("") + '</div>';
+    '<div class="tabs" role="tablist">' + [["clients", "Client List"], ["timing", "Follow-Up Timing"], ["requests", "Requests"], ["team", "Team"]].map(function(t){ return '<button type="button" role="tab" data-tab="' + t[0] + '" aria-selected="' + (SET_TAB === t[0]) + '">' + t[1] + '</button>'; }).join("") + '</div>';
   if (SET_TAB === "clients"){
     var list = S.clients.filter(function(c){ return !q || (c.name + " " + c.account).toLowerCase().indexOf(q.toLowerCase()) !== -1; });
     body += '<p class="hint">The account number decides the client on every entry. Changes save when you leave a box. Star a client to put its entries first in Next Up.</p>' +
@@ -2247,6 +2247,7 @@ function renderSettings(keep){
       '<div class="wait-grid">' + STATUSES.filter(function(s){ return s.k in WAIT_DEFAULT; }).map(function(s){ return '<label class="lbl" for="agW-' + s.k + '">' + esc(s.label) + '</label><input type="number" id="agW-' + s.k + '" data-wait="' + s.k + '" min="0" max="30" value="' + a.waits[s.k] + '"><span>business days</span>'; }).join("") + '</div>' +
       '<h3 class="set-h">Escalation Reminder</h3><div class="num-row"><label class="lbl" for="agN">Suggest escalating to Quest after</label><input type="number" id="agN" min="0" max="20" value="' + a.nudge + '"><span>notes (0 turns it off)</span></div>' +
       '<div class="row-btns"><button type="button" class="btn primary" id="agSave">Save Timing</button></div>';
+  } else if (SET_TAB === "requests"){ body += rqSettingsHTML();
   } else {
     if (!S.team && !S.teamLoading) loadTeam();
     body += '<p class="hint">Names here are what shows on notes and status changes. To add someone, create their login in Supabase (Authentication, then Users, then Add User), and they show up here. Then send them a welcome email from here.</p><div>' +

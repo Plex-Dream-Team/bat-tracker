@@ -1,6 +1,6 @@
 # BAT Tracker Handoff
 
-Snapshot as of Dec 23, 2026. Live version: Patch 1.69 (Dec 23, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
+Snapshot as of Dec 29, 2026. Live version: Patch 1.70 (Dec 29, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
 
 ## Start Here (for the New Chat)
 
@@ -34,7 +34,7 @@ A real results PDF makes the PDF tests run: `SAMPLE_PDF=/path/file.pdf python3 t
 
 That's the whole request (Josh, Dec 22, 2026: "In the future can I just say bug audit and have you know exactly what I'm looking for"). Don't ask what he wants. Do all of this:
 
-1. Read the last audit's CHANGELOG entry. Read everything that changed since it in full. When he says "comprehensive" (or an audit hasn't in a while), read all of app.js, sites.js, quest.js, sugg.js and api.js.
+1. Read the last audit's CHANGELOG entry. Read everything that changed since it in full. When he says "comprehensive" (or an audit hasn't in a while), read all of app.js, sites.js, request.js, quest.js, sugg.js and api.js.
 2. Live database, counts only: orphans, duplicates, missing or future dates, PDF links and leftover files, stuck flags, accounts and statuses, site codes that aren't on Quest's list, entries whose phone differs from their saved site's, temporary passwords, open suggestions. Then rules, triggers, grants, Supabase's advisors and the last 24 hours of logs.
 3. Reproduce every suspect with a check in a new tests/auditN.py on the live version before fixing it. Fix what's confirmed without asking, and work through open suggestions in the same patch.
 4. Doors check, the full test run, publish, update the kit.
@@ -55,6 +55,7 @@ That's the whole request (Josh, Dec 22, 2026: "In the future can I just say bug 
 
 | Patch | Date | What |
 |---|---|---|
+| 1.70 | Dec 29, 2026 | Request Results: writes the clinic an Outlook email or a fax PDF asking for a missing result, saves new emails and faxes, and logs it once you say it was sent |
 | 1.69 | Dec 23, 2026 | Audit 5: 11 fixes (made-up site codes like ZZ or a ZIP no longer mix clinics up; same-named clinics counted apart; a PDF saved too soon isn't lost; and more); clinic notes can be added from Add an Entry and Edit Entry |
 | 1.68 | Dec 18, 2026 | Site Instructions retired; how to get through on the phone now goes in Clinic Notes |
 | 1.67 | Dec 18, 2026 | Collection Sites (name menu): look up any clinic and update its details with no pending entry; Clinic Notes: dated, signed notes about a clinic that stay after entries are removed |
@@ -64,11 +65,10 @@ That's the whole request (Josh, Dec 22, 2026: "In the future can I just say bug 
 | 1.63 | Dec 11, 2026 | Typing a saved collection site name also fills its site code (then Quest's details), plus phone, city and email; all show the filled-in tint |
 | 1.62 | Dec 10, 2026 | Fix: the Clinic Report said "isn't set up" because signed-in users had no permission to read the log (sql/20); permission errors now say so |
 | 1.61 | Dec 10, 2026 | Backwards names: asks again when a re-uploaded PDF gives back a name saved last name first; judged by Census name lists (names.js) |
-| 1.60 | Dec 10, 2026 | Clinic Report: every removed entry leaves a donor-free log line (site, client, dates, notes, escalated); report ranks sites or clients; Added by Mistake, Don't Count box |
 
 Older patches: the table at the end of CHANGELOG.md.
 
-Next patch number: 1.70.
+Next patch number: 1.71.
 
 ## Open Items and Parked Ideas
 
@@ -83,6 +83,8 @@ Next patch number: 1.70.
 - Audit 3's third recommendation, declined by Josh (Dec 9: "The phone one isn't necessary"): site instructions (now clinic notes) and the local time's "?" explanation are hover-only on phones. Don't bring it up again. (The first two were built in 1.59.)
 - Possible later (offered with 1.64, not built): have the database itself refuse reads and writes from a sign-in older than 10 hours (access rules on the token's `amr` time), so it holds even against someone technical at an unlocked computer. A mistake there could lock everyone out, so test it as the team role first. It would also clean up sign-ins the server still holds after the app ended them (Audit 4: 5 on Dec 16, the oldest from Dec 3, from computers that hadn't opened the tracker since; harmless, because that computer forgets them at its next load).
 - Possible later (1.67, not offered yet): removing or merging saved sites from Collection Sites. There's no way to delete a saved site in the app (use the connector). Deleting one deletes its clinic notes.
+- Offered Dec 24, declined for now (Josh: "No leave it as is"): an owner on each entry, a weekday reminder with counts, applying a note to other entries at the same clinic. A separate Log a Call button was dropped because it nearly repeats Add Note. Don't push these.
+- Dropped from Request Results on purpose: asking for several results in one request. On Dec 29 all 12 pending entries were at different clinics. Worth adding if that changes.
 - Possible later: a "mine" filter, follow-up reminders by email, client aliases (Josh says "APC" for American Packaging).
 - Possible later (1.49 proposal, not built): in Next Up, raise a clinic with several due entries as one call. Today the "N at This Site" flag shows instead.
 
@@ -113,6 +115,14 @@ Next patch number: 1.70.
 - Clinic Report (1.60, Josh, Dec 10: "figure out which clinics are consistently giving us the most issues", kept after entries are deleted "without retaining the specific donor details"). He offered keeping the donor name; Claude recommended against it (no use for ranking clinics, and it would start the donor archive the app avoids) and he agreed. A BEFORE DELETE trigger (`entries_log_removed`, sql/19) writes one `clinic_log` line per entry removed by a signed-in person: site code, name and city, client, test reason, collection date, added and removed times, who removed it, note count, escalated (status now or ever), last status, imported. Never donor name, DOB, IDs, file number, collector, phone or note text; keep it that way. SQL Editor deletes (no sign-in) aren't logged. The Remove dialog's unticked "Added by Mistake, Don't Count" (`#riSkip`, shown only when `entries.skip_log` exists) sets `skip_log` first, then deletes. It sends `skip_log` true or false every time (Audit 4, D2), so a ticked try whose delete failed can't leave the flag on for the next removal. Everyone reads the log; only the trigger writes; admin can delete a line (no UI, use the connector). Name menu, Clinic Report (`openReport`, `paintReport`, `crGroups`, `reportCsv`, state `CR`) opens `#auxDialog` with class `wide` (820px; `openAuxHTML` removes it for every other dialog). Last 30 Days, Last 90 Days (default), All Time; By Site (grouped by Quest code, else by name; Quest's name and city win) or By Client (by account). Columns: Entries (removed in range), Avg Days (business days, `businessDaysBetween` from collection, or added date if none, to removal), Avg Follow-Ups (notes per entry), Escalated, Pending Now (today's entries, ignores the range). Headings sort (Entries high to low by default, ties by slower Avg Days, then pending). Phones show labeled numbers under each name and no sorting. Download the Report (CSV) saves the current view. Counting started Dec 10, 2026; earlier removals are gone. Volume caveat Josh was told: a busy clinic ranks high on Entries just from volume, so Avg Days and Follow-Ups matter more.
 - Collection Sites (1.67, Josh, Dec 18: "need a way to update details on collection sites even if there is not an active pending entry for that collection site"): name menu, Collection Sites (`openSites`, `csShowList`, `csPaintList`, sites.js, in `#auxDialog` with class `wide`). Lists every saved site with its pending and note counts; searching (`csWords`, every word must match name, code, city, state or phone) also searches Quest's whole list in the database (`csAskQuest`, `API.query` with `search` and `searchCols`), so a clinic can be set up before it comes up. Dropped Quest sites aren't offered. Anyone on the team can edit.
 - Site Details (1.67, `csOpen`, `csPaintSite`, `csSave`): name, code, phone, fax, city, email and Clinic Notes for one site. Two ways in: the list, and the note button on a tracker row. Sends only the boxes that were changed. Quest's name is locked while the code is on Quest's list. A changed name, code, phone or city also goes onto that site's pending entries (`csEntries`, `csEntryPatch`), because entries carry their own copy and the tracker would keep showing the old one; that doesn't count as a touch. A cleared box clears only entries that had the old value. Changing the code replaces what the form filled in itself (`CS.auto`), like the entry form. A clinic already saved (`siteFor`), or a name another saved site has with no code, is refused so clinics aren't saved twice. Closing, Escape, clicking outside or All Sites with something unsaved asks once, again within 5 seconds closes (`csHold`, called from the aux dialog's own handlers).
+- Request Results (1.70, request.js, state `RQ`; Josh, Dec 24 to 29): the Request button on each row (`rqBtnHTML`, `openRequest`) opens a preview with Email and Fax tabs. Things decided with Josh:
+  - Name and DOB may go in regular email "for the purposes of obtaining pending results" (Dec 29). The subject never has the donor's name.
+  - "I want to push them to reply via email rather than fax": email opens first unless only a fax is saved, both messages ask for an email reply, and the fax number is the fallback.
+  - He faxes through an online fax service, so Fax downloads a one-page PDF to upload (`rqPdf`, hand-made, black on white, no fills because shading turns to noise). The app can't send, attach or see replies.
+  - "The majority of clinics don't have an email or fax saved": with neither, the preview says to call and shows the phone and clinic notes. What's typed is saved for the clinic (`rqSaveContact`, through `rememberSite`).
+  - "The time zone listed should always match the location of the clinic": `rqCollected` converts the collection time to the clinic's zone (from its city) and the preview says what the entry had. No city, only the date. This is the request only; the tracker's rows still show what ESP printed.
+  - "Did You Send It?": only Yes logs a note and sets Emailed or Faxed Request (`rqYes`). An Escalated entry stays Escalated.
+  - Reply details are in settings "request" (Admin Settings, Requests), not in this public repo. An empty reply email means the sender's own login email. Sign As is kept per login on each computer (`bat.rqname.<user id>`).
 - Clinic Notes (1.67, Mayra: "Need a way to log specific notes about clinics"): table `site_notes` (sql/22), one row per note, tied to the saved site, so they outlive entries. The database stamps name and time; people edit only their own, remove their own (admin any). `S.siteNotes` is a Map by site id (`setSiteNotes`, `notesForSite`, `clinicNotesOf`). On a row: with notes, an amber "Clinic Note" or "N Clinic Notes" button under the site's name (`cnLineHTML`), meant to be seen before calling, hover shows the newest three in the `#siTip` card (`cnTipHTML`); with none, a faint icon beside the phone (`cnIconHTML`; after the name when there's no phone). Adding a note to a site that isn't saved yet saves the site too, and Save Changes also saves a half-typed note. They cover how to get through on the phone too, since 1.68. The form asks people to leave donor details out, because these stay. Not in the CSV, search or Clinic Report. Since 1.69 (Josh, Dec 18: "clinic notes should also be able to be added from the edit entry screen") the entry form, new or edit, has a Clinic Note box (`fClinicNote`) with the clinic's newest three notes under it (`paintEntryNotes`). `saveEntry` saves it after `rememberSite`, on that site; it needs a site name, and a shared name needs a code. If only the note fails, Site Details opens with it still in the box. Editing and removing notes stays in Site Details.
 - No Site Instructions (retired in 1.68, Josh, Dec 18: "Now that we have clinic notes, this can probably replace site instructions"). 1.54 had added an info icon beside the phone with one shared text per site. It was never used (0 of 19 sites), so nothing needed moving. Two things it did that notes don't: anyone could correct the text (a note is edited only by its author; the admin can remove it), and it never got buried. The `sites.instructions` column (sql/17) is still in the database, empty, and nothing reads or writes it. Don't reuse it for something else.
 - Site emails (1.27): stored only on the remembered site (`sites.email`), never on the entry, because Josh wanted them "remembered ... even after entries are deleted". Several allowed (`fmtEmails`); a bad address, or an email without a site name, blocks the save. Clearing it on an existing entry clears the site's email (`ED.emailWas`). In the CSV, not searched. (full notes: Site Emails)
@@ -208,8 +218,9 @@ Push to `main`; Pages serves it at https://plex-dream-team.github.io/bat-tracker
 
 ## Testing
 
-`python3 tests/run-tests.py` serves the repo locally and runs the real app against `tests/mock-api.js`, an in-memory database that copies the triggers and admin-only rules (819 checks as of 1.69). Screenshots go to `tests/out/`; look at them.
+`python3 tests/run-tests.py` serves the repo locally and runs the real app against `tests/mock-api.js`, an in-memory database that copies the triggers and admin-only rules (862 checks as of 1.70; about 2 minutes or more, so run it in the background). Screenshots go to `tests/out/`; look at them.
 
+- `ONLY=patch170` Request Results.
 - `ONLY=audit5` Audit 5's fixes; `ONLY=patch169` clinic notes from the entry form.
 - `ONLY=patch168` Clinic Notes in place of Site Instructions (a few seconds).
 - `ONLY=patch167` Collection Sites, Site Details and Clinic Notes (about 30 seconds).
@@ -242,6 +253,7 @@ The SQL was also run against PGlite (Postgres in WASM) with stand-ins for Supaba
   - Entry form (state is `ED`): `openEntry`, `saveEntry`, `parseTemplate` (paste), `checkDup`, `specKey`, `resolveClient`, `fixName`, `titleCase`, `fmtPhone`, `parseDob`, `dobAutoSlash`, `reversedName`, `askName` (`ED.nameOk`, `ED.nameAsk`), `saveTolerant`, `rememberSite(code, name, phone, city)`.
   - PDF: `parseResultPdf`, `pdfLines`, `paintPreview`, `findDobPage`, `dobBox`, `findDobLabel`, `editDistIn`, `anchorDobBox` (`DOB_COLS`), `ocrDobBox`, `scanInfo`, `ocrWorker` (`OCR_STATE`), `ocrQueued`, `ocrRead` (shared reader, cached per page and area); `ED.dobPage`, `ED.dobHow`.
   - Sites: `siteName` (Quest name wins), `cityOf`, `siteZone`/`siteTimeHTML` (`TZ_STATE`, `TZ_CITY`, `TZ_SPLIT`, `TZ_INFO`), `fmtCity`, `emailOf`, `fmtEmails`, `badEmails`, `siteFromCcf` (`siteCityFromCcf` wraps it), `siteNameFromLines`, `siteCityFromLines`, `siteBox`.
+  - Request Results is in request.js (state is `RQ`), loaded after sites.js.
   - Site Details and Clinic Notes are in sites.js (state is `CS`); `csLive` redraws them when the team's changes arrive.
   - Result In: `resultIn`, `confirmResultIn` (confirm, then delete).
   - Live: `onLive` (reloads changed tables after 250 ms), `liveWatch`, `paintSync` (Live line), `HARD_KEYS`/`hardKeysHTML`.

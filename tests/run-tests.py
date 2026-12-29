@@ -98,6 +98,9 @@ with sync_playwright() as pw:
     if os.environ.get("ONLY") == "audit5":
         sys.path.insert(0, os.path.join(ROOT, "tests")); import audit5; audit5.run(b, page_for, check, OUT)
         print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
+    if os.environ.get("ONLY") == "patch170":
+        sys.path.insert(0, os.path.join(ROOT, "tests")); import patch170; patch170.run(b, page_for, check, OUT)
+        print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
     if os.environ.get("ONLY") == "patch169":
         sys.path.insert(0, os.path.join(ROOT, "tests")); import patch169; patch169.run(b, page_for, check, OUT)
         print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
@@ -1031,6 +1034,7 @@ with sync_playwright() as pw:
     import patch168; patch168.run(b, page_for, check, OUT)
     import audit5; audit5.run(b, page_for, check, OUT)
     import patch169; patch169.run(b, page_for, check, OUT)
+    import patch170; patch170.run(b, page_for, check, OUT)
     import audit4; audit4.run(b, page_for, check, OUT); audit4.run_tabs(b, URL, check)
     b.close()
 
