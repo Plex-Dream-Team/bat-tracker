@@ -19,10 +19,17 @@ function rqZoneMs(tz, ms){ /* how far the zone is from UTC at that moment */
   var o = {}; new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(new Date(ms)).forEach(function(p){ o[p.type] = +p.value; });
   return Date.UTC(o.year, o.month - 1, o.day, o.hour, o.minute) - ms;
 }
+var RQ_WHEN = /^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4}|\d{2})(?:,?\s+(?:at\s+)?(\d{1,2}):(\d{2})(?::\d{2})?\s*(?:([AP])\.?M\.?)?)?(?:\s*\(?\b([A-Z]{2,4})\)?)?$/i;
 function rqCollected(e){
-  var raw = String(e.collected || "").trim(), m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})\s*([AP])M)?(?:\s+([A-Z]{2,4}))?$/i.exec(raw);
-  if (!m) return { text: raw, note: "" };
+  var raw = String(e.collected || "").trim(), m = RQ_WHEN.exec(raw);
+  /* Audit 6 (F2): a time typed another way ("12/1/26, 9:15 a.m. (CT)") was sent as typed, in the wrong zone and with no warning */
+  if (!m){ var d0 = /\d{1,2}[\/-]\d{1,2}[\/-](?:\d{4}|\d{2})\b/.exec(raw); return d0 && d0[0] !== raw ? { text: d0[0], note: "Only the date is included, because the tracker can’t read the time on the entry (" + raw + ")." } : { text: raw, note: "" }; }
+  if (m[3].length === 2) m[3] = "20" + m[3];
   var date = m[1] + "/" + m[2] + "/" + m[3]; if (!m[4]) return { text: date, note: "" };
+  if (!m[6]){   /* no AM or PM: only a 24-hour time is certain */
+    if (+m[4] > 0 && +m[4] < 13) return { text: date, note: "Only the date is included, because the time on the entry (" + raw + ") doesn’t say AM or PM." };
+    m[6] = +m[4] > 12 ? "P" : "A"; m[4] = String(+m[4] % 12 || 12);
+  }
   var time = m[4] + ":" + m[5] + " " + m[6].toUpperCase() + "M", from = RQ_ZONES[(m[7] || "").toUpperCase().replace(/[SD]?T$/, "")], z = siteZone(e), ab = z && TZ_INFO[z.tz] ? TZ_INFO[z.tz][0] : "";
   if (!m[7]) return { text: date + ", " + time, note: "" };
   if (!ab) return { text: date, note: "Only the date is included. Add the clinic’s city and state to the entry to show the time in the clinic’s time zone." };
@@ -85,7 +92,7 @@ function rqEntry(){ return RQ && S.entries.find(function(x){ return x.id === RQ.
 function openRequest(id){
   var e = S.entries.find(function(x){ return x.id === id; }); if (!e) return;
   var em = emailOf(e), fx = faxOf(e), way = em || !fx ? "email" : "fax";
-  RQ = { id: id, way: way, email: em, fax: fx, savedEmail: em, savedFax: fx, cc: rqSettings().cc, subject: rqSubject(e), body: {}, step: 1, busy: false };
+  RQ = { id: id, way: way, email: em, fax: fx, savedEmail: em, savedFax: fx, cc: rqSettings().cc, cc0: rqSettings().cc, subject: rqSubject(e), subject0: rqSubject(e), armed: 0, body: {}, step: 1, busy: false };
   rqPaint();
   var f = $(!RQ[way] ? "#rqTo" : "#rqGo"); if (f) f.focus();
 }
@@ -96,6 +103,14 @@ function rqKeep(){
   if ($("#rqSubj")) RQ.subject = $("#rqSubj").value.trim();
   if ($("#rqCc")) RQ.cc = $("#rqCc").value.trim();
   var t = $("#rqBody").value; if (t !== $("#rqBody").defaultValue || RQ.body[RQ.way]) RQ.body[RQ.way] = t;
+}
+/* Audit 6 (F1): Escape, Close or a click outside threw away a rewritten message or a typed address. Asks once, like Site Details. */
+function rqHold(){
+  var e = rqEntry(); if (!e || RQ.step !== 1 || !$("#auxDialog").open || !$("#rqBody")) return false;
+  rqKeep();
+  var changed = fmtEmails(RQ.email) !== fmtEmails(RQ.savedEmail) || fmtPhone(RQ.fax) !== fmtPhone(RQ.savedFax) || fmtEmails(RQ.cc) !== fmtEmails(RQ.cc0) || RQ.subject !== RQ.subject0 || ["email", "fax"].some(function(w){ return RQ.body[w] && RQ.body[w] !== rqBody(e, w); });
+  if (!changed || (RQ.armed && Date.now() - RQ.armed < 5000)) return false;
+  RQ.armed = Date.now(); toast("Your changes to this request aren’t sent yet. Do that again to close without them.", null, null, 5000); return true;
 }
 function rqPaint(){
   var e = rqEntry(); if (!e) return;
@@ -193,7 +208,8 @@ async function rqYes(){
   var mail = q.way === "email", b = $("#rqYes"); q.busy = true; b.disabled = true; b.textContent = "Saving…";
   keepInView(q.id);
   try {
-    if (!q.noted){ await API.insert("entry_events", { entry_id: q.id, kind: "note", body: (mail ? "Emailed a results request to " + q.email : "Faxed a results request to " + q.fax) + "." }); q.noted = true; }
+    var sent = q.way + ":" + (mail ? q.email : q.fax);   /* Audit 6 (F4): a retry doesn't log twice, but a different send does */
+    if (q.noted !== sent){ await API.insert("entry_events", { entry_id: q.id, kind: "note", body: (mail ? "Emailed a results request to " + q.email : "Faxed a results request to " + q.fax) + "." }); q.noted = sent; }
     var st = mail ? "emailed" : "faxed";
     if (e.status !== st && !rqKeepsStatus(e)){ var r = await API.update("entries", q.id, { status: st }); if (!r) throw new Error("GONE"); }
   } catch(err){
@@ -214,8 +230,11 @@ var PDF_W = {
   n: [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584],
   b: [278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584]
 };
-var PDF_CH = { "‘": 145, "’": 146, "“": 147, "”": 148, "•": 149, "–": 150, "…": 133 };
-function pdfBytes(s){ return Array.prototype.map.call(String(s).replace(/\t/g, "  "), function(c){ var n = c.charCodeAt(0); return PDF_CH[c] || (n >= 32 && n < 127) || (n > 160 && n < 256) ? PDF_CH[c] || n : 63; }); }
+var PDF_CH = { "‘": 145, "’": 146, "“": 147, "”": 148, "•": 149, "–": 150, "…": 133, "Š": 138, "š": 154, "Ž": 142, "ž": 158, "Œ": 140, "œ": 156, "Ÿ": 159, "€": 128, "™": 153 };
+/* Audit 6 (F3): the PDF's built-in font covers Western European letters. Others printed as "?", so they lose their accent instead. */
+var PDF_ALT = { "Ł": "L", "ł": "l", "Đ": "D", "đ": "d", "ı": "i", "Ħ": "H", "ħ": "h", "ʻ": "‘", "ʼ": "’", "‐": "-", "‑": "-", "−": "-", "—": "–", "\u00a0": " " };
+function pdfText(s){ return Array.from(String(s).normalize("NFC")).map(function(c){ var n = c.charCodeAt(0); if (n < 127 || PDF_CH[c] || (n > 160 && n < 256)) return c; return PDF_ALT[c] || c.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[łŁđĐ]/g, function(x){ return PDF_ALT[x]; }); }).join(""); }
+function pdfBytes(s){ return Array.prototype.map.call(pdfText(s).replace(/\t/g, "  "), function(c){ var n = c.charCodeAt(0); return PDF_CH[c] || (n >= 32 && n < 127) || (n > 160 && n < 256) ? PDF_CH[c] || n : 63; }); }
 function pdfWidth(s, size, bold){ var w = PDF_W[bold ? "b" : "n"]; return pdfBytes(s).reduce(function(t, n){ return t + (n === 146 || n === 145 ? 222 : w[n - 32] || 600); }, 0) * size / 1000; }
 function pdfWrap(s, size, bold, max){
   var out = [], cur = "";
@@ -295,7 +314,7 @@ document.addEventListener("click", function(ev){
   var b = ev.target.closest && ev.target.closest("[data-rq],[data-rq-way],[data-rq-dob],#rqGo,#rqCopy,#rqYes,#rqBack,#rqEdit,#rsSave"); if (!b) return;
   if (b.dataset.rq) openRequest(b.dataset.rq);
   else if (b.dataset.rqWay){ if (b.dataset.rqWay !== RQ.way){ rqKeep(); RQ.way = b.dataset.rqWay; rqPaint(); $("#rqTo").focus(); } }
-  else if (b.hasAttribute("data-rq-dob")){ var id = RQ.id; $("#auxDialog").close(); openEntry(id, "fDob"); }
+  else if (b.hasAttribute("data-rq-dob")){ if (rqHold()) return; var id = RQ.id; $("#auxDialog").close(); openEntry(id, "fDob"); }
   else if (b.id === "rqGo") rqGo(false);
   else if (b.id === "rqCopy") rqGo(true);
   else if (b.id === "rqYes") rqYes();

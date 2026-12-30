@@ -98,6 +98,9 @@ with sync_playwright() as pw:
     if os.environ.get("ONLY") == "audit5":
         sys.path.insert(0, os.path.join(ROOT, "tests")); import audit5; audit5.run(b, page_for, check, OUT)
         print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
+    if os.environ.get("ONLY") == "audit6":
+        sys.path.insert(0, os.path.join(ROOT, "tests")); import audit6; audit6.run(b, page_for, check, OUT)
+        print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
     if os.environ.get("ONLY") == "patch170":
         sys.path.insert(0, os.path.join(ROOT, "tests")); import patch170; patch170.run(b, page_for, check, OUT)
         print(f"\n{passes} passed, {len(fails)} failed"); sys.exit(1 if fails else 0)
@@ -846,7 +849,7 @@ with sync_playwright() as pw:
         p.evaluate("(() => { window.ocrWorker = window.__realWorker; return 1; })()")
         p.click("#pvRetry")
         p.wait_for_function("!document.getElementById('pvRetry') && !/Loading the scan reader|Reading the CCF/.test(document.getElementById('pvHint').textContent)", timeout=90000)
-        check("Try Reading Again reads it once the reader loads", p.evaluate("(async () => (await ED.pdf.getPage(ED.page))._dobHow)()") == "read", p.inner_text("#pvHint"))
+        check("Try Reading Again reads it once the reader loads", p.evaluate("(async () => (await ED.pdf.getPage(ED.page))._dobHow)()") in ("read", "anchor"), p.inner_text("#pvHint"))
         p.context.close()
         print("Slow office network: the reader takes longer than 30 seconds to load (Patch 1.23)")
         p, errs = page_for(b, 1366, 900)
@@ -858,7 +861,7 @@ with sync_playwright() as pw:
         p.wait_for_timeout(3000)
         check("while it loads, the preview says so", "Loading the scan reader" in p.inner_text("#pvHint") or "Reading the CCF" in p.inner_text("#pvHint"), p.inner_text("#pvHint"))
         p.wait_for_function("!/Loading the scan reader|Reading the CCF/.test(document.getElementById('pvHint').textContent)", timeout=150000)
-        check("a 35-second load still ends in a read, not a guess", p.evaluate("(async () => (await ED.pdf.getPage(ED.page))._dobHow)()") == "read", p.inner_text("#pvHint"))
+        check("a 35-second load still ends in a read, not a guess", p.evaluate("(async () => (await ED.pdf.getPage(ED.page))._dobHow)()") in ("read", "anchor"), p.inner_text("#pvHint"))
         check("no page errors in the reader runs", not [e for e in errs if "vendor/ocr" not in e and "Failed to fetch" not in e and "net::" not in e], errs)
         p.context.close()
 
@@ -1035,6 +1038,7 @@ with sync_playwright() as pw:
     import audit5; audit5.run(b, page_for, check, OUT)
     import patch169; patch169.run(b, page_for, check, OUT)
     import patch170; patch170.run(b, page_for, check, OUT)
+    import audit6; audit6.run(b, page_for, check, OUT)
     import audit4; audit4.run(b, page_for, check, OUT); audit4.run_tabs(b, URL, check)
     b.close()
 

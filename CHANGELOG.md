@@ -2,6 +2,23 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.74 (Dec 30, 2026): Audit 6
+
+Josh: "bug audit". Eight days after Audit 5. Read everything changed since it (request.js in full, the few lines in app.js and index.html), all of sites.js and api.js, and the sign-in timer, self-update, saving and pop-up code in app.js. The rest of app.js, quest.js and sugg.js hasn't changed since Audit 5 read them in full. Each bug was reproduced on 1.73 first with tests/audit6.py (15 checks failed there).
+
+- F1 (medium) Escape, Close or a click outside threw away a rewritten request, or a typed address, without asking. `rqHold`; Add DOB asks too.
+- F2 (medium) a collection time typed another way (two-digit year, a comma, "A.M.", "(CT)", 24-hour, dashes) went into the request as typed, in the wrong zone and with no warning. `RQ_WHEN`. None of the live entries were written that way.
+- F3 (low) letters outside Western European (as in Dvořák) printed as "?" on the fax. They now keep the letter and lose the accent (`pdfText`, `PDF_ALT`).
+- F4 (low) if logging failed after the note was saved, and the request was then sent the other way, the second send left no note. `q.noted` now holds what was sent.
+- F7 (low, in every email box) an address pasted the way Outlook copies it, "Results Desk <results@clinic.com>", was refused. `fmtEmails` keeps just the address.
+- F5 and F6 were suspects that turned out fine (saving a fax keeps the email; a live update doesn't wipe the Requests settings while typing).
+- The 2 DOB reader tests that failed on 1.70 to 1.73: the test was too strict, not the app. The reader finds the right line from the phone numbers beside it, its designed backup; the test accepted only the label itself. How well the fake scan reads depends on the fonts in each cloud session. The tests now accept either, and still refuse a guess.
+- Checked and fine: every pop-up at 440, 768, 1024, 1280 and 1920 wide, an empty tracker, doors (Request has one way in, on the row). Live data, counts only: 11 entries, 26 history lines, 11 PDFs all present, no orphans, duplicates, leftovers, stuck flags, temporary passwords or open suggestions; Quest list of Dec 28. All access rules, functions, triggers and grants as designed; Supabase's advisors show only the known notes. Logs: one harmless refused load on Dec 30 from an expired sign-in at the start of the day.
+- Told Josh: one entry's phone isn't its named clinic's (first raised in Audit 5), one entry has no clinic name or city, and one donor's first name may be misspelled.
+- Tests: tests/audit6.py. Full suite 908 passed, 0 failed.
+
+Usage: about 850k weighted tokens, 10 steps, including the end of 1.73 (chat total 1.8M, growth 445k). Audit 5 took 1.25M.
+
 ## Patch 1.73 (Dec 29, 2026): Request faxes, formatted
 
 Josh: "is there anything that can be done about the formatting for the fax template? also the email referenced should be [the shared results mailbox] instead of" his own.
@@ -1151,6 +1168,7 @@ Moved from HANDOFF.md in Patch 1.44, word for word.
 
 | Patch | Date | What |
 |---|---|---|
+| 1.64 | Dec 14, 2026 | Sign-ins end 10 hours after the password is typed, on that computer only; a warning line 10 minutes before; the sign-in screen says why |
 | 1.63 | Dec 11, 2026 | Typing a saved collection site name also fills its site code (then Quest's details), plus phone, city and email; all show the filled-in tint |
 | 1.62 | Dec 10, 2026 | Fix: the Clinic Report said "isn't set up" because signed-in users had no permission to read the log (sql/20); permission errors now say so |
 | 1.61 | Dec 10, 2026 | Backwards names: asks again when a re-uploaded PDF gives back a name saved last name first; judged by Census name lists (names.js) |

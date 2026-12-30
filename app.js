@@ -1,5 +1,5 @@
 /* BAT Tracker: the tracker itself. The suggestion box lives in sugg.js. */
-var APP_BUILD = "1.73";
+var APP_BUILD = "1.74";
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -342,7 +342,13 @@ function siteTimeHTML(e){
 function siteName(e){ var q = typeof questOf === "function" ? questOf(e.site_code) : null; return (q && q.name) || e.site_name || ""; }
 function phoneOf(e){ var q = !e.site_phone && typeof questOf === "function" ? questOf(e.site_code) : null; return e.site_phone || (q && q.phone ? fmtPhone(q.phone) : ""); }
 function emailOf(e){ var s = (e.site_code || e.site_phone || e.site_name) ? siteFor(e.site_code, e.site_phone, e.site_name) : null; return (s && s.email) || ""; }
-function fmtEmails(s){ return String(s || "").split(/[\s,;]+/).map(function(x){ return x.trim().toLowerCase().replace(/^mailto:/, ""); }).filter(Boolean).join(", "); }
+/* Audit 6 (F7): "Results Desk <results@clinic.com>", the way Outlook copies an address, was refused. With <...> around an address,
+   only the addresses are kept, each once. */
+function fmtEmails(s){
+  s = String(s || "");
+  if (/<\s*(mailto:)?[^<>\s]+@[^<>\s]+\s*>/i.test(s)) s = Array.from(new Set((s.match(/[^\s,;<>"'()]+@[^\s,;<>"'()]+/g) || []).map(function(x){ return x.toLowerCase().replace(/^mailto:/, ""); }))).join(", ");
+  return s.split(/[\s,;]+/).map(function(x){ return x.trim().toLowerCase().replace(/^mailto:/, ""); }).filter(Boolean).join(", ");
+}
 function badEmails(s){ return fmtEmails(s).split(", ").filter(function(x){ return x && !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(x); }); }
 /* Patch 1.66 (Josh): "need a place to log collection site fax numbers as well. this information should be saved and retained like
    all other clinic details". Kept on the remembered site (sites.fax, sql/21), like emails. Until the team saves one, Quest's
@@ -2381,9 +2387,10 @@ $("#setDialog").addEventListener("change", async function(ev){
 });
 
 /* ---------- aux dialog (shared with the suggestion box) ---------- */
-document.addEventListener("click", function(e){ if (e.target.closest("[data-aux-close]")){ var d = $("#auxDialog"); if (d.open && !csHold()) d.close(); } });
-$("#auxDialog").addEventListener("click", function(e){ if (e.target === $("#auxDialog") && !PW_FORCED && !csHold()) $("#auxDialog").close(); });
-$("#auxDialog").addEventListener("cancel", function(e){ if (PW_FORCED || csHold()) e.preventDefault(); });   /* 1.67: csHold asks once before closing Site Details with unsaved changes */
+function auxHold(){ return csHold() || rqHold(); }   /* unsaved Site Details or an unsent request: ask once */
+document.addEventListener("click", function(e){ if (e.target.closest("[data-aux-close]")){ var d = $("#auxDialog"); if (d.open && !auxHold()) d.close(); } });
+$("#auxDialog").addEventListener("click", function(e){ if (e.target === $("#auxDialog") && !PW_FORCED && !auxHold()) $("#auxDialog").close(); });
+$("#auxDialog").addEventListener("cancel", function(e){ if (PW_FORCED || auxHold()) e.preventDefault(); });   /* 1.67: csHold asks once before closing Site Details with unsaved changes */
 /* Patch 1.45: blocking "cancel" isn't enough, Chrome lets repeated Escapes close a dialog anyway. While someone still has
    to choose their own password, stop the key itself, and if the browser closes the screen some other way, put it back. */
 document.addEventListener("keydown", function(e){ if (e.key === "Escape" && PW_FORCED && $("#auxDialog").open) e.preventDefault(); });
