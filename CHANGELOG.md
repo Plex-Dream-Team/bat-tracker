@@ -2,6 +2,12 @@
 
 Newest first. Search with `grep -n -i "<feature>" CHANGELOG.md` before changing a feature.
 
+## Patch 1.75 (Dec 30, 2026): Reply All
+
+Audit 6's one recommendation, with Josh's wording: "Please use Reply All and attach a copy of the completed alcohol testing form." It replaces "Please reply to this email with a copy of the result or the completed alcohol testing form." in emails only (`rqBody`). A plain Reply reached only the sender, not the shared mailbox on the CC line. Published together with 1.74, which was held up by GitHub delays that afternoon. Full suite 908 passed.
+
+Usage: small, not measured separately.
+
 ## Patch 1.74 (Dec 30, 2026): Audit 6
 
 Josh: "bug audit". Eight days after Audit 5. Read everything changed since it (request.js in full, the few lines in app.js and index.html), all of sites.js and api.js, and the sign-in timer, self-update, saving and pop-up code in app.js. The rest of app.js, quest.js and sugg.js hasn't changed since Audit 5 read them in full. Each bug was reproduced on 1.73 first with tests/audit6.py (15 checks failed there).
@@ -1168,6 +1174,7 @@ Moved from HANDOFF.md in Patch 1.44, word for word.
 
 | Patch | Date | What |
 |---|---|---|
+| 1.65 | Dec 16, 2026 | Audit 4: a second tab no longer cuts off someone mid-entry at 10 hours; a failed Don't Count removal no longer hides the next one from the Clinic Report; clinics sharing a name don't borrow or overwrite each other's details |
 | 1.64 | Dec 14, 2026 | Sign-ins end 10 hours after the password is typed, on that computer only; a warning line 10 minutes before; the sign-in screen says why |
 | 1.63 | Dec 11, 2026 | Typing a saved collection site name also fills its site code (then Quest's details), plus phone, city and email; all show the filled-in tint |
 | 1.62 | Dec 10, 2026 | Fix: the Clinic Report said "isn't set up" because signed-in users had no permission to read the log (sql/20); permission errors now say so |

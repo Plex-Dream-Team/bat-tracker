@@ -27,7 +27,7 @@ def run(b, page_for, check, OUT):
     check("with no fax or email it says to call and shows the phone", "No fax or email saved" in aux() and "Call 555-201-0000" in aux())
     m = V("#rqBody")
     check("the message has what the clinic needs", all(x in m for x in ["Donor: Pat Example", "DOB: 02/03/1980", "Collected: 11/02/2026, 9:00 AM PT", "Specimen ID: 1000001", "Collector: Alex Collector"]), m)
-    check("it asks for email first, with the fax as the fallback", "reply to this email" in m and "If you can’t email it, fax it to 555-700-0001" in m and m.index("reply to this email") < m.index("fax it to"))
+    check("it asks for email first, with the fax as the fallback", "Please use Reply All and attach a copy of the completed alcohol testing form." in m and "If you can’t email it, fax it to 555-700-0001" in m and m.index("Reply All") < m.index("fax it to"))
     check("the subject has the donor's name", V("#rqSubj") == "BAT Result Needed: Pat Example, Specimen ID 1000001", V("#rqSubj"))
     check("it says BAT, and is signed by Plexus only", "If no BAT was done" in m and "breath test" not in m and m.endswith("Thank you,\nPlexus Global Inc."), m[-160:])
     check("the CC is filled in", V("#rqCc") == "team@example.com")

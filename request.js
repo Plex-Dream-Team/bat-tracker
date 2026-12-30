@@ -46,7 +46,7 @@ function rqBody(e, way){
   var out = ["Hello,", "", "Plexus Global is missing the breath alcohol test (BAT) result for this collection:", ""];
   rows.forEach(function(r){ if (r[1]) out.push(r[0] + ": " + r[1]); });
   out.push("");
-  if (way === "email") out.push("Please reply to this email with a copy of the result or the completed alcohol testing form." + (s.own || s.cc.split(", ").indexOf(s.email) >= 0 ? "" : " You can also send it to " + s.email + "."));
+  if (way === "email") out.push("Please use Reply All and attach a copy of the completed alcohol testing form." + (s.own || s.cc.split(", ").indexOf(s.email) >= 0 ? "" : " You can also send it to " + s.email + "."));
   else out.push("Please email a copy of the result or the completed alcohol testing form to " + (s.email || "the address above") + ".");
   if (s.fax) out.push("", "Email is the best way to reach us. If you can’t email it, fax it to " + s.fax + ".");
   out.push("", "If no BAT was done, please let us know" + (way === "email" ? "" : " by email") + " so we can close this out.", "", "Thank you,", "Plexus Global Inc.");

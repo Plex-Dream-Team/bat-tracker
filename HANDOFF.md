@@ -1,6 +1,6 @@
 # BAT Tracker Handoff
 
-Snapshot as of Dec 30, 2026. Live version: Patch 1.74 (Dec 30, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
+Snapshot as of Dec 30, 2026. Live version: Patch 1.75 (Dec 30, 2026), `main` branch, https://plex-dream-team.github.io/bat-tracker/ (Pages turned on Dec 3). History and the long feature write-ups live in CHANGELOG.md; search it, don't read it up front.
 
 ## Start Here (for the New Chat)
 
@@ -55,6 +55,7 @@ That's the whole request (Josh, Dec 22, 2026: "In the future can I just say bug 
 
 | Patch | Date | What |
 |---|---|---|
+| 1.75 | Dec 30, 2026 | Request emails ask clinics to use Reply All, so results reach the shared mailbox too |
 | 1.74 | Dec 30, 2026 | Audit 6: 5 fixes, all in Request Results (closing no longer throws away a rewritten request; unusual collection times are converted or left out; and more) |
 | 1.73 | Dec 29, 2026 | Request faxes: the details are a boxed table on the page and in the preview; replies go to the shared results mailbox |
 | 1.72 | Dec 29, 2026 | Request emails open in Outlook complete, as a draft file; the paste step from 1.71 is gone |
@@ -64,15 +65,13 @@ That's the whole request (Josh, Dec 22, 2026: "In the future can I just say bug 
 | 1.68 | Dec 18, 2026 | Site Instructions retired; how to get through on the phone now goes in Clinic Notes |
 | 1.67 | Dec 18, 2026 | Collection Sites (name menu): look up any clinic and update its details with no pending entry; Clinic Notes: dated, signed notes about a clinic that stay after entries are removed |
 | 1.66 | Dec 18, 2026 | Site Fax: saved per clinic like emails, filled from Quest's list when the team hasn't saved one; fix: changing a form's site no longer carries the first clinic's email, phone or city onto the second |
-| 1.65 | Dec 16, 2026 | Audit 4: a second tab no longer cuts off someone mid-entry at 10 hours; a failed Don't Count removal no longer hides the next one from the Clinic Report; clinics sharing a name don't borrow or overwrite each other's details |
 
 Older patches: the table at the end of CHANGELOG.md.
 
-Next patch number: 1.75.
+Next patch number: 1.76.
 
 ## Open Items and Parked Ideas
 
-- Waiting for Josh (Audit 6, Dec 30): ask clinics to use Reply All, so results reach the shared mailbox and not only the sender.
 - Possible later (1.68, told Josh, not built): pin a clinic note to the top, if phone steps get buried. The hover shows only the newest three, so "select option 4" drops off it after three newer notes.
 - Results PDF (1.48) confirmed on the live site Dec 7: Josh added an entry with a real PDF, opened it and removed it; Supabase's log showed the upload, the open and both deletes, with no files left. To check for leftovers (names only, don't open files): `select name from storage.objects o where bucket_id = 'result-pdfs' and not exists (select 1 from public.entries e where e.id::text = split_part(o.name, '.', 1))`.
 - Supabase's own warnings are expected: leaked password protection needs the Pro plan (Audit 1, A16); admin_team, admin_temp_password, is_admin and my_name are callable by signed-in users on purpose (the first two check for the admin; access rules need the last two); the three indexes from sql/13 may show as "unused". Not bugs.
@@ -123,7 +122,7 @@ Next patch number: 1.75.
   - "The majority of clinics don't have an email or fax saved": with neither, the preview says to call and shows the phone and clinic notes. What's typed is saved for the clinic (`rqSaveContact`, through `rememberSite`).
   - "The time zone listed should always match the location of the clinic": `rqCollected` converts the collection time to the clinic's zone (from its city) and the preview says what the entry had. No city, a time without AM or PM, or one the tracker can't read (`RQ_WHEN`): only the date, and the preview says why. This is the request only; the tracker's rows still show what ESP printed.
   - The email is formatted (1.71, Josh: plain text is "too bland" and "an eye sore to sort through"). Open in Outlook downloads a draft file, "BAT Request <specimen>.eml" (1.72, `rqEml`): the `X-Unsent: 1` line makes Outlook open it as a new message with To, CC, subject and the formatted body in place. Josh, on 1.71's Ctrl + V step: "i don't want any extra steps"; he showed an .eml from another tool he uses, so this format works in his Outlook. Don't go back to mailto (plain text only) or pasting. Copy Email stays as the fallback. `rqHtml` builds the body from the message text (`RQ_LINE` finds the detail lines), so edited wording is formatted too; the preview shows it, and Edit the Wording (`rqEditing`) swaps in the text box. The files hold donor details and stay in Downloads until someone deletes them. Not used: an Outlook web compose link, because it would put donor details in a web address.
-  - CC (1.71): `cc` in settings "request" (Admin Settings, Requests, CC on Every Email), filled in on each email and editable there (`#rqCc`). The address isn't in this repo. A clinic's plain Reply goes only to the sender; the CC gets it only on Reply All.
+  - CC (1.71): `cc` in settings "request" (Admin Settings, Requests, CC on Every Email), filled in on each email and editable there (`#rqCc`). The address isn't in this repo. A clinic's plain Reply goes only to the sender, so since 1.75 the email says "Please use Reply All and attach a copy of the completed alcohol testing form." (Josh's wording; faxes keep their own line).
   - Signed "Thank you, Plexus Global Inc." (1.71, Josh: "our individual names don't need to be included"), on the fax too, so Sign As is gone. The Phone setting shows only at the top of faxes.
   - Closing with typed changes asks once (1.74, `rqHold`, through `auxHold` in app.js, which also covers Site Details). A new pop-up in `#auxDialog` that takes typing should join `auxHold`.
   - "Did You Send It?": only Yes logs a note and sets Emailed or Faxed Request (`rqYes`). An Escalated entry stays Escalated.
